@@ -1,0 +1,96 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Godot: Validate levels",
+      "detail": "Headless check of every level: schema, solvability, and solution replay.",
+      "type": "process",
+      "command": "${config:slidingPuzzle.godotConsole}",
+      "args": [
+        "--headless",
+        "--path",
+        "${workspaceFolder}",
+        "--script",
+        "res://tests/validate_levels.gd"
+      ],
+      "problemMatcher": {
+        "owner": "godot",
+        "source": "godot",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": [
+          { "regexp": "^(?:SCRIPT ERROR|USER ERROR|ERROR): (.+)$", "message": 1 },
+          { "regexp": "^\\s*at: .*\\(res://([^:]+):(\\d+)\\)$", "file": 1, "line": 2 }
+        ]
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Godot: Gameplay smoke test",
+      "detail": "Drives the real scene through level selection and drag input, replaying each solution.",
+      "type": "process",
+      "command": "${config:slidingPuzzle.godotConsole}",
+      "args": [
+        "--headless",
+        "--path",
+        "${workspaceFolder}",
+        "--script",
+        "res://tests/gameplay_smoke.gd"
+      ],
+      "problemMatcher": {
+        "owner": "godot",
+        "source": "godot",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": [
+          { "regexp": "^(?:SCRIPT ERROR|USER ERROR|ERROR): (.+)$", "message": 1 },
+          { "regexp": "^\\s*at: .*\\(res://([^:]+):(\\d+)\\)$", "file": 1, "line": 2 }
+        ]
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "group": "test"
+    },
+    {
+      "label": "Godot: Run project",
+      "type": "process",
+      "command": "${config:godotTools.editorPath.godot4}",
+      "args": ["--path", "${workspaceFolder}"],
+      "problemMatcher": {
+        "owner": "godot",
+        "source": "godot",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": [
+          { "regexp": "^(?:SCRIPT ERROR|USER ERROR|ERROR): (.+)$", "message": 1 },
+          { "regexp": "^\\s*at: .*\\(res://([^:]+):(\\d+)\\)$", "file": 1, "line": 2 }
+        ]
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Godot: Open editor",
+      "type": "process",
+      "command": "${config:godotTools.editorPath.godot4}",
+      "args": ["--editor", "--path", "${workspaceFolder}"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Godot: Check all",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Godot: Validate levels", "Godot: Gameplay smoke test"],
+      "problemMatcher": []
+    }
+  ]
+}
