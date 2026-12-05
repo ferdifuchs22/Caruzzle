@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4wsws12k1yf8"
-path="res://.godot/imported/suv_blue_h.png-80266e7d94b374bca6047d67b825d976.ctex"
+uid="uid://cw1w5i4ew2lxa"
+path="res://.godot/imported/taxi_yellow_h.png-082d29d030ffb445e7775acbdaffa67a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/vehicles/suv_blue_h.png"
-dest_files=["res://.godot/imported/suv_blue_h.png-80266e7d94b374bca6047d67b825d976.ctex"]
+source_file="res://assets/sprites/vehicles/taxi_yellow_h.png"
+dest_files=["res://.godot/imported/taxi_yellow_h.png-082d29d030ffb445e7775acbdaffa67a.ctex"]
 
 [params]
 

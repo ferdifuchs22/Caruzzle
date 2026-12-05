@@ -5,6 +5,7 @@ const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 
 const TEST_PROGRESS_PATH := "user://smoke_test_progress.cfg"
+const LEVELS_ON_A_PAGE := 10
 
 var failures := 0
 
@@ -18,247 +19,453 @@ func _process(_delta: float) -> bool:
 
 	var viewport: Vector2 = scene.get_viewport_rect().size
 	_check(viewport.x > 0.0 and viewport.y > 0.0, "viewport has a usable size (%.0fx%.0f)" % [viewport.x, viewport.y])
-	_check(scene.screen == "select", "game opens on the level selector")
-	for key in ["civic_red_h", "civic_red_v", "suv_blue_h", "suv_blue_v", "bus_green_h", "bus_green_v"]:
+	_check(scene.screen == "worlds", "game opens on the world map")
+
+	var worlds: Array = LevelData.get_worlds()
+	_check(worlds.size() == 3, "three worlds are listed (%d)" % worlds.size())
+	for index in range(worlds.size()):
+		_check(scene.world_is_unlocked(index), "world %d is open for playtesting" % (index + 1))
+	for key in ["civic_red_h", "civic_blue_v", "taxi_yellow_h", "suv_green_v", "bus_white_h"]:
 		_check(scene.vehicle_textures.get(key) is Texture2D, "vehicle sprite %s loads" % key)
 
-	var levels: Array = LevelData.get_levels()
-	_check(scene.max_unlocked >= 9, "the first 10 levels start unlocked (max index %d)" % scene.max_unlocked)
-	_check(scene.cleared_levels.is_empty(), "a fresh profile has no cleared levels")
+	_check_star_thresholds(scene)
+	_check_world_gates(scene, worlds)
+	_check_paging(scene, worlds)
 
-	var stale := ConfigFile.new()
-	stale.set_value("progress", "max_unlocked", 2)
-	stale.save(TEST_PROGRESS_PATH)
-	var reloaded: Control = load("res://scenes/main.tscn").instantiate()
-	reloaded.progress_path = TEST_PROGRESS_PATH
-	root.add_child(reloaded)
-	_check(reloaded.max_unlocked >= 9, "an older save cannot lock a starting level (%d)" % reloaded.max_unlocked)
-	root.remove_child(reloaded)
-	reloaded.free()
-	_remove_test_progress()
+	for world_index in range(worlds.size()):
+		_play_world(scene, world_index, worlds)
 
-	scene.max_unlocked = mini(scene.max_unlocked, 9)
-	if levels.size() > 10:
-		_tap_level_card(scene, 10)
-		_check(scene.screen == "select", "levels past the first 10 stay locked")
-
-	_tap_level_card(scene, 0)
-	if _check(scene.screen == "game", "level 1 opens for the undo check"):
-		var undo_blocks: Array = scene.current_blocks
-		var first_move: Dictionary = PuzzleSolver.solve(levels[0])["first_move"]
-		var block_index := int(first_move["block_index"])
-		var original_anchor := PuzzleRules.anchor(undo_blocks[block_index])
-		_drag_solution(scene, [first_move])
-		_check(scene.move_history.size() == 1, "a drag counts as one move")
-		_check(PuzzleRules.anchor(undo_blocks[block_index]) == int(first_move["anchor"]), "the drag moves the block")
-		scene._undo()
-		_check(scene.move_history.is_empty(), "undo resets the move counter")
-		_check(PuzzleRules.anchor(undo_blocks[block_index]) == original_anchor, "undo restores the block position")
-		_check(not scene.won, "undo leaves the level unsolved")
-	scene.screen = "select"
-
-	_tap_level_card(scene, 0)
-	if _check(scene.screen == "game", "level 1 opens for the move limit check"):
-		var par := int(levels[0]["par"])
-		var limit: int = scene.move_limit()
-		_check(limit > par, "move limit leaves room beyond par (%d > %d)" % [limit, par])
-		var wasted := 0
-		while wasted < limit and _waste_move(scene):
-			wasted += 1
-		_check(scene.move_history.size() == limit, "wasting moves reaches the limit (%d / %d)" % [scene.move_history.size(), limit])
-		_check(scene.moves_remaining() == 0, "no moves remain at the limit")
-		_check(not scene.won, "the level is still unsolved at the limit")
-		_check(not _waste_move(scene), "further drags are refused at the limit")
-		scene._undo()
-		_check(scene.moves_remaining() == 1, "undo restores one move")
-		_check(_waste_move(scene), "dragging works again after an undo")
-		_check(scene.moves_remaining() == 0, "the restored move is spent again")
-	scene.screen = "select"
-
-	for index in range(levels.size()):
-		var label := "Level %02d (%s)" % [index + 1, str(levels[index]["name"])]
-		var solution: Array = PuzzleSolver.solve(levels[index])["solution"]
-		if not _check(not solution.is_empty(), "%s: has a solution to replay" % label):
-			continue
-		scene.max_unlocked = index
-		_tap_level_card(scene, index)
-		if not _check(scene.screen == "game" and scene.current_level == index, "%s: level card starts the level" % label):
-			continue
-		_drag_solution(scene, solution)
-		_check(scene.won, "%s: dragging the solution wins the level" % label)
-		_check(scene.move_history.size() == solution.size(), "%s: move counter matches the solution length (%d)" % [label, scene.move_history.size()])
-		_check(scene.earned_stars == 3, "%s: a perfect solution earns 3 stars (%d)" % [label, scene.earned_stars])
-		_check(int(scene.level_stars.get(index, 0)) == 3, "%s: 3 stars are recorded for the level" % label)
-		_check(scene.max_unlocked >= mini(index + 1, levels.size() - 1), "%s: progress unlocks the next level" % label)
-		scene.screen = "select"
-
-	_check_star_thresholds(scene, levels)
-	_check_win_counts_last_move(scene, levels)
-	_check_stars_persist(scene, levels)
-
-	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "completed levels are persisted")
-	_check(scene.cleared_levels.size() == levels.size(), "every cleared level is recorded (%d)" % scene.cleared_levels.size())
-	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "progress file exists after the run")
+	_check_rules(scene, worlds)
+	_check_road_layout(scene)
+	_check_controls(scene)
+	_check_win_popup(scene)
+	_check_colour_separation(scene, worlds)
+	_check_persistence(scene, worlds)
 	_remove_test_progress()
 
 	if failures == 0:
-		print("PASS: gameplay smoke test completed for %d levels." % levels.size())
+		print("PASS: gameplay smoke test completed for %d worlds." % worlds.size())
 		quit(0)
 	else:
 		printerr("FAIL: %d check(s) failed." % failures)
 		quit(1)
 	return true
 
-func _check_star_thresholds(scene: Control, levels: Array) -> void:
-	var par := int(levels[0]["par"])
-	var limit: int = scene.limit_for(0)
-	_check(scene.par_of(0) == par, "par is exposed for each level (%d)" % scene.par_of(0))
-	_check(scene.stars_goal_text(0) == "3 STARS AT %d MOVES OR FEWER" % par, "the star goal text names the required moves (%s)" % scene.stars_goal_text(0))
-	_check(scene.stars_for(par, limit, par) == 3, "par moves earns 3 stars")
-	_check(scene.stars_for(par, limit, par - 1) == 3, "beating par still earns 3 stars")
-	_check(scene.stars_for(par, limit, par + 1) == 2, "one move over par earns 2 stars")
-	_check(scene.stars_for(par, limit, limit - 1) == 2, "the last move before the limit earns 2 stars")
-	_check(scene.stars_for(par, limit, limit) == 1, "using the full budget earns 1 star")
+func _play_world(scene: Control, world_index: int, worlds: Array) -> void:
+	scene.screen = "worlds"
+	_tap_world_card(scene, world_index)
+	if not _check(scene.screen == "levels" and scene.world_index == world_index, "world %d opens its level list" % (world_index + 1)):
+		return
 
-	scene.level_stars[0] = 3
-	_check(scene._award_stars(0, limit) == 1, "a worse replay scores 1 star")
-	_check(int(scene.level_stars[0]) == 3, "a worse replay does not lower the best score")
-	scene.level_stars[0] = 1
-	_check(scene._award_stars(0, par) == 3, "a perfect replay upgrades a 1-star score")
-	_check(int(scene.level_stars[0]) == 3, "the best score is kept")
-
-func _check_win_counts_last_move(scene: Control, levels: Array) -> void:
-	var par := int(levels[13]["par"])
-	var limit: int = scene.limit_for(13)
-	_check(par == 7 and limit == 9, "level 14 keeps its 7-move par and 9-move limit (par %d, limit %d)" % [par, limit])
-	_check(scene.stars_for(par, limit, limit) == 1, "level 14 at the 9-move limit scores 1 star")
-	_check(scene.stars_for(par, limit, limit - 1) == 2, "level 14 one move under the limit scores 2 stars")
-
-	for index in [0, 13]:
-		var solution: Array = PuzzleSolver.solve(levels[index])["solution"]
-		scene.max_unlocked = maxi(scene.max_unlocked, index)
+	var world: Dictionary = worlds[world_index]
+	var rule := str(world["rule"])
+	var levels: Array = world["levels"]
+	for index in range(mini(2, levels.size())):
+		var label := "%s %02d" % [str(world["name"]), index + 1]
 		scene._start_level(index)
-		for move_index in range(solution.size() - 1):
-			_drag_block(scene, int(solution[move_index]["block_index"]), int(solution[move_index]["anchor"]))
+		_check(_sprites_loaded(scene), "%s: every car draws a real sprite" % label)
+		var solution: Array = PuzzleSolver.solve(levels[index], rule)["solution"]
+		for move in solution:
+			_apply_move(scene, move)
+		_check(scene.won, "%s: playing the solution wins" % label)
+		_check(scene.earned_stars == 3, "%s: a perfect run earns 3 stars (%d)" % [label, scene.earned_stars])
+		_check(scene.move_history.size() == solution.size(), "%s: one move per solution step (%d of %d)" % [label, scene.move_history.size(), solution.size()])
 
-		var last: Dictionary = solution[solution.size() - 1]
-		var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
-		var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
-		var block: Dictionary = scene.current_blocks[int(last["block_index"])]
-		var before: int = scene.move_history.size()
-		scene._pointer_down(_block_center(block, PuzzleRules.anchor(block), board, cell_size))
-		scene._pointer_move(_block_center(block, int(last["anchor"]), board, cell_size))
-
-		var label := "Level %02d" % (index + 1)
-		_check(scene.won, "%s: the win fires during the final drag" % label)
-		_check(scene.move_history.size() == before, "%s: the counter only moves on release" % label)
-		_check(scene.moves_used() == solution.size(), "%s: the in-flight winning move is counted for scoring (%d of %d)" % [label, scene.moves_used(), solution.size()])
-		_check(int(scene.level_stars.get(index, 0)) == 3, "%s: the winning move is included in the star score" % label)
-		scene._pointer_up(_block_center(block, int(last["anchor"]), board, cell_size))
-		_check(scene.move_history.size() == solution.size(), "%s: releasing the pointer records the move once" % label)
-		_check(scene.moves_used() == solution.size(), "%s: the released move is not double counted" % label)
-	scene.screen = "select"
-
-	var limit_solution: Array = PuzzleSolver.solve(levels[13])["solution"]
-	scene.level_stars[13] = 0
-	scene._start_level(13)
-	for move_index in range(limit_solution.size() - 1):
-		_drag_block(scene, int(limit_solution[move_index]["block_index"]), int(limit_solution[move_index]["anchor"]))
-	while scene.move_history.size() < limit - 1:
-		scene.move_history.append({"block_index": 0, "from": 0, "to": 0})
-	var finish: Dictionary = limit_solution[limit_solution.size() - 1]
-	var finish_board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
-	var finish_cell := finish_board.size.x / float(PuzzleRules.BOARD_SIZE)
-	var finish_block: Dictionary = scene.current_blocks[int(finish["block_index"])]
-	scene._pointer_down(_block_center(finish_block, PuzzleRules.anchor(finish_block), finish_board, finish_cell))
-	scene._pointer_move(_block_center(finish_block, int(finish["anchor"]), finish_board, finish_cell))
-	_check(scene.won, "level 14 wins on the move that reaches the limit")
-	_check(scene.moves_used() == limit, "level 14 finishing move counts as move %d" % scene.moves_used())
-	_check(scene.earned_stars == 1, "level 14 finishing on the %d-move limit earns 1 star (got %d)" % [limit, scene.earned_stars])
-	_check(int(scene.level_stars.get(13, 0)) == 1, "the 1-star result is recorded for level 14")
-	scene._pointer_up(_block_center(finish_block, int(finish["anchor"]), finish_board, finish_cell))
-	scene.screen = "select"
-
+func _check_rules(scene: Control, worlds: Array) -> void:
+	# Classic: a drag moves exactly one car.
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
 	scene._start_level(0)
-	_drag_block(scene, int(PuzzleSolver.solve(levels[0])["first_move"]["block_index"]), int(PuzzleSolver.solve(levels[0])["first_move"]["anchor"]))
-	_check(scene.move_history.size() == 1, "a completed drag records exactly one move")
+	var before: Array = _anchors(scene.current_blocks)
+	_drag_block(scene, 0, 2)
+	_check(_changed_indices(before, _anchors(scene.current_blocks)).size() <= 1, "classic world never moves two cars at once")
 
-	var net_zero: Array = scene.current_blocks.duplicate(true)
-	var mover := 0
-	for block_index in range(scene.current_blocks.size()):
-		if not PuzzleRules.is_target(scene.current_blocks[block_index]):
-			mover = block_index
-			break
-	var anchor := PuzzleRules.anchor(net_zero[mover])
-	var step := 1 if PuzzleRules.can_move(net_zero, mover, anchor + 1) else -1
+	# Taxi world: taxi cannot be dragged, but a tap slides it to its stop.
+	scene.screen = "worlds"
+	_tap_world_card(scene, 1)
+	scene._start_level(0)
+	var taxi := _first_taxi(scene)
+	if _check(taxi >= 0, "the taxi world has a taxi"):
+		var taxi_anchor := PuzzleRules.anchor(scene.current_blocks[taxi])
+		var start_anchors: Array = _anchors(scene.current_blocks)
+		_drag_block(scene, taxi, 1)
+		_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "a taxi cannot be dragged")
+
+		var positions := PuzzleRules.start_positions(scene.current_blocks)
+		var sign := 1
+		if PuzzleRules.free_run(scene.current_blocks, positions, taxi, 1, scene.delivered) == 0:
+			sign = -1
+		var expected := PuzzleRules.taxi_target(scene.current_blocks, positions, taxi, sign, scene.delivered)
+		if _check(expected != taxi_anchor, "the taxi has somewhere to slide"):
+			_tap_taxi(scene, taxi, sign)
+			_check(int(_anchors(scene.current_blocks)[taxi]) == expected, "a tapped taxi slides until it is blocked (%d -> %d)" % [taxi_anchor, expected])
+			_check(scene.move_history.size() == 1, "a taxi tap counts as one move (%d)" % scene.move_history.size())
+			scene._undo()
+			_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "undo puts the taxi back")
+
+	# Dual world: two goal cars, both must arrive.
+	scene.screen = "worlds"
+	_tap_world_card(scene, 2)
+	scene._start_level(0)
+	var goals: Array = PuzzleRules.target_indices(scene.current_blocks)
+	_check(goals.size() == 2, "the dual world has two goal cars (%d)" % goals.size())
+	var vertical := -1
+	for index in goals:
+		if not bool(scene.current_blocks[index]["horizontal"]):
+			vertical = index
+			_check(str(scene.current_blocks[index].get("color", "")) == "blue", "the vertical goal car is the blue Civic")
+			_check(int(scene.current_blocks[index]["col"]) == PuzzleRules.BOTTOM_EXIT_COL, "the blue Civic starts in the bottom exit column")
+	_check(vertical >= 0, "one goal car starts vertical")
+	_check(scene.block_colors[goals[0]] == "red" and scene.block_colors[vertical] == "blue", "the goal cars are a red and a blue Civic")
+	for block in scene.current_blocks:
+		if not PuzzleRules.is_target(block) and not PuzzleRules.is_taxi(block):
+			_check(not ["red", "blue", "yellow"].has(str(block.get("color", ""))), "no other car wears a reserved colour")
+
+	var dual_taxi := _first_taxi(scene)
+	if _check(dual_taxi >= 0, "the dual world keeps the taxi rule"):
+		var taxi_start := PuzzleRules.anchor(scene.current_blocks[dual_taxi])
+		var dual_positions := PuzzleRules.start_positions(scene.current_blocks)
+		var dual_sign := 1
+		if PuzzleRules.free_run(scene.current_blocks, dual_positions, dual_taxi, 1, scene.delivered) == 0:
+			dual_sign = -1
+		var expected := PuzzleRules.taxi_target(scene.current_blocks, dual_positions, dual_taxi, dual_sign, scene.delivered)
+		if _check(expected != taxi_start, "the dual world taxi has somewhere to slide"):
+			_tap_taxi(scene, dual_taxi, dual_sign)
+			_check(int(PuzzleRules.anchor(scene.current_blocks[dual_taxi])) == expected, "tapping a taxi in the dual world slides it")
+			scene._undo()
+
+	var rule := str(worlds[2]["rule"])
+	var solution: Array = PuzzleSolver.solve(worlds[2]["levels"][0], rule)["solution"]
+	for move in solution:
+		_apply_move(scene, move)
+	_check(scene.won, "both goal cars reaching the exit wins the level")
+	_check(scene.delivered.size() == 2, "both goal cars are marked delivered (%d)" % scene.delivered.size())
+	scene.screen = "worlds"
+
+func _check_road_layout(scene: Control) -> void:
+	scene.world_index = 0
+	scene.level_index = 0
+	_check(scene._road_arms(1, 1) == "NSWE", "an inner cell is a four-way junction (%s)" % scene._road_arms(1, 1))
+	_check(scene._road_arms(0, 0) == "SE", "the top-left corner turns (%s)" % scene._road_arms(0, 0))
+	_check(scene._road_arms(0, 5) == "SW", "the top-right corner turns (%s)" % scene._road_arms(0, 5))
+	_check(scene._road_arms(5, 0) == "NE", "the bottom-left corner turns (%s)" % scene._road_arms(5, 0))
+	_check(scene._road_arms(5, 5) == "NW", "the bottom-right corner turns (%s)" % scene._road_arms(5, 5))
+	_check(scene._road_arms(0, 2) == "SWE", "a top edge cell is kerbed at the top (%s)" % scene._road_arms(0, 2))
+	_check(scene._road_arms(3, 5) == "NSW", "a right edge cell is kerbed at the right (%s)" % scene._road_arms(3, 5))
+	_check(scene._road_arms(5, 2) == "NWE", "a bottom edge cell is kerbed at the bottom (%s)" % scene._road_arms(5, 2))
+
+	var bays: Array = scene.exit_bays()
+	_check(bays.size() == 2, "the classic board has the red car's entry and exit drives (%d)" % bays.size())
+	_check(_has_bay(bays, "W", PuzzleRules.EXIT_ROW, 0), "the red car drives in from the left")
+	_check(_has_bay(bays, "E", PuzzleRules.EXIT_ROW, 5), "the red car drives out to the right")
+
+	var lanes: Array = scene.goal_lanes()
+	if _check(lanes.size() == 1, "the classic board marks the red car's lane (%d)" % lanes.size()):
+		_check(str(lanes[0]["axis"]) == "row" and int(lanes[0]["index"]) == PuzzleRules.EXIT_ROW, "the red lane is the exit row")
+		_check(str(lanes[0]["dir"]) == "E", "the red lane points at the exit")
+
 	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
-	var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
-	var block: Dictionary = net_zero[mover]
-	var before: int = scene.move_history.size()
-	scene._pointer_down(_block_center(block, anchor, board, cell_size))
-	scene._pointer_move(_block_center(block, anchor + step, board, cell_size))
-	_check(scene.move_history.size() == before, "the counter stays put while a drag is in progress")
-	scene._pointer_move(_block_center(block, anchor, board, cell_size))
-	_check(scene.move_history.size() == before, "dragging back does not change the counter")
-	scene._pointer_up(_block_center(block, anchor, board, cell_size))
-	_check(scene.move_history.size() == before, "a drag that returns to its start is not a move")
-	scene.screen = "select"
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	_check(scene._lane_crossing_rect(board, cell).size == Vector2.ZERO, "the classic board has no crossing cell")
 
-func _check_stars_persist(scene: Control, levels: Array) -> void:
-	scene.level_stars[0] = 2
-	scene.level_stars[1] = 1
-	scene._save_progress()
+	scene.world_index = 2
+	var dual_bays: Array = scene.exit_bays()
+	_check(dual_bays.size() == 4, "the dual board opens the blue lane top and bottom (%d)" % dual_bays.size())
+	_check(_has_bay(dual_bays, "S", 5, PuzzleRules.BOTTOM_EXIT_COL), "the blue car drives out through the bottom wall")
+	_check(_has_bay(dual_bays, "N", 0, PuzzleRules.BOTTOM_EXIT_COL), "the blue lane comes in over the top wall")
+	_check(scene._road_arms(5, PuzzleRules.BOTTOM_EXIT_COL) == "NSWE", "the bottom exit cell opens all four ways (%s)" % scene._road_arms(5, PuzzleRules.BOTTOM_EXIT_COL))
+	_check(scene._road_arms(0, PuzzleRules.BOTTOM_EXIT_COL) == "NSWE", "the top opening joins the blue lane to the board (%s)" % scene._road_arms(0, PuzzleRules.BOTTOM_EXIT_COL))
+	var crossing: Rect2 = scene._lane_crossing_rect(board, cell)
+	_check(is_equal_approx(crossing.size.x, cell) and is_equal_approx(crossing.position.y, board.position.y + float(PuzzleRules.EXIT_ROW) * cell), "the lanes cross in one cell of the exit row")
+	var dual_lanes: Array = scene.goal_lanes()
+	if _check(dual_lanes.size() == 2, "the dual board marks both goal lanes (%d)" % dual_lanes.size()):
+		_check(str(dual_lanes[1]["axis"]) == "col" and int(dual_lanes[1]["index"]) == PuzzleRules.BOTTOM_EXIT_COL, "the blue lane is its exit column")
+		_check(str(dual_lanes[1]["dir"]) == "S", "the blue lane points down at its exit")
+	scene.world_index = 0
+
+## The controls under the board: the pixel move counter and the two road buttons.
+func _check_controls(scene: Control) -> void:
+	scene.world_index = 0
+	scene._start_level(0)
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var board: Rect2 = scene._board_rect(viewport)
+	var rects: Dictionary = scene.game_button_rects(viewport, board)
+	var close: Rect2 = rects["close"]
+	var undo: Rect2 = rects["undo"]
+	var reset: Rect2 = rects["reset"]
+	_check(Rect2(Vector2.ZERO, viewport).encloses(undo) and Rect2(Vector2.ZERO, viewport).encloses(reset) and Rect2(Vector2.ZERO, viewport).encloses(close), "every control stays on screen")
+	_check(undo.position.y > board.end.y and reset.position.y > board.end.y, "both controls sit below the board")
+	_check(not undo.intersects(reset), "the controls do not overlap")
+	_check(reset.get_center().x < undo.get_center().x, "reset sits to the left of undo")
+	_check(not close.intersects(board) and close.get_center().x < viewport.x * 0.5 and close.get_center().y < viewport.y * 0.5, "close sits in the page's top-left corner")
+	_check(not close.intersects(undo) and not close.intersects(reset), "close does not overlap the other controls")
+
+	var limit: int = scene.move_limit()
+	_check(scene.move_counter_text() == "0/%d" % limit, "the counter starts at zero (%s)" % scene.move_counter_text())
+
+	var start: Array = _anchors(scene.current_blocks)
+	var solution: Array = PuzzleSolver.solve(scene.level_list()[0], scene.rule())["solution"]
+	_apply_move(scene, solution[0])
+	_check(scene.move_counter_text() == "1/%d" % limit, "the counter follows a move (%s)" % scene.move_counter_text())
+
+	var undo_center: Vector2 = undo.get_center()
+	scene._pointer_down(undo_center)
+	scene._pointer_up(undo_center)
+	_check(scene.moves_used() == 0, "tapping undo takes the move back (%d moves)" % scene.moves_used())
+	_check(_anchors(scene.current_blocks) == start, "tapping undo restores the start positions")
+
+	_apply_move(scene, solution[0])
+	var reset_center: Vector2 = reset.get_center()
+	scene._pointer_down(reset_center)
+	scene._pointer_up(reset_center)
+	_check(scene.moves_used() == 0, "tapping reset clears the move count (%d moves)" % scene.moves_used())
+	_check(_anchors(scene.current_blocks) == start, "tapping reset restores the start positions")
+
+	var close_center: Vector2 = close.get_center()
+	scene._pointer_down(close_center)
+	scene._pointer_up(close_center)
+	_check(scene.screen == "levels", "tapping close returns to the level list (%s)" % scene.screen)
+	scene.screen = "worlds"
+
+## The popup shown once a level is done: the stars, the perfect target, and its two
+## ways forward.
+func _check_win_popup(scene: Control) -> void:
+	scene.world_index = 0
+	scene._start_level(0)
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var board: Rect2 = scene._board_rect(viewport)
+	var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var panel: Rect2 = scene._win_panel_rect(board, cell_size)
+	var buttons: Dictionary = scene._win_button_rects(panel, cell_size)
+	_check(panel.encloses(buttons["primary"]) and panel.encloses(buttons["replay"]), "the popup buttons sit inside the card")
+	_check(not buttons["primary"].intersects(buttons["replay"]), "the popup buttons do not overlap")
+	_check(scene.win_primary_label() == "NEXT", "a mid-level offers the next level (%s)" % scene.win_primary_label())
+
+	var solution: Array = PuzzleSolver.solve(scene.level_list()[0], scene.rule())["solution"]
+	for move in solution:
+		_apply_move(scene, move)
+	_check(scene.won and scene.earned_stars == 3, "a perfect run wins with three stars (%d)" % scene.earned_stars)
+
+	var replay_center: Vector2 = buttons["replay"].get_center()
+	scene._pointer_down(replay_center)
+	scene._pointer_up(replay_center)
+	_check(not scene.won and scene.moves_used() == 0, "replay restarts the level")
+
+	for move in solution:
+		_apply_move(scene, move)
+	var next_center: Vector2 = buttons["primary"].get_center()
+	scene._pointer_down(next_center)
+	scene._pointer_up(next_center)
+	_check(scene.level_index == 1 and not scene.won, "the primary button opens level 2 (level %d)" % (scene.level_index + 1))
+
+	scene.level_index = LEVELS_ON_A_PAGE - 1
+	scene.won = true
+	_check(scene.win_primary_label() == "LEVELS", "the last level of a page offers the level list (%s)" % scene.win_primary_label())
+	scene._pointer_down(next_center)
+	scene._pointer_up(next_center)
+	_check(scene.screen == "levels" and scene.level_page == 1, "the last level of a page returns to the list on the next page (%s, page %d)" % [scene.screen, scene.level_page + 1])
+	scene.screen = "worlds"
+
+func _has_bay(bays: Array, side: String, row: int, col: int) -> bool:
+	for bay in bays:
+		if str(bay["side"]) == side and int(bay["row"]) == row and int(bay["col"]) == col:
+			return true
+	return false
+
+func _check_colour_separation(scene: Control, worlds: Array) -> void:
+	var clashes := 0
+	for world_index in range(worlds.size()):
+		var levels: Array = worlds[world_index]["levels"]
+		for index in range(levels.size()):
+			scene.world_index = world_index
+			scene.level_index = index
+			scene._start_level(index)
+			var cells := _block_cells(scene.current_blocks)
+			for a in range(scene.current_blocks.size()):
+				if not _is_plain_car(scene.current_blocks[a]):
+					continue
+				for b in range(a + 1, scene.current_blocks.size()):
+					if not _is_plain_car(scene.current_blocks[b]):
+						continue
+					if scene.block_colors[a] != scene.block_colors[b]:
+						continue
+					if scene.block_shades[a] != scene.block_shades[b]:
+						continue
+					if _cells_adjacent(cells[a], cells[b]):
+						clashes += 1
+	_check(clashes == 0, "touching cars never share a colour (%d clash(es))" % clashes)
+	scene.screen = "worlds"
+
+func _is_plain_car(block: Dictionary) -> bool:
+	return not PuzzleRules.is_target(block) and not PuzzleRules.is_taxi(block)
+
+func _block_cells(blocks: Array) -> Array:
+	var cells: Array = []
+	for block in blocks:
+		var list: Array = []
+		for offset in range(int(block["length"])):
+			list.append(PuzzleRules.cell_of(block, PuzzleRules.anchor(block), offset))
+		cells.append(list)
+	return cells
+
+func _cells_adjacent(first: Array, second: Array) -> bool:
+	for a in first:
+		for b in second:
+			if absi(a.x - b.x) <= 1 and absi(a.y - b.y) <= 1:
+				return true
+	return false
+
+func _check_star_thresholds(scene: Control) -> void:
+	_check(scene.stars_for(5, 7, 5) == 3, "par moves earns 3 stars")
+	_check(scene.stars_for(5, 7, 6) == 2, "one over par earns 2 stars")
+	_check(scene.stars_for(5, 7, 7) == 1, "the last allowed move earns 1 star")
+
+func _check_world_gates(scene: Control, worlds: Array) -> void:
+	for index in range(worlds.size()):
+		_check(scene.world_is_unlocked(index), "world %d is open with playtest enabled" % (index + 1))
+
+	var playtest: bool = scene.playtest_unlock_all
+	var saved_stars: Dictionary = scene.level_stars.duplicate()
+	scene.playtest_unlock_all = false
+	scene.level_stars.clear()
+	_check(scene.world_is_unlocked(0), "world 1 stays open with no stars")
+	_check(not scene.world_is_unlocked(1), "world 2 is locked with no stars")
+	_check(not scene.world_is_unlocked(2), "world 3 is locked with no stars")
+
+	var gate := int(worlds[1]["stars_required"])
+	while scene.total_stars() < gate:
+		scene.level_stars["filler/%d" % scene.total_stars()] = 3
+	_check(scene.world_is_unlocked(1), "world 2 opens at %d stars" % gate)
+	_check(not scene.world_is_unlocked(2), "world 3 stays locked below its own gate")
+
+	var third_gate := int(worlds[2]["stars_required"])
+	while scene.total_stars() < third_gate:
+		scene.level_stars["filler/%d" % scene.total_stars()] = 3
+	_check(scene.world_is_unlocked(2), "world 3 opens at %d stars" % third_gate)
+
+	scene.level_stars.clear()
+	scene.playtest_unlock_all = playtest
+	scene.level_stars = saved_stars
+
+func _check_paging(scene: Control, worlds: Array) -> void:
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
+	_check(scene.screen == "levels", "world 1 opens from the map")
+	_check(scene.level_list().size() == 50, "world 1 has 50 levels (%d)" % scene.level_list().size())
+	_check(scene.page_count() == 5, "50 levels paginate into 5 pages (%d)" % scene.page_count())
+	_check(scene.page_level_count() == LEVELS_ON_A_PAGE, "a full page shows %d levels" % scene.page_level_count())
+
+	scene._show_page(0)
+	var nav: Dictionary = scene._page_button_rects(scene.get_viewport_rect().size)
+	var next_center: Vector2 = nav["next"].get_center()
+	scene._pointer_down(next_center)
+	scene._pointer_up(next_center)
+	_check(scene.level_page == 1, "NEXT moves to page 2 (%d)" % (scene.level_page + 1))
+
+	var first_slot: Vector2 = scene.level_card_rect(0).get_center()
+	scene._pointer_down(first_slot)
+	scene._pointer_up(first_slot)
+	_check(scene.screen == "game" and scene.level_index == LEVELS_ON_A_PAGE, "the first tile on page 2 opens level %d" % (LEVELS_ON_A_PAGE + 1))
+	scene.screen = "levels"
+
+	var prev_center: Vector2 = nav["prev"].get_center()
+	scene._pointer_down(prev_center)
+	scene._pointer_up(prev_center)
+	_check(scene.level_page == 0, "PREV returns to page 1")
+
+	scene.screen = "worlds"
+	_tap_world_card(scene, 1)
+	_check(scene.screen == "levels" and scene.world_index == 1, "world 2 opens from the map")
+	_check(scene.level_list().size() == 50, "world 2 has 50 levels (%d)" % scene.level_list().size())
+	_check(scene.page_count() == 5, "50 taxi levels paginate into 5 pages (%d)" % scene.page_count())
+	scene.screen = "worlds"
+	_tap_world_card(scene, 2)
+	_check(scene.screen == "levels" and scene.world_index == 2, "world 3 opens from the map")
+	_check(scene.level_list().size() == 50, "world 3 has 50 levels (%d)" % scene.level_list().size())
+	_check(scene.page_count() == 5, "50 dual levels paginate into 5 pages (%d)" % scene.page_count())
+	scene.screen = "worlds"
+
+func _check_persistence(scene: Control, worlds: Array) -> void:
+	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "progress is written")
+	_check(scene.total_stars() > 0, "stars are totalled across worlds (%d)" % scene.total_stars())
 	var reloaded: Control = load("res://scenes/main.tscn").instantiate()
 	reloaded.progress_path = TEST_PROGRESS_PATH
 	root.add_child(reloaded)
-	_check(int(reloaded.level_stars.get(0, 0)) == 2, "stars survive a reload")
-	_check(int(reloaded.level_stars.get(1, 0)) == 1, "each level keeps its own stars")
-	_check(int(reloaded.level_stars.get(2, 0)) == 3, "previous stars are retained")
+	_check(reloaded.total_stars() == scene.total_stars(), "stars survive a reload")
+	_check(reloaded.world_stars(0) > 0 and reloaded.world_stars(1) > 0 and reloaded.world_stars(2) > 0, "each world keeps its own stars")
 	root.remove_child(reloaded)
 	reloaded.free()
 
-func _tap_level_card(scene: Control, index: int) -> void:
-	var center: Vector2 = scene.level_card_rect(index).get_center()
+func _apply_move(scene: Control, move: Dictionary) -> void:
+	var index := int(move["block_index"])
+	var sign := int(move["sign"])
+	if PuzzleRules.is_taxi(scene.current_blocks[index]):
+		_tap_taxi(scene, index, sign)
+	else:
+		_drag_block(scene, index, sign * int(move["distance"]))
+
+func _tap_taxi(scene: Control, index: int, sign: int) -> void:
+	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var block: Dictionary = scene.current_blocks[index]
+	var centre := _block_center(block, PuzzleRules.anchor(block), board, cell)
+	var nudge := Vector2(float(sign) * cell * 0.4, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(sign) * cell * 0.4)
+	scene._pointer_down(centre + nudge)
+	scene._pointer_up(centre + nudge)
+
+func _tap_world_card(scene: Control, index: int) -> void:
+	var center: Vector2 = scene.world_card_rect(index).get_center()
 	scene._pointer_down(center)
 	scene._pointer_up(center)
 
-func _drag_solution(scene: Control, solution: Array) -> void:
-	for move in solution:
-		_drag_block(scene, int(move["block_index"]), int(move["anchor"]))
-
-func _drag_block(scene: Control, block_index: int, target_anchor: int) -> void:
+func _drag_block(scene: Control, block_index: int, signed_cells: int) -> void:
 	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
-	var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
 	var block: Dictionary = scene.current_blocks[block_index]
-	var start := _block_center(block, PuzzleRules.anchor(block), board, cell_size)
-	var target := _block_center(block, target_anchor, board, cell_size)
+	var start := _block_center(block, PuzzleRules.anchor(block), board, cell)
+	var offset := Vector2(float(signed_cells) * cell, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(signed_cells) * cell)
 	scene._pointer_down(start)
-	scene._pointer_move(target)
-	scene._pointer_up(target)
+	scene._pointer_move(start + offset)
+	scene._pointer_up(start + offset)
 
-func _waste_move(scene: Control) -> bool:
-	var before: int = scene.move_history.size()
-	for index in range(scene.current_blocks.size()):
-		if PuzzleRules.is_target(scene.current_blocks[index]):
-			continue
-		var anchor := PuzzleRules.anchor(scene.current_blocks[index])
-		for step in [1, -1]:
-			var target: int = anchor + step
-			if not PuzzleRules.can_move(scene.current_blocks, index, target):
-				continue
-			var probe: Array = scene.current_blocks.duplicate(true)
-			PuzzleRules.set_anchor(probe[index], target)
-			if PuzzleRules.is_solved(probe):
-				continue
-			_drag_block(scene, index, target)
-			return scene.move_history.size() > before
-	return false
-
-func _block_center(block: Dictionary, anchor_value: int, board: Rect2, cell_size: float) -> Vector2:
+func _block_center(block: Dictionary, anchor_value: int, board: Rect2, cell: float) -> Vector2:
 	var block_length := int(block["length"])
 	if bool(block["horizontal"]):
-		return board.position + Vector2(anchor_value + block_length * 0.5, int(block["row"]) + 0.5) * cell_size
-	return board.position + Vector2(int(block["col"]) + 0.5, anchor_value + block_length * 0.5) * cell_size
+		return board.position + Vector2(anchor_value + block_length * 0.5, int(block["row"]) + 0.5) * cell
+	return board.position + Vector2(int(block["col"]) + 0.5, anchor_value + block_length * 0.5) * cell
+
+func _sprites_loaded(scene: Control) -> bool:
+	for index in range(scene.current_blocks.size()):
+		var block: Dictionary = scene.current_blocks[index]
+		var key := str(scene.vehicle_key(index, block))
+		if not (scene.vehicle_textures.get(key) is Texture2D):
+			printerr("missing sprite: ", key)
+			return false
+	return true
+
+func _first_taxi(scene: Control) -> int:
+	var positions := PuzzleRules.start_positions(scene.current_blocks)
+	for index in range(scene.current_blocks.size()):
+		if not PuzzleRules.is_taxi(scene.current_blocks[index]):
+			continue
+		if PuzzleRules.free_run(scene.current_blocks, positions, index, 1, scene.delivered) > 0:
+			return index
+		if PuzzleRules.free_run(scene.current_blocks, positions, index, -1, scene.delivered) > 0:
+			return index
+	return -1
+
+func _anchors(blocks: Array) -> Array:
+	var out: Array = []
+	for block in blocks:
+		out.append(PuzzleRules.anchor(block))
+	return out
+
+func _changed_indices(before: Array, after: Array) -> Array:
+	var out: Array = []
+	for index in range(before.size()):
+		if int(before[index]) != int(after[index]):
+			out.append(index)
+	return out
 
 func _check(condition: bool, label: String) -> bool:
 	if condition:

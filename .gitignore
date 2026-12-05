@@ -1,3 +1,9 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Level-generator candidate caches
+tools/.pool_*.json
+tools/*.log
+
+tools/__pycache__/

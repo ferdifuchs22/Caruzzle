@@ -5,85 +5,162 @@ const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 
 var failures := 0
+var quick := false
 
 func _initialize() -> void:
-	var levels: Array = LevelData.get_levels()
-	_check(not levels.is_empty(), "level list is not empty")
+	# `--quick` checks the level data without solving anything. Use it for changes
+	# that cannot affect gameplay (art, layout, UI); the full run costs minutes
+	# because every level is searched for its shortest solution.
+	for argument in OS.get_cmdline_user_args():
+		if argument == "--quick":
+			quick = true
+	var worlds: Array = LevelData.get_worlds()
+	print("mode: %s" % ("quick (data only, no search)" if quick else "full (solves every level)"))
+	_check(worlds.size() == 3, "three worlds are defined (%d)" % worlds.size())
+	_check(str(worlds[0]["rule"]) == "classic", "world 1 uses the classic rule")
+	_check(str(worlds[1]["rule"]) == "taxi", "world 2 uses the taxi rule")
+	_check(str(worlds[2]["rule"]) == "dual", "world 3 uses the dual-goal rule")
+	_check(worlds[1]["levels"].size() == 50, "TAXI RANK has 50 levels (%d)" % worlds[1]["levels"].size())
+	_check(worlds[2]["levels"].size() == 50, "TWO EXITS has 50 levels (%d)" % worlds[2]["levels"].size())
 
-	for index in range(levels.size()):
-		var level: Dictionary = levels[index]
-		var label := "Level %02d (%s)" % [index + 1, str(level.get("name", "unnamed"))]
-		var result: Dictionary = PuzzleSolver.solve(level)
-		if not _check(bool(result["valid"]), "%s: layout is valid%s" % [label, _suffix(result)]):
-			continue
-		if not _check(bool(result["solvable"]), "%s: has a solution" % label):
-			continue
-		_check(int(level.get("par", -1)) == result["solution"].size(), "%s: stored par matches the verified solution (%s vs %d)" % [label, level.get("par", "missing"), result["solution"].size()])
-		_replay_solution(label, level, result["solution"])
+	var min_par := 5
+	var taxi_opening := 10
 
-	_check_rejects(
-		"overlapping blocks are rejected",
-		{"blocks": [
-			{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-			{"row": 2, "col": 1, "length": 2, "horizontal": true}
-		]}
-	)
-	_check_rejects(
-		"blocks longer than four cells are rejected",
-		{"blocks": [
-			{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-			{"row": 0, "col": 0, "length": 5, "horizontal": true}
-		]}
-	)
-	_check_rejects(
-		"blocks hanging off the board are rejected",
-		{"blocks": [
-			{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-			{"row": 5, "col": 0, "length": 3, "horizontal": false}
-		]}
-	)
-	_check_rejects(
-		"levels without a target block are rejected",
-		{"blocks": [
-			{"row": 2, "col": 0, "length": 2, "horizontal": true}
-		]}
-	)
+	for world_index in range(worlds.size()):
+		var world: Dictionary = worlds[world_index]
+		var rule := str(world["rule"])
+		var levels: Array = world["levels"]
+		var previous_par := 0
+		for index in range(levels.size()):
+			var label := "%s %02d" % [str(world["name"]), index + 1]
+			var par := int(levels[index].get("par", -1))
+			_check(par >= previous_par, "%s: difficulty does not drop (%d after %d)" % [label, par, previous_par])
+			previous_par = par
+			_check(par >= min_par, "%s: par is at least %d (%d)" % [label, min_par, par])
+			_check(_reserved_colours_ok(levels[index]), "%s: no other car wears red, blue or yellow" % label)
+			if rule == "taxi":
+				_check(_taxi_count(levels[index]) >= 1, "%s: has a taxi" % label)
+			if rule == "dual":
+				_check(_dual_is_sane(levels[index]), "%s: has a red exit car and a blue car in the bottom exit column" % label)
+				_check(_taxi_count(levels[index]) >= 1, "%s: keeps the taxi rule (%d taxis)" % [label, _taxi_count(levels[index])])
+			if quick:
+				var layout_error := PuzzleSolver.validate(levels[index], rule)
+				_check(layout_error.is_empty(), "%s: layout is valid (%s)" % [label, layout_error])
+				continue
+			var result: Dictionary = PuzzleSolver.solve(levels[index], rule)
+			if not _check(bool(result["valid"]), "%s: layout is valid%s" % [label, _suffix(result)]):
+				continue
+			if not _check(bool(result["solvable"]), "%s: has a solution" % label):
+				continue
+			_check(par == result["solution"].size(), "%s: stored par matches the solver (%d vs %d)" % [label, par, result["solution"].size()])
+			_replay(label, levels[index], rule, result["solution"])
+			if rule == "taxi" and index < taxi_opening:
+				var without: Dictionary = PuzzleSolver.solve(levels[index], rule, false)
+				_check(not bool(without["solvable"]), "%s: needs a taxi to be tapped" % label)
 
-	var deadlocked := PuzzleSolver.solve({
-		"blocks": [
-			{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-			{"row": 0, "col": 2, "length": 3, "horizontal": false},
-			{"row": 3, "col": 2, "length": 3, "horizontal": false}
-		]
-	})
+	_check_rejects("overlapping blocks are rejected", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+		{"row": 2, "col": 1, "length": 2, "horizontal": true}
+	]}, "classic")
+	_check_rejects("a movable 1x1 block is rejected", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+		{"row": 0, "col": 0, "length": 1, "horizontal": true}
+	]}, "classic")
+	_check_rejects("the dual world needs two goal cars", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"}
+	]}, "dual")
+	_check_rejects("the dual world needs a vertical goal car", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+		{"row": 2, "col": 4, "length": 2, "horizontal": true, "target": true, "color": "blue"}
+	]}, "dual")
+	_check_rejects("the vertical goal car must use the bottom exit column", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+		{"row": 0, "col": 5, "length": 2, "horizontal": false, "target": true, "color": "blue"}
+	]}, "dual")
+	_check_rejects("a goal car may not start in its exit", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+		{"row": 4, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"}
+	]}, "dual")
+	_check_rejects("a taxi world level needs a taxi", {"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true}
+	]}, "taxi")
+
+	var deadlocked := PuzzleSolver.solve({"blocks": [
+		{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+		{"row": 0, "col": 2, "length": 3, "horizontal": false},
+		{"row": 3, "col": 2, "length": 3, "horizontal": false}
+	]}, "classic")
 	_check(bool(deadlocked["valid"]) and not bool(deadlocked["solvable"]), "a genuinely deadlocked level is reported as unsolvable")
 
 	if failures == 0:
-		print("PASS: %d levels validated." % levels.size())
+		print("PASS: %d levels validated across %d worlds." % [_count_levels(worlds), worlds.size()])
 		quit(0)
 	else:
 		printerr("FAIL: %d check(s) failed." % failures)
 		quit(1)
 
-func _replay_solution(label: String, level: Dictionary, solution: Array) -> void:
-	var blocks: Array = level["blocks"].duplicate(true)
-	if not _check(not PuzzleRules.is_solved(blocks), "%s: does not start solved" % label):
-		return
+func _count_levels(worlds: Array) -> int:
+	var total := 0
+	for world in worlds:
+		total += world["levels"].size()
+	return total
 
+func _taxi_count(level: Dictionary) -> int:
+	var count := 0
+	for block in level["blocks"]:
+		if PuzzleRules.is_taxi(block):
+			count += 1
+	return count
+
+func _dual_is_sane(level: Dictionary) -> bool:
+	var reds := 0
+	var blues := 0
+	for block in level["blocks"]:
+		if not PuzzleRules.is_target(block):
+			continue
+		var colour := str(block.get("color", ""))
+		if bool(block["horizontal"]) and colour == "red":
+			reds += 1
+		elif not bool(block["horizontal"]) and colour == "blue" and int(block["col"]) == PuzzleRules.BOTTOM_EXIT_COL:
+			blues += 1
+	return reds == 1 and blues == 1
+
+## Red, blue and yellow belong to the goal cars and the taxis.
+func _reserved_colours_ok(level: Dictionary) -> bool:
+	for block in level["blocks"]:
+		if PuzzleRules.is_target(block) or PuzzleRules.is_taxi(block):
+			continue
+		if ["red", "blue", "yellow"].has(str(block.get("color", ""))):
+			return false
+	return true
+
+func _replay(label: String, level: Dictionary, rule: String, solution: Array) -> void:
+	var blocks: Array = level["blocks"].duplicate(true)
+	var delivered := {}
+	if not _check(not PuzzleRules.is_solved_at(blocks, PuzzleRules.start_positions(blocks), delivered), "%s: does not start solved" % label):
+		return
 	for move_index in range(solution.size()):
 		var move: Dictionary = solution[move_index]
-		var block_index := int(move["block_index"])
-		var anchor := int(move["anchor"])
-		if not _check(PuzzleRules.can_move(blocks, block_index, anchor), "%s: solution move %d is legal" % [label, move_index + 1]):
+		var index := int(move["block_index"])
+		var positions := PuzzleRules.start_positions(blocks)
+		if not _check(not delivered.has(index), "%s: move %d does not move a delivered car" % [label, move_index + 1]):
 			return
-		PuzzleRules.move(blocks, block_index, anchor)
-
-	if not _check(PuzzleRules.is_solved(blocks), "%s: replaying the solution triggers the win" % label):
+		var sign := int(move["sign"])
+		var limit := PuzzleRules.free_run(blocks, positions, index, sign, delivered)
+		if not _check(int(move["distance"]) <= limit, "%s: move %d is within reach" % [label, move_index + 1]):
+			return
+		if PuzzleRules.is_taxi(blocks[index]):
+			_check(int(move["distance"]) == limit, "%s: taxi move %d slides to the stop" % [label, move_index + 1])
+		PuzzleRules.set_anchor(blocks[index], int(positions[index]) + sign * int(move["distance"]))
+		for target_index in PuzzleRules.target_indices(blocks):
+			if not delivered.has(target_index) and PuzzleRules.is_delivered(blocks[target_index], PuzzleRules.anchor(blocks[target_index])):
+				delivered[target_index] = true
+	if not _check(PuzzleRules.is_solved_at(blocks, PuzzleRules.start_positions(blocks), delivered), "%s: replaying the solution triggers the win" % label):
 		return
 	print("  %s solved in %d move(s)." % [label, solution.size()])
 
-func _check_rejects(label: String, level: Dictionary) -> void:
-	var result := PuzzleSolver.solve(level)
+func _check_rejects(label: String, level: Dictionary, rule: String) -> void:
+	var result := PuzzleSolver.solve(level, rule)
 	_check(not bool(result["valid"]), label)
 
 func _check(condition: bool, label: String) -> bool:

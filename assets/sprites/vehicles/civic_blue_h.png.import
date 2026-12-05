@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://42e5kc5344ye"
-path="res://.godot/imported/bus_yellow_h.png-87317bdf1c745e5f9faa2706b82cd074.ctex"
+uid="uid://cpuh2akysdp6x"
+path="res://.godot/imported/civic_blue_h.png-f2fe028b2a087c626635e9a6c83222ff.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/vehicles/bus_yellow_h.png"
-dest_files=["res://.godot/imported/bus_yellow_h.png-87317bdf1c745e5f9faa2706b82cd074.ctex"]
+source_file="res://assets/sprites/vehicles/civic_blue_h.png"
+dest_files=["res://.godot/imported/civic_blue_h.png-f2fe028b2a087c626635e9a6c83222ff.ctex"]
 
 [params]
 

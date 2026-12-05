@@ -2,15 +2,25 @@ extends RefCounted
 
 const BOARD_SIZE := 6
 const EXIT_ROW := 2
+## Column of the bay in the bottom wall, where the vertical goal car leaves.
+const BOTTOM_EXIT_COL := 4
+
+const RULE_CLASSIC := "classic"
+const RULE_TAXI := "taxi"
+const RULE_DUAL := "dual"
 
 static func is_target(block: Dictionary) -> bool:
 	return bool(block.get("target", false))
 
-static func target_index(blocks: Array) -> int:
+static func is_taxi(block: Dictionary) -> bool:
+	return bool(block.get("taxi", false))
+
+static func target_indices(blocks: Array) -> Array:
+	var result: Array = []
 	for index in range(blocks.size()):
 		if is_target(blocks[index]):
-			return index
-	return -1
+			result.append(index)
+	return result
 
 static func anchor(block: Dictionary) -> int:
 	return int(block["col"]) if bool(block["horizontal"]) else int(block["row"])
@@ -32,12 +42,26 @@ static func start_positions(blocks: Array) -> Array[int]:
 		positions.append(anchor(block))
 	return positions
 
+## A goal car has "arrived" once it sits in the exit bay and drives away.
+## Horizontal cars leave through the right edge; a vertical goal car leaves through
+## the bottom wall, so it must reach the last row in the bottom exit column.
+static func is_delivered(block: Dictionary, anchor_value: int) -> bool:
+	if not is_target(block):
+		return false
+	if bool(block["horizontal"]):
+		return anchor_value + int(block["length"]) >= BOARD_SIZE
+	if int(block["col"]) != BOTTOM_EXIT_COL:
+		return false
+	return anchor_value + int(block["length"]) - 1 >= BOARD_SIZE - 1
+
 static func occupancy(blocks: Array) -> Dictionary:
 	return occupancy_at(blocks, start_positions(blocks))
 
-static func occupancy_at(blocks: Array, positions: Array) -> Dictionary:
+static func occupancy_at(blocks: Array, positions: Array, delivered: Dictionary = {}) -> Dictionary:
 	var cells := {}
 	for index in range(blocks.size()):
+		if delivered.has(index) or is_delivered(blocks[index], int(positions[index])):
+			continue
 		var block: Dictionary = blocks[index]
 		for offset in range(int(block["length"])):
 			cells[cell_of(block, int(positions[index]), offset)] = index
@@ -57,30 +81,43 @@ static func can_place_at(blocks: Array, block_index: int, anchor_value: int, occ
 			return false
 	return true
 
-static func can_move(blocks: Array, block_index: int, anchor_value: int) -> bool:
-	var current := anchor(blocks[block_index])
-	if anchor_value == current:
-		return true
-	var occupied := occupancy(blocks)
-	var step := 1 if anchor_value > current else -1
-	var probe := current + step
-	while probe != anchor_value:
-		if not can_place_at(blocks, block_index, probe, occupied):
-			return false
-		probe += step
-	return can_place_at(blocks, block_index, anchor_value, occupied)
+## How many cells the car at `index` can advance along its own axis.
+static func free_run(blocks: Array, positions: Array, index: int, sign: int, delivered: Dictionary = {}) -> int:
+	var occupied := occupancy_at(blocks, positions, delivered)
+	var block: Dictionary = blocks[index]
+	var own := {}
+	for offset in range(int(block["length"])):
+		own[cell_of(block, int(positions[index]), offset)] = true
+	var steps := 0
+	var anchor_value: int = int(positions[index])
+	while true:
+		anchor_value += sign
+		if anchor_value < 0 or anchor_value + int(block["length"]) > BOARD_SIZE:
+			return steps
+		var blocked := false
+		for offset in range(int(block["length"])):
+			var cell := cell_of(block, anchor_value, offset)
+			if occupied.has(cell) and not own.has(cell):
+				blocked = true
+				break
+		if blocked:
+			return steps
+		steps += 1
+	return steps
 
-static func move(blocks: Array, block_index: int, anchor_value: int) -> bool:
-	if not can_move(blocks, block_index, anchor_value):
-		return false
-	set_anchor(blocks[block_index], anchor_value)
-	return true
+## Where a taxi ends up when tapped: it keeps going until something stops it.
+static func taxi_target(blocks: Array, positions: Array, index: int, sign: int, delivered: Dictionary = {}) -> int:
+	return int(positions[index]) + sign * free_run(blocks, positions, index, sign, delivered)
 
-static func is_solved(blocks: Array) -> bool:
-	return is_solved_at(blocks, start_positions(blocks))
-
-static func is_solved_at(blocks: Array, positions: Array) -> bool:
+static func is_solved_at(blocks: Array, positions: Array, delivered: Dictionary = {}) -> bool:
+	var has_target := false
 	for index in range(blocks.size()):
-		if is_target(blocks[index]):
-			return int(positions[index]) + int(blocks[index]["length"]) >= BOARD_SIZE
-	return false
+		if not is_target(blocks[index]):
+			continue
+		has_target = true
+		if not (delivered.has(index) or is_delivered(blocks[index], int(positions[index]))):
+			return false
+	return has_target
+
+static func is_solved(blocks: Array, delivered: Dictionary = {}) -> bool:
+	return is_solved_at(blocks, start_positions(blocks), delivered)

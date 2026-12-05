@@ -20,8 +20,6 @@ SOURCE = Path(r"C:\Users\ferdi\Documents\Sprites\Caruzzle\Cars")
 OUTPUT = Path(__file__).resolve().parent.parent / "assets" / "sprites" / "vehicles"
 
 GRID = 3
-# The 8D sheets run E, NE, N, NW, W, SW, S, SE in row-major order, so [0,0] faces
-# right (toward the exit) and [1,1] is its mirror facing left.
 HORIZONTAL_CELL = (0, 0)
 VERTICAL_CELL = (0, 2)
 
@@ -34,11 +32,16 @@ COLOURS = {
     "Brown": "brown",
     "Red": "red",
 }
+
+# kind -> (folder, token, colours)
+# The Civics are the goal cars (red and blue), the taxi is yellow. Everything else
+# has to stay clear of those three colours so the rules read at a glance.
 VEHICLES = {
-    "civic": ("CIVIC TOPDOWN", "CIVIC"),
-    "suv": ("SUV TOPDOWN", "SUV"),
-    "bus": ("BUS TOPDOWN", "BUS"),
+    "civic": ("CIVIC TOPDOWN", "CIVIC", ["Red", "Blue"]),
+    "suv": ("SUV TOPDOWN", "SUV", ["Green", "Magenta", "Brown", "White"]),
+    "bus": ("BUS TOPDOWN", "BUS", ["Green", "Magenta", "Brown", "White"]),
 }
+TAXI = ("TAXI TOPDOWN/ALL DIRECTION", "TAXI", "TAXI_CLEAN_8D0000-sheet.png", "yellow")
 
 
 def frame(sheet: Image.Image, row: int, col: int) -> Image.Image:
@@ -51,24 +54,32 @@ def frame(sheet: Image.Image, row: int, col: int) -> Image.Image:
     return cell.crop(box)
 
 
+def save_frames(sheet: Image.Image, key: str, written: int) -> int:
+    for suffix, cell in (("h", HORIZONTAL_CELL), ("v", VERTICAL_CELL)):
+        image = frame(sheet, *cell)
+        image.save(OUTPUT / f"{key}_{suffix}.png")
+        written += 1
+    return written
+
+
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     written = 0
-    for kind, (folder, token) in VEHICLES.items():
-        colours = {"Red": "red"} if kind == "civic" else {
-            name: slug for name, slug in COLOURS.items() if slug != "red"
-        }
-        for colour_folder, colour in colours.items():
+    for kind, (folder, token, colour_folders) in VEHICLES.items():
+        for colour_folder in colour_folders:
+            colour = COLOURS[colour_folder]
             sheet_path = SOURCE / folder / colour_folder / f"{colour_folder}_{token}_CLEAN_8D_000-sheet.png"
             if not sheet_path.exists():
                 print(f"missing: {sheet_path}")
                 continue
-            sheet = Image.open(sheet_path).convert("RGBA")
-            for suffix, cell in (("h", HORIZONTAL_CELL), ("v", VERTICAL_CELL)):
-                image = frame(sheet, *cell)
-                target = OUTPUT / f"{kind}_{colour}_{suffix}.png"
-                image.save(target)
-                written += 1
+            written = save_frames(Image.open(sheet_path).convert("RGBA"), f"{kind}_{colour}", written)
+
+    folder, _token, file_name, colour = TAXI
+    sheet_path = SOURCE / folder / file_name
+    if sheet_path.exists():
+        written = save_frames(Image.open(sheet_path).convert("RGBA"), f"taxi_{colour}", written)
+    else:
+        print(f"missing: {sheet_path}")
     print(f"wrote {written} sprite frames to {OUTPUT}")
 
 
