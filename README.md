@@ -376,12 +376,17 @@ instead of failing.
 
 ## Controls
 
-A level opens with its traffic arriving - the red Civic first, against its own lane, then the
-rest one vehicle after another (`_play_entry`, `ENTRY_TIME`); nothing can be dragged until
-they are all parked. Every car slides in from the nearer end of its own row or column, but
-only over the cells that stand empty between it and that edge (`PuzzleRules.free_run`), so no
-car is ever drawn outside the play area - a car with no room to come in from simply fades in
-on its own square.
+A level opens with its goal cars driving in along the street that leads into their places - the
+red Civic in from the left along its exit row, the blue Civic of TWO EXITS down its column
+(`_play_entry`); nothing can be dragged until they have arrived. Each one starts clear of the
+grid, its nose on the wall of the level, so the level reads as newly arrived at from the one
+before it: a car coming down a column waits in full on the street above, while one coming in
+along a row shows its nose at the edge of the page, the level being as wide as it is. They
+drive onto their squares over a time that follows the length of the run (`ENTRY_SPEED`,
+`ENTRY_TIME`). Where traffic stands between a goal car and the wall it starts from behind that
+traffic instead, and a goal car boxed in on both sides simply starts in its place. The rest of
+the traffic is already parked on the board from the first frame, so the puzzle reads at a
+glance and only the goal cars have anything to do.
 
 Drag a vehicle along its track to move it; one drag is one move, however far it
 slides. The car is held where your finger is while you drag - free of the grid, and

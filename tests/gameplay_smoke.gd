@@ -553,24 +553,35 @@ func _check_delivered_square(scene: Control) -> void:
 	_check(parked, "the bay has a car parked on the square the goal car left")
 	scene.screen = "worlds"
 
-## A level opens with the goal car driving in, then the rest of the traffic after it.
+## A level opens with its goal car driving in from the mouth of its lane; the rest of the
+## traffic is already parked, so nothing else has to arrive.
 func _check_level_intro(scene: Control) -> void:
 	scene.screen = "worlds"
 	_tap_world_card(scene, 0)
 	var slot: Vector2 = scene.level_card_rect(0).get_center()
 	scene._pointer_down(slot)
 	scene._pointer_up(slot)
-	if not _check(scene.entering and scene.entry_progress < 1.0, "opening a level drives the cars in"):
+	if not _check(scene.entering and scene.entry_progress < 1.0, "opening a level drives the goal car in"):
 		return
 	var target := -1
 	for index in range(scene.current_blocks.size()):
 		if PuzzleRules.is_target(scene.current_blocks[index]):
 			target = index
 			break
-	_check(scene.entry_moves.has(target) and float(scene.entry_moves[target]["delay"]) <= 0.01, "the goal car goes in first")
-	_check(scene.entry_moves.size() == scene.current_blocks.size(), "every car drives in (%d of %d)" % [scene.entry_moves.size(), scene.current_blocks.size()])
+	_check(scene.entry_moves.has(target), "the goal car is the one that drives in")
+	_check(scene.entry_moves.size() == 1, "only the goal car drives in (%d car(s) moving)" % scene.entry_moves.size())
+	var block: Dictionary = scene.current_blocks[target]
+	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var move: Dictionary = scene.entry_moves[target]
+	var start := float(PuzzleRules.anchor(block)) + float(move["from"])
+	var lead := start + float(int(block["length"]))
+	var nose := board.position.x + lead * cell if bool(block["horizontal"]) else board.position.y + lead * cell
+	_check(float(move["from"]) < -0.01, "the goal car starts back down its lane")
+	_check(lead <= 0.01, "the goal car starts clear of the grid (its nose at %.2f cells)" % lead)
+	_check(nose > 1.0, "the goal car is at the edge of the page when the level opens (%.0f px)" % nose)
 	_drag_block(scene, target, 1)
-	_check(scene.move_history.is_empty(), "nothing moves while the cars are driving in")
+	_check(scene.move_history.is_empty(), "nothing moves while the goal car is driving in")
 	_settle_animations(scene)
 	_check(not scene.entering, "the intro settles")
 	scene.screen = "worlds"

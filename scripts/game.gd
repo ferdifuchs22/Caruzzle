@@ -1179,12 +1179,16 @@ func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, colu
 func _city_max_depth() -> int:
 	return int(_city_look()["depth"])
 
-## How long the cars take to slide back to their old cells on an undo, and how long the
-## escaped cars take to drive off the screen before the result shows.
+## How long the cars take to slide back to their old cells on an undo, how long the goal cars
+## take to drive in at the start of a level, and how long the escaped cars take to drive off
+## the screen before the result shows.
 const UNDO_TIME := 0.3
 const RESET_TIME := 0.16
 const EXIT_TIME := 0.65
-const ENTRY_TIME := 1.0
+const ENTRY_TIME := 0.5
+## Seconds per cell a goal car takes to drive in at the start of a level, used to time the
+## longer runs from further down the street. `ENTRY_TIME` is the shortest such drive.
+const ENTRY_SPEED := 0.16
 const TAXI_TIME := 0.25
 ## How far a finger has to travel along a taxi's lane, in cells, before the taxi pulls away.
 const TAXI_SWIPE := 0.35
@@ -1868,34 +1872,45 @@ func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictio
 	elif undo_progress < 1.0 and undo_slides.has(block_index):
 		var travel := float(undo_slides[block_index]) * (1.0 - undo_progress) * cell_size
 		held = Vector2(travel, 0.0) if bool(block["horizontal"]) else Vector2(0.0, travel)
-	var alpha := 1.0
+	var trim := Rect2()
 	if entering and entry_moves.has(block_index):
 		var move: Dictionary = entry_moves[block_index]
 		var run := clampf((entry_progress - float(move["delay"])) / maxf(0.01, float(move["span"])), 0.0, 1.0)
 		run = run * run * (3.0 - 2.0 * run)
 		var approach := float(move["from"]) * (1.0 - run) * cell_size
 		held += Vector2(approach, 0.0) if bool(block["horizontal"]) else Vector2(0.0, approach)
-		# a car with no room to come in from simply fades in on its own square
-		alpha = run if is_zero_approx(float(move["from"])) else 1.0
+		# nothing of a car entering may be drawn past the edge of the screen, so it appears to
+		# drive in off the street rather than hanging in mid-air over the verge
+		trim = Rect2(Vector2.ZERO, get_viewport_rect().size)
 	if exit_slides.has(block_index):
 		var leaving: Dictionary = exit_slides[block_index]
 		var away := float(leaving["travel"]) * float(leaving["progress"]) * cell_size
 		held += Vector2(away, 0.0) if bool(block["horizontal"]) else Vector2(0.0, away)
-	_draw_vehicle(Rect2(board.position + position * cell_size + held, span * cell_size), block_index, block, alpha)
+	_draw_vehicle(Rect2(board.position + position * cell_size + held, span * cell_size), block_index, block, trim)
 
-## A car drawn into its cell, faded in by `alpha` while it arrives on the opening frame.
-func _draw_vehicle(cell: Rect2, block_index: int, block: Dictionary, alpha := 1.0) -> void:
+## A car drawn into its cell, off the edge of the screen by `trim` when it is given - the
+## viewport, which stops a car on its way in from being drawn past the edge of the page.
+func _draw_vehicle(cell: Rect2, block_index: int, block: Dictionary, trim := Rect2()) -> void:
 	var texture: Texture2D = vehicle_textures.get(vehicle_key(block_index, block))
 	var pad := Vector2.ONE * VEHICLE_INSET
 	var inset := Rect2(cell.position + pad, cell.size - pad * 2.0)
+	var trimmed := trim.size.x > 0.0 and trim.size.y > 0.0
 	var shade := float(block_shades[block_index]) if block_index < block_shades.size() else 1.0
-	var colour := Color(shade, shade, shade, alpha)
-	if texture == null:
-		draw_rect(inset, Color(0.91, 0.47, 0.55, alpha) if PuzzleRules.is_target(block) else Color(0.56, 0.72, 0.84, alpha))
+	var colour := Color(shade, shade, shade)
+	var face := inset.intersection(trim) if trimmed else inset
+	if face.size.x <= 0.0 or face.size.y <= 0.0:
 		return
-	draw_texture_rect(texture, inset, false, colour)
-	if PuzzleRules.is_target(block):
-		draw_rect(inset.grow(-1.0), Color(1.0, 1.0, 1.0, 0.55 * alpha), false, 2.0)
+	if texture == null:
+		draw_rect(face, Color("#e8798c") if PuzzleRules.is_target(block) else Color("#8fb7d6"))
+		return
+	if trimmed:
+		var source := Vector2(float(texture.get_width()), float(texture.get_height()))
+		var from := (face.position - inset.position) / inset.size * source
+		draw_texture_rect_region(texture, face, Rect2(from, face.size / inset.size * source), colour)
+	else:
+		draw_texture_rect(texture, inset, false, colour)
+	if PuzzleRules.is_target(block) and face == inset:
+		draw_rect(inset.grow(-1.0), Color("#ffffff", 0.55), false, 2.0)
 
 func vehicle_key(block_index: int, block: Dictionary) -> String:
 	var suffix := "h" if bool(block["horizontal"]) else "v"
@@ -2686,36 +2701,43 @@ func _handle_tap(position: Vector2) -> void:
 		_reset_level()
 		return
 
-## The level opens with its traffic arriving: every car slides in from the nearer end of its
-## own row or column, but only as far as the empty cells between it and that edge reach - it
-## never starts outside the play area, so the street and its fronts stay clear. A car boxed in
-## on both sides simply starts on its own square and fades in. The goal cars come in against
-## their own lanes - the red one from the left, the blue one from the top - and everything
-## else waits for them.
+## The level opens with its goal cars driving in along the street that leads to their places -
+## The level opens with its goal cars driving in along the street that leads into their places -
+## the red Civic in from the left along its exit row, the blue one in TWO EXITS down its column.
+## Each starts clear of the grid, so the level reads as newly arrived at from the one before it,
+## and drives onto its square. The rest of the traffic is already parked: the board reads as the
+## puzzle it is from the first frame, and only the goal cars have anything to do. Nothing can be
+## dragged until they arrive.
 func _play_entry() -> void:
 	entry_moves.clear()
 	var positions := PuzzleRules.start_positions(current_blocks)
-	var others: Array = []
+	var longest := 0.0
 	for index in range(current_blocks.size()):
 		var block: Dictionary = current_blocks[index]
-		if PuzzleRules.is_target(block):
-			entry_moves[index] = {"from": -float(PuzzleRules.free_run(current_blocks, positions, index, -1)), "delay": 0.0, "span": 0.3}
+		if not PuzzleRules.is_target(block):
 			continue
-		var back := PuzzleRules.free_run(current_blocks, positions, index, -1)
-		var ahead := PuzzleRules.free_run(current_blocks, positions, index, 1)
-		var from := float(-back) if back >= ahead else float(ahead)
-		others.append({"index": index, "from": from, "reach": absf(from)})
-	others.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["reach"]) < float(b["reach"]))
-	var count := maxi(1, others.size())
-	for slot in range(others.size()):
-		var delay := 0.32 + 0.5 * float(slot) / float(count)
-		entry_moves[int(others[slot]["index"])] = {"from": float(others[slot]["from"]), "delay": delay, "span": 0.18}
+		var anchor := PuzzleRules.anchor(block)
+		# clear of the grid entirely, its leading edge on the wall of the level, so it drives
+		# up the street outside and onto the board
+		var shot := float(anchor + int(block["length"]))
+		var behind := PuzzleRules.free_run(current_blocks, positions, index, -1)
+		# traffic standing between the goal car and the wall stops it sooner, rather than being
+		# driven through
+		var shift := shot if behind == anchor else minf(shot, float(behind))
+		if shift < 0.01:
+			continue
+		entry_moves[index] = {"from": -shift, "delay": 0.0, "span": 1.0}
+		longest = maxf(longest, shift)
+	if entry_moves.is_empty():
+		return
 	entering = true
 	entry_progress = 0.0
 	if entry_tween != null and entry_tween.is_valid():
 		entry_tween.kill()
 	entry_tween = create_tween()
-	entry_tween.tween_method(_set_entry_progress, 0.0, 1.0, ENTRY_TIME)
+	# a car coming from far down its street takes longer to arrive, so it drives at much the
+	# same speed however far back it started
+	entry_tween.tween_method(_set_entry_progress, 0.0, 1.0, clampf(ENTRY_SPEED * longest, ENTRY_TIME, 1.2))
 	entry_tween.finished.connect(_finish_entry)
 	queue_redraw()
 
