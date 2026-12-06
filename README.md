@@ -6,8 +6,9 @@ can leave through the exit on the right.
 
 The game ships with **150 levels across three worlds**, each world changing the rules.
 Every level's minimum solution is verified by breadth-first search under that world's
-own rules, no level is easier than par 5, and each world is ordered so levels take
-more moves as you go.
+own rules, and the three worlds are built to the same shape so their difficulty curves
+match: **15 easy levels (par 5-9), 20 medium (par 10-14) and 15 hard (par 15-25)**,
+easiest first, in every world.
 
 ## Worlds
 
@@ -26,8 +27,9 @@ for a playtest.
 Within a world, finishing a level unlocks the next one; only the very first level of
 the first world is open from the start (`STARTING_UNLOCKED`), every other world opens
 with its first level. The level select is a city map (see
-[Level select](#level-select)) carrying **10 levels per page**, swiped between like the
-worlds, so a 50-level world is five pages with a row of dots marking the one on show.
+[Level select](#level-select)) carrying **5 levels per page** - one stop on each corner of
+the street and one short of where it leaves the page - swiped between like the worlds, so a
+50-level world is ten pages with a row of dots marking the one on show.
 
 The world map is a sideways carousel of one screen per world over a city that runs the
 whole width of the row. The three backdrops in `assets/sprites/menu/` (`WORLD_BACKDROPS`,
@@ -67,9 +69,9 @@ reads as one dot stretching into the next and a swipe back stretches the dot it 
 leftwards. Tapping the open world takes you into its level list; a locked world shows its
 padlock and the stars it needs instead.
 
-TWO EXITS is a playtest world: **50 levels**, par 5 to 17. The opening 10 levels of
-TAXI RANK cannot be solved without driving at least one taxi, so the new mechanic
-matters immediately.
+The bands are the same in all three worlds - 15 easy, 20 medium, 15 hard - so the difficulty
+climbs at the same rate wherever you play. Several of the opening TAXI RANK levels cannot be
+solved without driving at least one taxi, so the new mechanic matters immediately.
 
 A bay a goal car has driven out of stays ordinary road: another car may slide onto the
 square it left and is picked up and dragged as usual, because the departed car is off the
@@ -103,7 +105,8 @@ best score per level is stored per world, and the header totals them
 | `assets/sprites/branding/app_icon.png` | The app icon, named by `project.godot`'s `config/icon`. |
 | `tools/make_icon.gd` | Re-composes the app icon: the red Civic on its street. |
 | `tools/extract_vehicle_sprites.py` | Re-extracts the vehicle frames from the source pack. |
-| `tools/generate_playtest_levels.py` | Generates the TAXI RANK and TWO EXITS levels. |
+| `tools/generate_playtest_levels.py` | The raw level generator and the pools of verified boards. |
+| `tools/match_level_curves.py` | Rebuilds the three worlds to the same difficulty bands. |
 | `tests/validate_levels.gd` | Headless test: validates and solves every level in every world (`--quick` skips the search). |
 | `tests/gameplay_smoke.gd` | Headless test: drives the real scene with drag input. |
 
@@ -203,9 +206,11 @@ the three stars earned as pixel stars, and the run that was actually played - `_
 takes the world's road colour down dark enough that white text and gold stars read on it,
 which the pale dirt would not. Under the stars it prints the player's own moves against the
 level's par (`6 MOVES   PAR 5`), so the card reports what happened rather than the perfect
-run. The primary button is cream and reads **NEXT** - or **LEVELS** on the last level of a
-page of ten or of the world, which drops back to the level list on the right page.
-**REPLAY** is cut from the world's road material and lettered in `_play_ink`.
+run. The buttons run replay first, then the primary action on the right: **NEXT** - or
+**LEVELS** on the last level of a page of five or of the world, which drops back to the level
+list on the right page - cut in the meadow's green (`WIN_NEXT_FACE`, rimmed in
+`WIN_NEXT_RIM`) so it is plainly the button to press, with **REPLAY** beside it in a quiet
+slate (`WIN_QUIET_FACE`) that sits back on the dark card.
 
 Cars fill their cell (bar a 2px inset), so the lane markings only show where the lane
 is clear - the same way paint on a real road disappears under the traffic on it.
@@ -268,12 +273,31 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   (`CITY_KERB_PROPS`) every `CITY_KERB_PROP_SPACING`, both on the pavement edge right beside
   the road. A kerb on the far side of a street is skipped, since a lantern there would stand
   in front of the blacktop;
-- the page's ten levels sit as stops along the street (`level_card_rect` /
-  `level_road_point`, spaced by arc length, drawn by `_draw_level_stops`), so their order
-  follows the road from one page into the next. Each is a rounded square in the road's own
+- the page's five levels sit as stops on the street (`CITY_ROAD_STOPS` /
+  `level_stop_point`, drawn by `_draw_level_stops`): one pinned to each of its four corners
+  and one on the last run, short of where the road leaves the page. Their order follows the
+  road from one page into the next. Each is a rounded square in the road's own
   materials, carrying the stars earned so far (from `level_star_count`), the level's number
   while it has not been played yet, or a padlock while it is still shut. The next level to
-  play - the highest one unlocked in the world - is picked out with a gold rim;
+  play - the highest one unlocked in the world - is picked out with a gold rim. Beside every
+  stop stands a little traffic light (`_draw_level_stop_light`), on the side of the card that
+  faces the street so it never runs off the page, with one lamp lit for the band the level
+  sits in (`level_band`, from its par): **green** for easy (par 5-9), **amber** for medium
+  (10-14) and **red** for hard (15 and up). On a shut level the lamps are dimmed so the
+  padlock still reads as the state of the stop;
+- the red Civic cruises the street (`_draw_street_car`): it waits parked just onto the first
+  stretch of the road, and every page that is opened or swiped to sends it in again from off
+  the edge of the page, following the centreline (`STREET_CAR_SCALE`, `STREET_CAR_TIME`,
+  `STREET_CAR_ENTRY`, `STREET_CAR_PARK`). It only comes onto a page whose first level is open
+  (`_street_car_open`), so a page of nothing but shut levels is left without traffic on it.
+  Side-on it is mirrored for a car going left rather than turned over, so its wheels stay on
+  the ground; down a column it switches to the plan-view sprite, which turns whole. Picking a
+  level drives it along the road to that level's stop - it pulls up just short of the card
+  (`STREET_CAR_PULL_UP`) - and the level opens on arrival, so the tap reads as getting in and
+  driving there. Drive time follows the distance (`STREET_CAR_DRIVE_SPEED`) within a floor and
+  a cap (`STREET_CAR_DRIVE_MIN`/`STREET_CAR_DRIVE_MAX`), so a hop to the nearest stop still
+  reads as a small journey rather than a flick. It is drawn over the baked page but under the
+  stops;
 - the header carries a back button, the world's name and its star total, all in the
   pixel lettering;
 - the pages of the street are swiped between exactly like the worlds, and there are no
@@ -283,9 +307,9 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   first, then every page's stops, so a stop is never covered by the page sliding in.
   `_drag_level` follows the finger, `_end_level_swipe` settles the nearest page over
   `WORLD_SWIPE_TIME` with a flick carrying one page over, and the ends give only
-  `WORLD_OVERSHOOT`. `level_card_rect` keeps a stop a card's width clear of its page's
-  sides, so two pages on screen at once never crowd their stops together at the seam. A row
-  of dots at the foot of the screen marks the page - `_draw_level_dots`, in the map's ink so
+  `WORLD_OVERSHOOT`. `level_card_rect` keeps every stop wholly on its own page, so two
+  pages on screen at once never crowd their stops together at the seam. A row of dots at the
+  foot of the screen marks the page - `_draw_level_dots`, in the map's ink so
   they read on the light ground - with the same bleeding capsule as the world select, both
   drawn by `_draw_page_dots`.
 
@@ -351,7 +375,10 @@ The red target is always the red Civic. Blocker colours come from `green`, `mage
 vehicles never share a colour, which keeps neighbouring blocks readable. Red, blue and
 yellow belong to the goal cars and taxis alone, so a drivable car can never be
 mistaken for a normal one. In the rare crowded corner where four colours are not
-enough, the touching car is drawn a shade darker so the pair still reads as two cars.
+enough, the touching car is drawn a shade darker so the pair still reads as two cars
+(`_assign_block_shades`). Taxis and goal cars are never shaded - a taxi is always exactly
+the same yellow, so two taxis on one board read as two taxis rather than as a light and a
+dark one.
 
 ```powershell
 python tools/extract_vehicle_sprites.py
@@ -456,27 +483,37 @@ the solver is only used by the test suite.
 
 ## Generating levels
 
-World 1 is authored, apart from its easiest levels: any level below par 5 is replaced
-with a generated classic board at par 5. TAXI RANK (50 levels) and TWO EXITS (50
-levels) are generated and verified with a rule-aware breadth-first search (taxis slide
-to their stop, goal cars can be delivered), then picked so the par climbs across the
-world:
+The three worlds are built from the same difficulty bands by
+`tools/match_level_curves.py`: **15 easy (par 5-9), 20 medium (10-14) and 15 hard
+(15-25)** per world, in that order. It takes boards from the levels already in
+`scripts/level_data.gd` and from the pools `generate_playtest_levels.py` collected, and
+where a band runs short it grows a board into it - adding a car at a time and checking
+the result with a rule-aware breadth-first search (taxis slide to their stop, goal cars
+can be delivered) - so the added difficulty is real:
+
+```powershell
+python tools/match_level_curves.py --minutes=20           # fill the cache, report
+python tools/match_level_curves.py --minutes=20 --write    # rebuild scripts/level_data.gd
+python tools/match_level_curves.py --report                # what is on hand, no work
+```
+
+Growing boards is the slow part and is cached in `tools/.pool_curve.json`, so a run can
+be stopped and started again and it carries on from the boards it already has; each run
+picks up where the last left off. `--write` reorders each world's levels into the bands
+(keeping that world's level names), spreads them evenly across the pars of each band and
+labels them `EASY` / `MEDIUM` / `HARD`. Boards at pars above 25 are left out. Generation
+uses one process per core; pass `--workers=N` to limit it. After writing, run the game's
+own validator over the result.
+
+`generate_playtest_levels.py` remains the raw generator and pool builder: it collects
+verified boards per rule (`POOL_TARGETS`) into `tools/.pool_play_<rule>.json`, including
+the taxi levels that cannot be solved without driving a taxi (`TAXI_FEATURE_SLOTS`, held
+in `.pool_play_taxi_feature.json`), and can regenerate a whole file on its own:
 
 ```powershell
 python tools/generate_playtest_levels.py
 ```
 
-Minimum par is `MIN_PAR` (5). The script keeps the existing DOWNTOWN levels above par 5
-and rewrites the rest of the file. It collects a pool of verified boards per rule
-(`POOL_TARGETS`), then walks that pool from easy to hard so each level is at least as
-hard as the one before, only climbing as far as the pool can support. The first
-`TAXI_FEATURE_SLOTS` taxi levels are drawn from a separate pool of boards that are
-unsolvable when taxis are treated as immovable, which guarantees the taxi mechanic is
-required rather than decorative. Candidate boards are cached in
-`tools/.pool_play_<rule>.json`, so re-running **resumes and keeps collecting** instead
-of throwing the previous work away; each run advances the random seed. Delete those
-files to start a fresh pool. Generation uses one process per core by default; pass
-`--workers=N` to limit it.
 ## Running the checks
 
 Both checks boot real Godot in headless mode, so script, scene, and rule errors

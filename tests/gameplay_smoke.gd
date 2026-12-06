@@ -5,7 +5,7 @@ const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 
 const TEST_PROGRESS_PATH := "user://smoke_test_progress.cfg"
-const LEVELS_ON_A_PAGE := 10
+const LEVELS_ON_A_PAGE := 5
 
 var failures := 0
 
@@ -304,6 +304,7 @@ func _has_bay(bays: Array, side: String, row: int, col: int) -> bool:
 
 func _check_colour_separation(scene: Control, worlds: Array) -> void:
 	var clashes := 0
+	var shaded_taxis := 0
 	for world_index in range(worlds.size()):
 		var levels: Array = worlds[world_index]["levels"]
 		for index in range(levels.size()):
@@ -312,7 +313,10 @@ func _check_colour_separation(scene: Control, worlds: Array) -> void:
 			scene._start_level(index, false)
 			var cells := _block_cells(scene.current_blocks)
 			for a in range(scene.current_blocks.size()):
-				if not _is_plain_car(scene.current_blocks[a]):
+				var block: Dictionary = scene.current_blocks[a]
+				if PuzzleRules.is_taxi(block) and not is_equal_approx(scene.block_shades[a], 1.0):
+					shaded_taxis += 1
+				if not _is_plain_car(block):
 					continue
 				for b in range(a + 1, scene.current_blocks.size()):
 					if not _is_plain_car(scene.current_blocks[b]):
@@ -324,7 +328,24 @@ func _check_colour_separation(scene: Control, worlds: Array) -> void:
 					if _cells_adjacent(cells[a], cells[b]):
 						clashes += 1
 	_check(clashes == 0, "touching cars never share a colour (%d clash(es))" % clashes)
+	_check(shaded_taxis == 0, "every taxi is the same yellow (%d shaded)" % shaded_taxis)
+	_check(_check_level_bands(scene, worlds), "every level's light matches its par")
 	scene.screen = "worlds"
+
+## The level stops' traffic lights name the difficulty band the par falls in.
+func _check_level_bands(scene: Control, worlds: Array) -> bool:
+	var wrong := 0
+	for world_index in range(worlds.size()):
+		scene.world_index = world_index
+		for index in range(scene.level_list().size()):
+			var par: int = scene.par_of(index)
+			var band: String = scene.level_band(index)
+			var expected := "easy" if par <= 9 else ("medium" if par <= 14 else "hard")
+			if band != expected:
+				wrong += 1
+	if wrong > 0:
+		printerr("%d level(s) show the wrong traffic light" % wrong)
+	return wrong == 0
 
 func _is_plain_car(block: Dictionary) -> bool:
 	return not PuzzleRules.is_target(block) and not PuzzleRules.is_taxi(block)
@@ -397,11 +418,29 @@ func _check_level_map(scene: Control) -> void:
 			square = false
 	_check(square, "every run of the road is straight and every corner a right angle")
 
+	# the red car only drives onto a page whose first level is open
+	var world_id := str(scene.world()["id"])
+	var opened := int(scene.world_unlocked.get(world_id, 1))
+	scene.world_unlocked[world_id] = scene.level_list().size()
 	scene._show_page(1)
 	var enters: Vector2 = scene.level_road_point(viewport, 0.0)
 	var leaves: Vector2 = scene.level_road_point(viewport, 1.0)
 	_check(is_zero_approx(enters.x) and is_equal_approx(enters.y, finish.y), "page 2 carries the road on at the left edge, level with where page 1 left off")
 	_check(leaves.x >= viewport.x, "page 2 leaves past the right edge (%.0f)" % leaves.x)
+	_check(scene.street_car < 0.0 and scene.street_car_tween != null, "reaching an open page brings the red car in from off the page (%.2f)" % scene.street_car)
+	scene._settle_street_car()
+	var parked: Vector2 = scene.level_road_point(viewport, scene.street_car)
+	_check(screen.has_point(parked), "the red car pulls up on the street (%.0f, %.0f)" % [parked.x, parked.y])
+	_check(scene.street_car > 0.05 and scene.street_car < 0.95, "the red car parks on the page, not at its edge (%.2f)" % scene.street_car)
+
+	var playtest: bool = scene.playtest_unlock_all
+	scene.playtest_unlock_all = false
+	scene.world_unlocked[world_id] = 1
+	scene._show_page(1)
+	_check(not scene.level_is_unlocked(scene.page_start()), "page 2 starts on a shut level with only level 1 open")
+	_check(scene.street_car_tween == null and not scene._street_car_open(), "the red car stays off a page whose first level is shut (%.2f)" % scene.street_car)
+	scene.playtest_unlock_all = playtest
+	scene.world_unlocked[world_id] = opened
 	scene._show_page(2)
 	var next_enters: Vector2 = scene.level_road_point(viewport, 0.0)
 	_check(is_zero_approx(next_enters.x) and is_equal_approx(next_enters.y, leaves.y), "page 3 carries the road on at the left edge, level with where page 2 left off")
@@ -421,7 +460,7 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_tap_world_card(scene, 0)
 	_check(scene.screen == "levels", "world 1 opens from the map")
 	_check(scene.level_list().size() == 50, "world 1 has 50 levels (%d)" % scene.level_list().size())
-	_check(scene.page_count() == 5, "50 levels paginate into 5 pages (%d)" % scene.page_count())
+	_check(scene.page_count() == 10, "50 levels paginate into 10 pages (%d)" % scene.page_count())
 	_check(scene.page_level_count() == LEVELS_ON_A_PAGE, "a full page shows %d levels" % scene.page_level_count())
 
 	scene._show_page(0)
@@ -439,6 +478,9 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	var first_slot: Vector2 = scene.level_card_rect(0).get_center()
 	scene._pointer_down(first_slot)
 	scene._pointer_up(first_slot)
+	_check(scene.street_car_level == LEVELS_ON_A_PAGE, "picking a level sends the red car to it (%d)" % scene.street_car_level)
+	_check(scene.screen == "levels", "the level opens only once the car has driven over")
+	scene._settle_street_car()
 	_check(scene.screen == "game" and scene.level_index == LEVELS_ON_A_PAGE, "the first tile on page 2 opens level %d" % (LEVELS_ON_A_PAGE + 1))
 	scene.screen = "levels"
 
@@ -449,12 +491,12 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_tap_world_card(scene, 1)
 	_check(scene.screen == "levels" and scene.world_index == 1, "world 2 opens from the map")
 	_check(scene.level_list().size() == 50, "world 2 has 50 levels (%d)" % scene.level_list().size())
-	_check(scene.page_count() == 5, "50 taxi levels paginate into 5 pages (%d)" % scene.page_count())
+	_check(scene.page_count() == 10, "50 taxi levels paginate into 10 pages (%d)" % scene.page_count())
 	scene.screen = "worlds"
 	_tap_world_card(scene, 2)
 	_check(scene.screen == "levels" and scene.world_index == 2, "world 3 opens from the map")
 	_check(scene.level_list().size() == 50, "world 3 has 50 levels (%d)" % scene.level_list().size())
-	_check(scene.page_count() == 5, "50 dual levels paginate into 5 pages (%d)" % scene.page_count())
+	_check(scene.page_count() == 10, "50 dual levels paginate into 10 pages (%d)" % scene.page_count())
 	scene.screen = "worlds"
 
 func _check_persistence(scene: Control, worlds: Array) -> void:
@@ -474,6 +516,7 @@ func _settle_animations(scene: Control) -> void:
 	if scene.entering:
 		scene._finish_entry()
 	scene._settle_exit()
+	scene._settle_street_car()
 
 func _apply_move(scene: Control, move: Dictionary) -> void:
 	if scene.entering:
@@ -561,6 +604,7 @@ func _check_level_intro(scene: Control) -> void:
 	var slot: Vector2 = scene.level_card_rect(0).get_center()
 	scene._pointer_down(slot)
 	scene._pointer_up(slot)
+	scene._settle_street_car()
 	if not _check(scene.entering and scene.entry_progress < 1.0, "opening a level drives the goal car in"):
 		return
 	var target := -1

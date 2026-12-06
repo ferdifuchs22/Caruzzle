@@ -93,73 +93,6 @@ static func get_worlds() -> Array:
 			{
 				"name": "Chain Reaction",
 				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 2, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 5, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 3, "col": 1, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"}
-				]
-			},
-			{
-				"name": "Gridlock",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false},
-					{"row": 4, "col": 5, "length": 2, "horizontal": false},
-					{"row": 3, "col": 2, "length": 2, "horizontal": true},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true},
-					{"row": 1, "col": 0, "length": 2, "horizontal": true},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": true},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false}
-				]
-			},
-			{
-				"name": "Deadlock",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 3, "length": 2, "horizontal": false},
-					{"row": 1, "col": 3, "length": 2, "horizontal": true},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false},
-					{"row": 2, "col": 4, "length": 3, "horizontal": false},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true},
-					{"row": 4, "col": 2, "length": 2, "horizontal": false},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true}
-				]
-			},
-			{
-				"name": "The Gauntlet",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 0, "col": 0, "length": 2, "horizontal": true},
-					{"row": 1, "col": 0, "length": 2, "horizontal": true},
-					{"row": 4, "col": 2, "length": 3, "horizontal": true},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false},
-					{"row": 1, "col": 5, "length": 3, "horizontal": false},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true},
-					{"row": 5, "col": 4, "length": 2, "horizontal": true},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false},
-					{"row": 3, "col": 1, "length": 2, "horizontal": true}
-				]
-			},
-			{
-				"name": "Last Exit",
-				"difficulty": "TRICKY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -175,8 +108,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Back Alley",
-				"difficulty": "TRICKY",
+				"name": "Gridlock",
+				"difficulty": "EASY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -194,8 +127,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Rush Hour",
-				"difficulty": "TRICKY",
+				"name": "Deadlock",
+				"difficulty": "EASY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -212,8 +145,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Side Street",
-				"difficulty": "TRICKY",
+				"name": "The Gauntlet",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -229,8 +162,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Detour",
-				"difficulty": "TRICKY",
+				"name": "Last Exit",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -248,8 +181,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "One Way",
-				"difficulty": "TRICKY",
+				"name": "Back Alley",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -266,8 +199,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Slow Lane",
-				"difficulty": "TRICKY",
+				"name": "Rush Hour",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -284,8 +217,27 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Tailback",
-				"difficulty": "HARD",
+				"name": "Side Street",
+				"difficulty": "EASY",
+				"par": 8,
+				"blocks": [
+					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
+					{"row": 2, "col": 4, "length": 3, "horizontal": false},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true},
+					{"row": 0, "col": 2, "length": 2, "horizontal": true},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true},
+					{"row": 1, "col": 0, "length": 2, "horizontal": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Detour",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -303,8 +255,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Merge Lane",
-				"difficulty": "HARD",
+				"name": "One Way",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -321,8 +273,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Pile Up",
-				"difficulty": "HARD",
+				"name": "Slow Lane",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -340,8 +292,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Tight Turn",
-				"difficulty": "HARD",
+				"name": "Tailback",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -358,8 +310,53 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
+				"name": "Merge Lane",
+				"difficulty": "MEDIUM",
+				"par": 10,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 1, "col": 0, "length": 4, "horizontal": true, "color": "green"},
+					{"row": 4, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Pile Up",
+				"difficulty": "MEDIUM",
+				"par": 10,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "white"},
+					{"row": 1, "col": 3, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 2, "length": 3, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 4, "col": 0, "length": 3, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Tight Turn",
+				"difficulty": "MEDIUM",
+				"par": 10,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 1, "col": 1, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 4, "col": 3, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 2, "length": 4, "horizontal": true, "color": "magenta"},
+					{"row": 1, "col": 3, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 3, "col": 0, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "green"}
+				]
+			},
+			{
 				"name": "Blind Corner",
-				"difficulty": "HARD",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -378,7 +375,7 @@ static func get_worlds() -> Array:
 			},
 			{
 				"name": "Hard Shoulder",
-				"difficulty": "HARD",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -396,7 +393,7 @@ static func get_worlds() -> Array:
 			},
 			{
 				"name": "Toll Gate",
-				"difficulty": "HARD",
+				"difficulty": "MEDIUM",
 				"par": 12,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -413,7 +410,7 @@ static func get_worlds() -> Array:
 			},
 			{
 				"name": "Roadblock",
-				"difficulty": "HARD",
+				"difficulty": "MEDIUM",
 				"par": 12,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -432,7 +429,7 @@ static func get_worlds() -> Array:
 			},
 			{
 				"name": "Choke Point",
-				"difficulty": "EXPERT",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -449,7 +446,7 @@ static func get_worlds() -> Array:
 			},
 			{
 				"name": "Hairpin",
-				"difficulty": "EXPERT",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -467,7 +464,66 @@ static func get_worlds() -> Array:
 			},
 			{
 				"name": "Wrong Turn",
-				"difficulty": "EXPERT",
+				"difficulty": "MEDIUM",
+				"par": 13,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 5, "col": 2, "length": 4, "horizontal": true},
+					{"row": 1, "col": 2, "length": 2, "horizontal": false},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false},
+					{"row": 0, "col": 2, "length": 2, "horizontal": true},
+					{"row": 3, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": true, "color": "magenta"}
+				]
+			},
+			{
+				"name": "Switchback",
+				"difficulty": "MEDIUM",
+				"par": 13,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false},
+					{"row": 1, "col": 4, "length": 3, "horizontal": false},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "green"}
+				]
+			},
+			{
+				"name": "Overpass",
+				"difficulty": "MEDIUM",
+				"par": 13,
+				"blocks": [
+					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 0, "length": 2, "horizontal": false},
+					{"row": 0, "col": 0, "length": 2, "horizontal": true},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false},
+					{"row": 4, "col": 3, "length": 2, "horizontal": false},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true},
+					{"row": 5, "col": 0, "length": 2, "horizontal": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": false},
+					{"row": 3, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false},
+					{"row": 0, "col": 2, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Underpass",
+				"difficulty": "MEDIUM",
 				"par": 14,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -485,8 +541,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Switchback",
-				"difficulty": "EXPERT",
+				"name": "Lane Change",
+				"difficulty": "MEDIUM",
 				"par": 14,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -503,8 +559,85 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Overpass",
-				"difficulty": "EXPERT",
+				"name": "Lockdown",
+				"difficulty": "MEDIUM",
+				"par": 14,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 5, "col": 2, "length": 4, "horizontal": true},
+					{"row": 1, "col": 2, "length": 2, "horizontal": false},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false},
+					{"row": 0, "col": 2, "length": 2, "horizontal": true},
+					{"row": 3, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 0, "col": 1, "length": 2, "horizontal": false, "color": "green"}
+				]
+			},
+			{
+				"name": "Standstill",
+				"difficulty": "MEDIUM",
+				"par": 14,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false},
+					{"row": 1, "col": 4, "length": 3, "horizontal": false},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "green"}
+				]
+			},
+			{
+				"name": "Backfire",
+				"difficulty": "MEDIUM",
+				"par": 14,
+				"blocks": [
+					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
+					{"row": 0, "col": 1, "length": 4, "horizontal": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 1, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 3, "col": 1, "length": 2, "horizontal": false},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false},
+					{"row": 1, "col": 4, "length": 3, "horizontal": false},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false},
+					{"row": 5, "col": 2, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Cross Traffic",
+				"difficulty": "MEDIUM",
+				"par": 14,
+				"blocks": [
+					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
+					{"row": 0, "col": 1, "length": 4, "horizontal": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 1, "col": 1, "length": 2, "horizontal": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 3, "col": 1, "length": 2, "horizontal": false},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false},
+					{"row": 1, "col": 4, "length": 3, "horizontal": false},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false},
+					{"row": 5, "col": 2, "length": 2, "horizontal": true, "color": "white"}
+				]
+			},
+			{
+				"name": "Red Light",
+				"difficulty": "HARD",
 				"par": 15,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -522,8 +655,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Underpass",
-				"difficulty": "EXPERT",
+				"name": "Green Light",
+				"difficulty": "HARD",
 				"par": 15,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -541,8 +674,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Lane Change",
-				"difficulty": "EXPERT",
+				"name": "Fast Lane",
+				"difficulty": "HARD",
 				"par": 16,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -559,8 +692,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Lockdown",
-				"difficulty": "EXPERT",
+				"name": "Exit Only",
+				"difficulty": "HARD",
 				"par": 16,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -577,8 +710,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Standstill",
-				"difficulty": "EXPERT",
+				"name": "No Through Road",
+				"difficulty": "HARD",
 				"par": 17,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -595,8 +728,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Backfire",
-				"difficulty": "EXPERT",
+				"name": "Jammed",
+				"difficulty": "HARD",
 				"par": 17,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -614,8 +747,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Cross Traffic",
-				"difficulty": "EXPERT",
+				"name": "Sector Seven",
+				"difficulty": "HARD",
 				"par": 18,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -633,8 +766,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Red Light",
-				"difficulty": "EXPERT",
+				"name": "Concrete Maze",
+				"difficulty": "HARD",
 				"par": 18,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -653,8 +786,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Green Light",
-				"difficulty": "EXPERT",
+				"name": "The Wedge",
+				"difficulty": "HARD",
 				"par": 19,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -670,8 +803,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Fast Lane",
-				"difficulty": "EXPERT",
+				"name": "Pressure Point",
+				"difficulty": "HARD",
 				"par": 19,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -688,8 +821,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Exit Only",
-				"difficulty": "EXPERT",
+				"name": "Labyrinth",
+				"difficulty": "HARD",
 				"par": 20,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -707,26 +840,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "No Through Road",
-				"difficulty": "EXPERT",
-				"par": 20,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 5, "col": 2, "length": 3, "horizontal": true},
-					{"row": 0, "col": 5, "length": 3, "horizontal": false},
-					{"row": 0, "col": 0, "length": 3, "horizontal": true},
-					{"row": 0, "col": 4, "length": 3, "horizontal": false},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false},
-					{"row": 3, "col": 2, "length": 2, "horizontal": false},
-					{"row": 0, "col": 3, "length": 2, "horizontal": false},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true}
-				]
-			},
-			{
-				"name": "Jammed",
-				"difficulty": "EXPERT",
+				"name": "Iron Gate",
+				"difficulty": "HARD",
 				"par": 21,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -744,28 +859,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Sector Seven",
-				"difficulty": "EXPERT",
-				"par": 21,
-				"blocks": [
-					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true},
-					{"row": 0, "col": 1, "length": 3, "horizontal": true},
-					{"row": 1, "col": 0, "length": 2, "horizontal": false},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true},
-					{"row": 0, "col": 4, "length": 3, "horizontal": false},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true},
-					{"row": 3, "col": 1, "length": 2, "horizontal": false},
-					{"row": 3, "col": 2, "length": 2, "horizontal": false}
-				]
-			},
-			{
-				"name": "Concrete Maze",
-				"difficulty": "EXPERT",
+				"name": "Final Approach",
+				"difficulty": "HARD",
 				"par": 22,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -784,28 +879,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "The Wedge",
-				"difficulty": "EXPERT",
-				"par": 22,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 2, "length": 3, "horizontal": true},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": true},
-					{"row": 3, "col": 5, "length": 3, "horizontal": false},
-					{"row": 5, "col": 2, "length": 3, "horizontal": true},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false},
-					{"row": 1, "col": 2, "length": 2, "horizontal": false},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false}
-				]
-			},
-			{
-				"name": "Pressure Point",
-				"difficulty": "EXPERT",
+				"name": "Endgame",
+				"difficulty": "HARD",
 				"par": 23,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -824,8 +899,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Labyrinth",
-				"difficulty": "EXPERT",
+				"name": "Escape Velocity",
+				"difficulty": "HARD",
 				"par": 25,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
@@ -840,80 +915,6 @@ static func get_worlds() -> Array:
 					{"row": 0, "col": 0, "length": 3, "horizontal": true},
 					{"row": 2, "col": 0, "length": 2, "horizontal": false},
 					{"row": 0, "col": 4, "length": 3, "horizontal": false}
-				]
-			},
-			{
-				"name": "Iron Gate",
-				"difficulty": "EXPERT",
-				"par": 25,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false},
-					{"row": 0, "col": 0, "length": 2, "horizontal": true},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false},
-					{"row": 2, "col": 2, "length": 2, "horizontal": false},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true},
-					{"row": 0, "col": 3, "length": 2, "horizontal": false},
-					{"row": 0, "col": 2, "length": 2, "horizontal": false},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false},
-					{"row": 0, "col": 5, "length": 3, "horizontal": false}
-				]
-			},
-			{
-				"name": "Final Approach",
-				"difficulty": "EXPERT",
-				"par": 26,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 2, "length": 2, "horizontal": false},
-					{"row": 0, "col": 2, "length": 3, "horizontal": true},
-					{"row": 1, "col": 0, "length": 4, "horizontal": true},
-					{"row": 2, "col": 4, "length": 2, "horizontal": false},
-					{"row": 5, "col": 1, "length": 3, "horizontal": true},
-					{"row": 3, "col": 5, "length": 3, "horizontal": false},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true},
-					{"row": 3, "col": 0, "length": 2, "horizontal": true},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false},
-					{"row": 0, "col": 0, "length": 2, "horizontal": true}
-				]
-			},
-			{
-				"name": "Endgame",
-				"difficulty": "EXPERT",
-				"par": 27,
-				"blocks": [
-					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 3, "length": 2, "horizontal": false},
-					{"row": 5, "col": 2, "length": 2, "horizontal": true},
-					{"row": 4, "col": 5, "length": 2, "horizontal": false},
-					{"row": 0, "col": 4, "length": 2, "horizontal": true},
-					{"row": 0, "col": 2, "length": 2, "horizontal": false},
-					{"row": 2, "col": 4, "length": 2, "horizontal": false},
-					{"row": 0, "col": 3, "length": 2, "horizontal": false},
-					{"row": 4, "col": 0, "length": 3, "horizontal": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": false},
-					{"row": 3, "col": 0, "length": 2, "horizontal": true},
-					{"row": 1, "col": 0, "length": 2, "horizontal": false}
-				]
-			},
-			{
-				"name": "Escape Velocity",
-				"difficulty": "EXPERT",
-				"par": 29,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 4, "col": 3, "length": 2, "horizontal": false},
-					{"row": 0, "col": 0, "length": 2, "horizontal": true},
-					{"row": 0, "col": 5, "length": 3, "horizontal": false},
-					{"row": 3, "col": 1, "length": 3, "horizontal": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false},
-					{"row": 0, "col": 2, "length": 3, "horizontal": false},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false}
 				]
 			},
 			]
@@ -978,71 +979,6 @@ static func get_worlds() -> Array:
 			{
 				"name": "Rank",
 				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 4, "col": 0, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 3, "col": 3, "length": 3, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 5, "length": 3, "horizontal": false, "color": "brown"}
-				]
-			},
-			{
-				"name": "Cab Stand",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 3, "col": 0, "length": 3, "horizontal": true, "color": "green"}
-				]
-			},
-			{
-				"name": "Meter",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 5, "col": 0, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 1, "col": 3, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 4, "col": 2, "length": 4, "horizontal": true, "color": "magenta"},
-					{"row": 1, "col": 5, "length": 3, "horizontal": false, "color": "brown"}
-				]
-			},
-			{
-				"name": "Night Shift",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 3, "col": 3, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 1, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 3, "col": 2, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 3, "col": 1, "length": 2, "horizontal": false, "color": "green"}
-				]
-			},
-			{
-				"name": "Short Cut",
-				"difficulty": "TRICKY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1057,8 +993,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Gridlock",
-				"difficulty": "TRICKY",
+				"name": "Cab Stand",
+				"difficulty": "EASY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1074,8 +1010,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Fare War",
-				"difficulty": "TRICKY",
+				"name": "Meter",
+				"difficulty": "EASY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1090,94 +1026,27 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Detour",
-				"difficulty": "TRICKY",
-				"par": 6,
+				"name": "Night Shift",
+				"difficulty": "EASY",
+				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 4, "col": 0, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 3, "col": 2, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 1, "col": 5, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 2, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 3, "col": 4, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 1, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"}
-				]
-			},
-			{
-				"name": "Rank Rush",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 4, "col": 0, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true, "color": "green"}
-				]
-			},
-			{
-				"name": "Yellow Line",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 3, "col": 0, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 1, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 3, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Fender",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
 					{"row": 4, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 3, "col": 0, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 3, "col": 3, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 2, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 1, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"}
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 1, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "magenta"}
 				]
 			},
 			{
-				"name": "Bumper",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 2, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 3, "col": 3, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 1, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"}
-				]
-			},
-			{
-				"name": "Traffic Jam",
-				"difficulty": "TRICKY",
+				"name": "Short Cut",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1195,8 +1064,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Squeeze",
-				"difficulty": "TRICKY",
+				"name": "Gridlock",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1212,60 +1081,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Cross Town",
-				"difficulty": "TRICKY",
-				"par": 7,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 2, "col": 2, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 3, "col": 3, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
-					{"row": 3, "col": 0, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 0, "col": 2, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 0, "col": 5, "length": 3, "horizontal": false, "color": "white"}
-				]
-			},
-			{
-				"name": "Rush Hour",
-				"difficulty": "TRICKY",
-				"par": 7,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 3, "length": 3, "horizontal": true, "color": "green"},
-					{"row": 3, "col": 3, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 2, "col": 2, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 0, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Late Fare",
-				"difficulty": "TRICKY",
-				"par": 7,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 2, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 4, "col": 0, "length": 4, "horizontal": true, "color": "white"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 2, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 2, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "white"}
-				]
-			},
-			{
-				"name": "Switchback",
-				"difficulty": "TRICKY",
+				"name": "Fare War",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1281,8 +1098,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Side Street",
-				"difficulty": "TRICKY",
+				"name": "Detour",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1300,8 +1117,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Alley",
-				"difficulty": "TRICKY",
+				"name": "Rank Rush",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1318,42 +1135,26 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Meter Run",
-				"difficulty": "TRICKY",
-				"par": 8,
+				"name": "Yellow Line",
+				"difficulty": "EASY",
+				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 0, "col": 2, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 4, "col": 2, "length": 4, "horizontal": true, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 2, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 1, "col": 4, "length": 3, "horizontal": false, "color": "green"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "white"}
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 1, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 3, "col": 1, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 2, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 5, "length": 3, "horizontal": false, "color": "brown"}
 				]
 			},
 			{
-				"name": "Long Haul",
-				"difficulty": "TRICKY",
-				"par": 8,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 2, "col": 4, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "green"},
-					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 1, "col": 3, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 2, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 4, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 2, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Drop Off",
-				"difficulty": "HARD",
+				"name": "Fender",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1369,8 +1170,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Pick Up",
-				"difficulty": "HARD",
+				"name": "Bumper",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1387,58 +1188,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Loop",
-				"difficulty": "HARD",
-				"par": 9,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 3, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 3, "col": 3, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "green"}
-				]
-			},
-			{
-				"name": "Back Lane",
-				"difficulty": "HARD",
-				"par": 9,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 0, "col": 2, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 1, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 3, "length": 3, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "white"}
-				]
-			},
-			{
-				"name": "Tight Turn",
-				"difficulty": "HARD",
-				"par": 9,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 2, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 2, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 4, "col": 4, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true, "color": "white"}
-				]
-			},
-			{
-				"name": "Corner",
-				"difficulty": "HARD",
+				"name": "Traffic Jam",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1452,8 +1203,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Terminal",
-				"difficulty": "HARD",
+				"name": "Squeeze",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1471,8 +1222,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Curb",
-				"difficulty": "HARD",
+				"name": "Cross Town",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1489,8 +1240,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Signal",
-				"difficulty": "HARD",
+				"name": "Rush Hour",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1507,8 +1258,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Blinker",
-				"difficulty": "HARD",
+				"name": "Late Fare",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1523,8 +1274,27 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Handbrake",
-				"difficulty": "HARD",
+				"name": "Switchback",
+				"difficulty": "MEDIUM",
+				"par": 10,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 1, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 4, "col": 5, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 2, "col": 2, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 3, "length": 3, "horizontal": false, "color": "white"},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 5, "col": 2, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 0, "col": 3, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 3, "col": 1, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "brown"}
+				]
+			},
+			{
+				"name": "Side Street",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1540,8 +1310,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Horn",
-				"difficulty": "HARD",
+				"name": "Alley",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1555,8 +1325,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Meter Maid",
-				"difficulty": "HARD",
+				"name": "Meter Run",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1573,8 +1343,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Speeding",
-				"difficulty": "HARD",
+				"name": "Long Haul",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1592,8 +1362,26 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Right of Way",
-				"difficulty": "HARD",
+				"name": "Drop Off",
+				"difficulty": "MEDIUM",
+				"par": 11,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 5, "col": 0, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 3, "col": 4, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "green"}
+				]
+			},
+			{
+				"name": "Pick Up",
+				"difficulty": "MEDIUM",
 				"par": 12,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1609,8 +1397,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Free Ride",
-				"difficulty": "HARD",
+				"name": "Loop",
+				"difficulty": "MEDIUM",
 				"par": 12,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1627,8 +1415,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Night Owl",
-				"difficulty": "EXPERT",
+				"name": "Back Lane",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1645,8 +1433,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Double Park",
-				"difficulty": "EXPERT",
+				"name": "Tight Turn",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1661,8 +1449,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Layover",
-				"difficulty": "EXPERT",
+				"name": "Corner",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1678,8 +1466,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Shift Change",
-				"difficulty": "EXPERT",
+				"name": "Terminal",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1693,8 +1481,24 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Fleet",
-				"difficulty": "EXPERT",
+				"name": "Curb",
+				"difficulty": "MEDIUM",
+				"par": 13,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 1, "col": 3, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 2, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 0, "col": 2, "length": 4, "horizontal": true, "color": "white"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "green"}
+				]
+			},
+			{
+				"name": "Signal",
+				"difficulty": "MEDIUM",
 				"par": 14,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1709,8 +1513,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Depot",
-				"difficulty": "EXPERT",
+				"name": "Blinker",
+				"difficulty": "MEDIUM",
 				"par": 14,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1728,8 +1532,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Dispatch Two",
-				"difficulty": "EXPERT",
+				"name": "Handbrake",
+				"difficulty": "HARD",
 				"par": 15,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1745,8 +1549,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Last Call",
-				"difficulty": "EXPERT",
+				"name": "Horn",
+				"difficulty": "HARD",
 				"par": 16,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1761,8 +1565,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "End of Shift",
-				"difficulty": "EXPERT",
+				"name": "Meter Maid",
+				"difficulty": "HARD",
 				"par": 17,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
@@ -1774,6 +1578,222 @@ static func get_worlds() -> Array:
 					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
 					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
 					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"}
+				]
+			},
+			{
+				"name": "Speeding",
+				"difficulty": "HARD",
+				"par": 17,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 2, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 4, "col": 0, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 2, "length": 4, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "magenta"}
+				]
+			},
+			{
+				"name": "Right of Way",
+				"difficulty": "HARD",
+				"par": 17,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Free Ride",
+				"difficulty": "HARD",
+				"par": 18,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "magenta"}
+				]
+			},
+			{
+				"name": "Night Owl",
+				"difficulty": "HARD",
+				"par": 19,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Double Park",
+				"difficulty": "HARD",
+				"par": 20,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 2, "length": 2, "horizontal": true, "color": "white"}
+				]
+			},
+			{
+				"name": "Layover",
+				"difficulty": "HARD",
+				"par": 20,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Shift Change",
+				"difficulty": "HARD",
+				"par": 20,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "white"}
+				]
+			},
+			{
+				"name": "Fleet",
+				"difficulty": "HARD",
+				"par": 20,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "green"}
+				]
+			},
+			{
+				"name": "Depot",
+				"difficulty": "HARD",
+				"par": 21,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 4, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Dispatch Two",
+				"difficulty": "HARD",
+				"par": 21,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Last Call",
+				"difficulty": "HARD",
+				"par": 23,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "End of Shift",
+				"difficulty": "HARD",
+				"par": 23,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 2, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "brown"}
 				]
 			},
 			]
@@ -1835,56 +1855,6 @@ static func get_worlds() -> Array:
 			{
 				"name": "Both Ways",
 				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 3, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 0, "col": 2, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
-					{"row": 3, "col": 0, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 2, "col": 2, "length": 3, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"}
-				]
-			},
-			{
-				"name": "Shared Rank",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 1, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 3, "col": 2, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 3, "col": 3, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 3, "col": 0, "length": 3, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Side Door",
-				"difficulty": "EASY",
-				"par": 5,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 2, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 0, "col": 5, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 1, "length": 4, "horizontal": true, "color": "brown"},
-					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Back Gate",
-				"difficulty": "TRICKY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -1902,8 +1872,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Corner Lot",
-				"difficulty": "TRICKY",
+				"name": "Shared Rank",
+				"difficulty": "EASY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -1919,8 +1889,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Underpass",
-				"difficulty": "TRICKY",
+				"name": "Side Door",
+				"difficulty": "EASY",
 				"par": 6,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -1935,56 +1905,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Two Doors",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 1, "length": 4, "horizontal": true, "color": "brown"}
-				]
-			},
-			{
-				"name": "Split Route",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 1, "col": 2, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 3, "col": 3, "length": 2, "horizontal": false, "color": "brown"}
-				]
-			},
-			{
-				"name": "Yard Exit",
-				"difficulty": "TRICKY",
-				"par": 6,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 3, "length": 3, "horizontal": true, "color": "brown"},
-					{"row": 2, "col": 2, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "white"}
-				]
-			},
-			{
-				"name": "Rear Lane",
-				"difficulty": "TRICKY",
+				"name": "Back Gate",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2000,8 +1922,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Far Side",
-				"difficulty": "TRICKY",
+				"name": "Corner Lot",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2016,8 +1938,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Cross Traffic",
-				"difficulty": "TRICKY",
+				"name": "Underpass",
+				"difficulty": "EASY",
 				"par": 7,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2033,56 +1955,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Hand Off",
-				"difficulty": "TRICKY",
-				"par": 7,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 3, "col": 1, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 5, "col": 0, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 4, "col": 0, "length": 4, "horizontal": true, "color": "white"}
-				]
-			},
-			{
-				"name": "Double Back",
-				"difficulty": "TRICKY",
-				"par": 7,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 2, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 1, "col": 3, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 2, "col": 2, "length": 3, "horizontal": false, "color": "green"},
-					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true, "color": "white"}
-				]
-			},
-			{
-				"name": "Run Around",
-				"difficulty": "TRICKY",
-				"par": 7,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 2, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 1, "col": 1, "length": 4, "horizontal": true, "color": "magenta"},
-					{"row": 3, "col": 2, "length": 2, "horizontal": false, "color": "green"}
-				]
-			},
-			{
-				"name": "Split Shift",
-				"difficulty": "TRICKY",
+				"name": "Two Doors",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2097,8 +1971,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Low Clearance",
-				"difficulty": "TRICKY",
+				"name": "Split Route",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2114,8 +1988,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Corner Turn",
-				"difficulty": "TRICKY",
+				"name": "Yard Exit",
+				"difficulty": "EASY",
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2132,58 +2006,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Two Lanes",
-				"difficulty": "TRICKY",
-				"par": 8,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 3, "col": 1, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 2, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 5, "col": 0, "length": 4, "horizontal": true, "color": "magenta"},
-					{"row": 3, "col": 2, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 0, "col": 0, "length": 3, "horizontal": true, "color": "white"}
-				]
-			},
-			{
-				"name": "Back Street",
-				"difficulty": "TRICKY",
-				"par": 8,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 2, "col": 5, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 3, "col": 1, "length": 3, "horizontal": true, "color": "magenta"},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 4, "col": 5, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 4, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 0, "col": 0, "length": 4, "horizontal": true, "color": "brown"}
-				]
-			},
-			{
-				"name": "Front Street",
-				"difficulty": "TRICKY",
-				"par": 8,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 3, "col": 2, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 1, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 4, "horizontal": true, "color": "white"},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 3, "col": 0, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"}
-				]
-			},
-			{
-				"name": "North Gate",
-				"difficulty": "HARD",
+				"name": "Rear Lane",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2199,8 +2023,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "South Gate",
-				"difficulty": "HARD",
+				"name": "Far Side",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2217,8 +2041,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "East Door",
-				"difficulty": "HARD",
+				"name": "Cross Traffic",
+				"difficulty": "EASY",
 				"par": 9,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2233,56 +2057,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "West Door",
-				"difficulty": "HARD",
-				"par": 9,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 5, "col": 0, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 3, "col": 2, "length": 3, "horizontal": false, "color": "magenta"},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true, "color": "magenta"},
-					{"row": 0, "col": 0, "length": 4, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 0, "length": 3, "horizontal": true, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Bay Door",
-				"difficulty": "HARD",
-				"par": 9,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 5, "col": 3, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
-					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 3, "col": 0, "length": 3, "horizontal": false, "color": "green"}
-				]
-			},
-			{
-				"name": "Loading Bay",
-				"difficulty": "HARD",
-				"par": 9,
-				"blocks": [
-					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 0, "col": 1, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 4, "col": 1, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 0, "col": 5, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 1, "col": 3, "length": 3, "horizontal": false, "color": "white"},
-					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": false, "color": "magenta"}
-				]
-			},
-			{
-				"name": "Service Road",
-				"difficulty": "HARD",
+				"name": "Hand Off",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2299,8 +2075,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Toll Both",
-				"difficulty": "HARD",
+				"name": "Double Back",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2316,8 +2092,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Second Exit",
-				"difficulty": "HARD",
+				"name": "Run Around",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2333,8 +2109,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Chain Link",
-				"difficulty": "HARD",
+				"name": "Split Shift",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2349,8 +2125,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Lock Up",
-				"difficulty": "HARD",
+				"name": "Low Clearance",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2366,8 +2142,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Grid Square",
-				"difficulty": "HARD",
+				"name": "Corner Turn",
+				"difficulty": "MEDIUM",
 				"par": 10,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2383,8 +2159,41 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Short Hop",
-				"difficulty": "HARD",
+				"name": "Two Lanes",
+				"difficulty": "MEDIUM",
+				"par": 10,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 0, "col": 1, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 0, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 0, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 1, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "green"}
+				]
+			},
+			{
+				"name": "Back Street",
+				"difficulty": "MEDIUM",
+				"par": 10,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 2, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 3, "col": 0, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 1, "length": 3, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 4, "col": 3, "length": 3, "horizontal": true, "color": "magenta"}
+				]
+			},
+			{
+				"name": "Front Street",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2402,8 +2211,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Long Way",
-				"difficulty": "HARD",
+				"name": "North Gate",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2419,8 +2228,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Side Step",
-				"difficulty": "HARD",
+				"name": "South Gate",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2437,8 +2246,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Double Time",
-				"difficulty": "HARD",
+				"name": "East Door",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2451,8 +2260,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Pair Up",
-				"difficulty": "HARD",
+				"name": "West Door",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2468,8 +2277,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Twin Lanes",
-				"difficulty": "HARD",
+				"name": "Bay Door",
+				"difficulty": "MEDIUM",
 				"par": 11,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2486,8 +2295,25 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Split Load",
-				"difficulty": "HARD",
+				"name": "Loading Bay",
+				"difficulty": "MEDIUM",
+				"par": 11,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 5, "col": 3, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 2, "length": 3, "horizontal": true, "color": "green"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 1, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 3, "col": 0, "length": 3, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Service Road",
+				"difficulty": "MEDIUM",
 				"par": 12,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2502,8 +2328,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Split Fare",
-				"difficulty": "HARD",
+				"name": "Toll Both",
+				"difficulty": "MEDIUM",
 				"par": 12,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2519,8 +2345,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Back Out",
-				"difficulty": "EXPERT",
+				"name": "Second Exit",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2537,8 +2363,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Front Gate",
-				"difficulty": "EXPERT",
+				"name": "Chain Link",
+				"difficulty": "MEDIUM",
 				"par": 13,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2555,8 +2381,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Odd Turn",
-				"difficulty": "EXPERT",
+				"name": "Lock Up",
+				"difficulty": "MEDIUM",
 				"par": 14,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2573,8 +2399,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Tight Squeeze",
-				"difficulty": "EXPERT",
+				"name": "Grid Square",
+				"difficulty": "HARD",
 				"par": 15,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2591,8 +2417,8 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Final Call",
-				"difficulty": "EXPERT",
+				"name": "Short Hop",
+				"difficulty": "HARD",
 				"par": 15,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2608,8 +2434,26 @@ static func get_worlds() -> Array:
 				]
 			},
 			{
-				"name": "Both Out",
-				"difficulty": "EXPERT",
+				"name": "Long Way",
+				"difficulty": "HARD",
+				"par": 16,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 2, "length": 4, "horizontal": true, "color": "brown"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true, "color": "white"}
+				]
+			},
+			{
+				"name": "Side Step",
+				"difficulty": "HARD",
 				"par": 17,
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
@@ -2623,6 +2467,214 @@ static func get_worlds() -> Array:
 					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "white"},
 					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "white"},
 					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Double Time",
+				"difficulty": "HARD",
+				"par": 17,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "white"}
+				]
+			},
+			{
+				"name": "Pair Up",
+				"difficulty": "HARD",
+				"par": 18,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 3, "col": 0, "length": 2, "horizontal": false, "color": "magenta"}
+				]
+			},
+			{
+				"name": "Twin Lanes",
+				"difficulty": "HARD",
+				"par": 19,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Split Load",
+				"difficulty": "HARD",
+				"par": 19,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 3, "col": 5, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "green"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
+					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "white"}
+				]
+			},
+			{
+				"name": "Split Fare",
+				"difficulty": "HARD",
+				"par": 20,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"}
+				]
+			},
+			{
+				"name": "Back Out",
+				"difficulty": "HARD",
+				"par": 20,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "magenta"}
+				]
+			},
+			{
+				"name": "Front Gate",
+				"difficulty": "HARD",
+				"par": 21,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"}
+				]
+			},
+			{
+				"name": "Odd Turn",
+				"difficulty": "HARD",
+				"par": 21,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "white"}
+				]
+			},
+			{
+				"name": "Tight Squeeze",
+				"difficulty": "HARD",
+				"par": 21,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 3, "col": 0, "length": 2, "horizontal": false, "color": "brown"}
+				]
+			},
+			{
+				"name": "Final Call",
+				"difficulty": "HARD",
+				"par": 21,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 0, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "brown"}
+				]
+			},
+			{
+				"name": "Both Out",
+				"difficulty": "HARD",
+				"par": 22,
+				"blocks": [
+					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
+					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 2, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 4, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 3, "length": 3, "horizontal": false, "color": "brown"},
+					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 5, "col": 3, "length": 3, "horizontal": true, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "magenta"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "white"}
 				]
 			},
 			]

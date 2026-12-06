@@ -5,7 +5,7 @@ const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 
 const BOARD_SIZE := 6
-const LEVELS_PER_PAGE := 10
+const LEVELS_PER_PAGE := 5
 const STARTING_UNLOCKED := 1
 const BACKGROUND := Color("#101923")
 const PANEL := Color("#1b2935")
@@ -108,6 +108,35 @@ const CITY_ROAD_PATHS := {
 		Vector2(7.0, 22.0), Vector2(7.0, 12.0), Vector2(23.0, 12.0),
 	],
 }
+## Where the page's five level stops stand, in tiles: one on each of the street's four
+## corners, then one on the last run, short of where the road leaves the page.
+const CITY_ROAD_STOPS := {
+	"down": [
+		Vector2(17.0, 12.0), Vector2(17.0, 22.0), Vector2(7.0, 22.0), Vector2(7.0, 32.0),
+		Vector2(20.0, 32.0),
+	],
+	"up": [
+		Vector2(17.0, 32.0), Vector2(17.0, 22.0), Vector2(7.0, 22.0), Vector2(7.0, 12.0),
+		Vector2(20.0, 12.0),
+	],
+}
+## The red Civic that cruises the level select's street, drawn at this many pixels per sprite
+## pixel so it keeps the pack's own proportions. Its position along the road is a fraction of
+## the page's whole road, 0 where the road runs in and 1 where it leaves.
+const STREET_CAR_SCALE := 1.8
+## It comes in from this far behind the edge of the page, so it drives onto the page rather
+## than appearing on it, and waits a little way in on the first stretch of the road.
+const STREET_CAR_ENTRY := -0.09
+const STREET_CAR_PARK := 0.12
+## How long the car takes to drive in from off the page, and how long it takes per length of
+## road when it drives over to a level. A short hop still takes its time (`STREET_CAR_DRIVE_MIN`)
+## rather than flicking over in a couple of frames, and a long run is capped so it never races.
+const STREET_CAR_TIME := 0.85
+const STREET_CAR_DRIVE_SPEED := 1.5
+const STREET_CAR_DRIVE_MIN := 0.6
+const STREET_CAR_DRIVE_MAX := 1.6
+## It pulls up this far short of a level's stop, so it stands beside the card, not behind it.
+const STREET_CAR_PULL_UP := 0.05
 ## Pavement tiles: the kerbed edge and corner pieces plus the plain fill. The plain slab
 ## sits on its own next to the set.
 const CITY_PAVE := {
@@ -210,9 +239,23 @@ const CITY_KERB_PROPS := {
 	"hydrant": Rect2(466, 162, 10, 14),
 }
 
+## Where the difficulty bands break, as the level stops' traffic lights show them: a level
+## at or under `EASY_PAR_MAX` is green, at or under `MEDIUM_PAR_MAX` amber, and the rest red.
+const EASY_PAR_MAX := 9
+const MEDIUM_PAR_MAX := 14
+
 const WARNING := Color("#ff9d65")
 const STAR := Color("#f6c453")
 const CLOSE_RED := Color("#e2544a")
+## The two buttons on the level-clear card. The next level is the one to press, so it is the
+## meadow's green with a bright rim and dark lettering; replay is a quiet slate that sits back
+## on the dark card, lettered in near white.
+const WIN_NEXT_FACE := Color("#38b764")
+const WIN_NEXT_RIM := Color("#a7e86b")
+const WIN_NEXT_INK := Color("#10281a")
+const WIN_QUIET_FACE := Color("#414c66")
+const WIN_QUIET_RIM := Color("#6f7d99")
+const WIN_QUIET_INK := Color("#dfe7f2")
 ## Icons are pixel art like the header text, so the controls match the rest of the
 ## screen: every "#" is one square, scaled to fit the button.
 const UNDO_ICON := [
@@ -328,6 +371,14 @@ var world_panorama_size := Vector2i.ZERO
 var tap_pulse := 0.0
 var tap_pulse_step := -1
 var tap_pulse_tween: Tween
+## How far the red Civic has come down the level select's street, 0 at the edge of the page
+## to 1 where the road leaves it. It waits parked just onto the road when nothing is driving.
+var street_car := STREET_CAR_PARK
+var street_car_tween: Tween
+## The level the car is driving to, and the point along the road its stop stands at. Once
+## the car arrives the level opens.
+var street_car_level := -1
+var street_car_goal := STREET_CAR_PARK
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -430,10 +481,14 @@ func level_page_for(index: int) -> int:
 func _show_page(page: int) -> void:
 	_set_level_page(clampi(page, 0, page_count() - 1), false)
 
-## Land on a page at once, as opening a level on it does, or slide to it as a swipe does.
+## Land on a page at once, as opening a level on it does, or slide to it as a swipe does. A
+## page arrived at brings the red Civic down the street.
 func _set_level_page(page: int, animate := true) -> void:
+	var landed := page != level_page
 	level_page = clampi(page, 0, page_count() - 1)
 	_stop_level_settle()
+	if landed or not animate:
+		_start_street_car()
 	if not animate:
 		level_scroll = float(level_page)
 		level_scroll_dir = 1.0
@@ -458,6 +513,66 @@ func _stop_level_settle() -> void:
 	if level_settle_tween != null and level_settle_tween.is_valid():
 		level_settle_tween.kill()
 	level_settle_tween = null
+
+## Whether the car belongs on the page on show: it only drives onto a page whose first level
+## is open, so a page of nothing but shut levels is left without traffic on it.
+func _street_car_open() -> bool:
+	return level_is_unlocked(page_start())
+
+## The red Civic drives onto the street: from off the edge the road runs in at, up to where
+## it waits just onto the first stretch. Opening a page or swiping to one calls this, so the
+## car is always arriving on a page the eye has just landed on.
+func _start_street_car() -> void:
+	_stop_street_car()
+	street_car_goal = STREET_CAR_PARK
+	street_car = STREET_CAR_ENTRY
+	if _street_car_open():
+		street_car_tween = create_tween()
+		street_car_tween.tween_method(_set_street_car, STREET_CAR_ENTRY, STREET_CAR_PARK, STREET_CAR_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	queue_redraw()
+
+## The car drives over to a level's stop, and the level opens when it gets there.
+func _drive_to_level(index: int) -> void:
+	if screen != "levels":
+		return
+	_stop_street_car()
+	street_car_level = index
+	street_car_goal = maxf(0.0, level_stop_progress(index - page_start()) - STREET_CAR_PULL_UP)
+	var run := clampf(STREET_CAR_DRIVE_SPEED * absf(street_car_goal - street_car), STREET_CAR_DRIVE_MIN, STREET_CAR_DRIVE_MAX)
+	street_car_tween = create_tween()
+	street_car_tween.tween_method(_set_street_car, street_car, street_car_goal, run).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	street_car_tween.finished.connect(_arrive_at_level)
+	queue_redraw()
+
+## The car has reached the stop it was driving to: open that level.
+func _arrive_at_level() -> void:
+	var next := street_car_level
+	_stop_street_car()
+	street_car = street_car_goal
+	if next >= 0 and screen == "levels":
+		_start_level(next)
+
+func _set_street_car(value: float) -> void:
+	street_car = value
+	queue_redraw()
+
+## Stops any drive still playing where it is.
+func _stop_street_car() -> void:
+	if street_car_tween != null and street_car_tween.is_valid():
+		street_car_tween.kill()
+	street_car_tween = null
+	street_car_level = -1
+
+## Brings any drive still playing to its end at once - arriving at the level it was heading
+## for, or parking - so the tests can step over the animation.
+func _settle_street_car() -> void:
+	if street_car_level >= 0:
+		_arrive_at_level()
+		return
+	_stop_street_car()
+	street_car = STREET_CAR_PARK if _street_car_open() else STREET_CAR_ENTRY
+	street_car_goal = street_car
+	queue_redraw()
 
 ## Drag the level pages along with the finger. The first and last pages give only a sliver.
 func _drag_level(position: Vector2) -> void:
@@ -803,10 +918,13 @@ func _draw_level_select(viewport: Vector2) -> void:
 			continue
 		on_screen.append({"page": page, "shift": shift})
 		draw_texture_rect(_city_page_texture(viewport, page), Rect2(Vector2(shift, 0.0), viewport), false)
-	# the stops are placed on top of the baked maps, never into them, so their stars and
-	# locks stay live while the pages slide
+	# the car and the stops are placed on top of the baked maps, never into them, so a car
+	# driving in and the stars and locks stay live while the pages slide
 	for entry: Dictionary in on_screen:
 		var shift := float(entry["shift"])
+		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
+		if int(entry["page"]) == level_page:
+			_draw_street_car(viewport, shift)
 		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
 		_draw_level_stops(viewport, int(entry["page"]))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -833,6 +951,45 @@ func _prefetch_pages() -> void:
 		_city_page_texture(viewport, page)
 		queue_redraw()
 		return
+
+## Where the car stands: that far along the road, or - while it is still coming in from off
+## the page - back along the first stretch, past the edge the road runs in at.
+func _street_car_point(viewport: Vector2, progress: float) -> Vector2:
+	var points := level_road_points(viewport)
+	var lengths := _path_lengths(points)
+	if progress >= 0.0 or points.size() < 2:
+		return _path_point_at(points, lengths, maxf(0.0, progress))
+	var run := points[1] - points[0]
+	if run.length_squared() <= 0.0:
+		return points[0]
+	return points[0] + run.normalized() * (progress * lengths[lengths.size() - 1])
+
+## The red Civic on the street of the page it belongs to. The side-on sprite is mirrored for
+## a car going left rather than turned over, which would put its wheels in the air; down a
+## column the plan-view sprite is used, which is the same car seen from above and turns whole.
+## The transform it borrows to draw itself is given back afterwards.
+func _draw_street_car(viewport: Vector2, shift: float) -> void:
+	if not _street_car_open():
+		return
+	var at := _street_car_point(viewport, street_car)
+	var ahead := _street_car_point(viewport, street_car + 0.02)
+	var heading := ahead - at
+	if heading.length_squared() < 0.01:
+		heading = Vector2.RIGHT
+	var sideways := absf(heading.x) >= absf(heading.y)
+	var texture: Texture2D = vehicle_textures.get("civic_red_h" if sideways else "civic_red_v")
+	if texture == null:
+		return
+	var size := Vector2(texture.get_size()) * STREET_CAR_SCALE
+	var angle := 0.0
+	var flip := 1.0
+	if sideways:
+		flip = -1.0 if heading.x < 0.0 else 1.0
+	elif heading.y < 0.0:
+		angle = PI
+	draw_set_transform(Vector2(shift, 0.0) + at, angle, Vector2(flip, 1.0))
+	draw_texture_rect(texture, Rect2(-size * 0.5, size), false)
+	draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
 
 ## A page of the street - ground, fronts, furniture and road - baked once into one image and
 ## kept, so a page turn costs a couple of texture draws instead of drawing a whole city
@@ -1310,15 +1467,19 @@ func _path_point_at(points: PackedVector2Array, lengths: PackedFloat32Array, t: 
 func level_box_size(viewport: Vector2) -> Vector2:
 	return Vector2.ONE * clampf(viewport.x * 0.135, 56.0, 132.0)
 
-## The ten stops along this page of the street, in the order the road runs: a rounded
-## square each, showing the stars earned so far or a padlock while the level is still shut.
+## The page's stops - one on each corner of the street and one short of where it leaves the
+## page - each a rounded square showing the stars earned so far, or a padlock while the
+## level is still shut. A small traffic light stands beside it, its colour naming the band
+## the level sits in: green for easy, amber for medium, red for hard.
 func _draw_level_stops(viewport: Vector2, page: int) -> void:
 	for slot in range(page_level_count(page)):
 		var index := page_start(page) + slot
 		var rect := level_card_rect(slot, page)
 		var radius := rect.size.x * 0.2
 		var edge := maxf(2.0, rect.size.x * 0.045)
-		if not level_is_unlocked(index):
+		var shut := not level_is_unlocked(index)
+		_draw_level_stop_light(viewport, rect, index, shut)
+		if shut:
 			_draw_road_surface(rect, radius, edge, CITY_STOP_SHUT, CITY_STOP_SHUT_RIM)
 			_draw_pixel_icon(LOCK_ICON, rect, Color("#93a4bd"), 0.44)
 			continue
@@ -1332,6 +1493,43 @@ func _draw_level_stops(viewport: Vector2, page: int) -> void:
 			_draw_level_stop_stars(rect, stars)
 		else:
 			_draw_level_stop_number(rect, index + 1)
+
+## Which band a level sits in, from its par: `easy`, `medium` or `hard`.
+func level_band(index: int) -> String:
+	var par := par_of(index)
+	if par <= EASY_PAR_MAX:
+		return "easy"
+	if par <= MEDIUM_PAR_MAX:
+		return "medium"
+	return "hard"
+
+## A three-lamp traffic light beside a level's stop, standing against the side of the card
+## that faces the street so it never runs off the page. Only the lamp for the level's band
+## is lit; the others stay dark.
+func _draw_level_stop_light(viewport: Vector2, rect: Rect2, index: int, shut: bool) -> void:
+	var width := rect.size.x * 0.24
+	var height := width * 2.9
+	var margin := maxf(3.0, rect.size.x * 0.06)
+	var at := rect.get_center().x < viewport.x * 0.5
+	var left := rect.end.x + margin if at else rect.position.x - margin - width
+	left = clampf(left, margin, viewport.x - margin - width)
+	var top := clampf(rect.get_center().y - height * 0.5, margin, viewport.y - margin - height)
+	var body := Rect2(Vector2(left, top), Vector2(width, height))
+	draw_colored_polygon(_rounded_rect_points(body, width * 0.42), CITY_INK)
+	draw_polyline(_rounded_rect_points(body.grow(-1.5), width * 0.36), Color(CITY_STOP_RIM, 0.5), 2.0, true)
+	var band := level_band(index)
+	var lamps := [
+		["hard", Color("#e2544a")],
+		["medium", Color("#f6c453")],
+		["easy", Color("#38b764")],
+	]
+	var radius := width * 0.29
+	for lamp in range(3):
+		var lit: bool = str(lamps[lamp][0]) == band
+		var shade: Color = lamps[lamp][1]
+		var colour := Color(shade, 0.95 if lit else 0.16) if not shut else Color(shade, 0.28 if lit else 0.1)
+		var centre := Vector2(body.get_center().x, body.position.y + height * (0.22 + 0.28 * float(lamp)))
+		draw_circle(centre, radius, colour)
 
 ## The level's number, for a stop that has not been played yet.
 func _draw_level_stop_number(rect: Rect2, number: int) -> void:
@@ -1354,17 +1552,45 @@ func _draw_level_stop_stars(rect: Rect2, earned: int) -> void:
 		var star := Rect2(spots[index], Vector2.ONE * size)
 		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned else Color("#ffffff", 0.18), 0.98)
 
-## A level's stop along the road, kept fully on its page and a card's half-width clear of the
-## page's sides, so with two pages on screen at once their stops never crowd each other at
-## the seam.
+## Where a level's stop stands on its page: pinned to that corner of the street, or to the
+## spot on the last run that is short of the page's edge.
+func level_stop_point(slot: int, page := -1) -> Vector2:
+	var stops: Array = CITY_ROAD_STOPS[_city_road_key(level_page if page < 0 else page)]
+	var spot: Vector2 = stops[clampi(slot, 0, stops.size() - 1)]
+	return spot * float(CITY_TILE)
+
+## How far along the road a level's stop stands, 0 at the edge the road runs in at to 1 where
+## it leaves the page - the point of the road nearest that stop.
+func level_stop_progress(slot: int, page := -1) -> float:
+	var spot := level_stop_point(slot, page)
+	var points := level_road_points(get_viewport_rect().size, page)
+	var lengths := _path_lengths(points)
+	if lengths.is_empty() or lengths[lengths.size() - 1] <= 0.0:
+		return 0.0
+	var running := 0.0
+	var nearest := 0.0
+	var best := INF
+	for index in range(points.size() - 1):
+		var from := points[index]
+		var run := points[index + 1] - from
+		var ratio := 0.0
+		if run.length_squared() > 0.0:
+			ratio = clampf((spot - from).dot(run) / run.length_squared(), 0.0, 1.0)
+		var distance := (from + run * ratio).distance_squared_to(spot)
+		if distance < best:
+			best = distance
+			nearest = (running + run.length() * ratio) / lengths[lengths.size() - 1]
+		running += run.length()
+	return nearest
+
+## A level's stop, kept wholly on its page so the stops of two pages never crowd each other
+## at the seam while the pages slide.
 func level_card_rect(slot: int, page := -1) -> Rect2:
 	var viewport := get_viewport_rect().size
 	var size := level_box_size(viewport)
-	var index := level_page if page < 0 else page
-	var centre := level_road_point(viewport, (float(slot) + 0.5) / float(maxi(1, page_level_count(index))), index)
+	var centre := level_stop_point(slot, page)
 	var half := size * 0.5
-	var margin := half.x * 2.0
-	centre.x = clampf(centre.x, half.x + margin, viewport.x - half.x - margin)
+	centre.x = clampf(centre.x, half.x, viewport.x - half.x)
 	centre.y = clampf(centre.y, half.y + 1.0, viewport.y - half.y - 1.0)
 	return Rect2(centre - half, size)
 
@@ -1692,8 +1918,8 @@ func _draw_controls(controls: Dictionary) -> void:
 
 ## Every control is cut from the road's own materials: an asphalt face inside a
 ## kerbed outline with rounded corners.
-func _draw_road_button(rect: Rect2) -> void:
-	_draw_road_surface(rect, rect.size.x * 0.18, maxf(2.0, rect.size.x * 0.055))
+func _draw_road_button(rect: Rect2, fill := Color(0, 0, 0, 0), rim := Color(0, 0, 0, 0)) -> void:
+	_draw_road_surface(rect, rect.size.x * 0.18, maxf(2.0, rect.size.x * 0.055), fill, rim)
 
 ## A face cut from the world's road materials unless it is given colours of its own.
 func _draw_road_surface(rect: Rect2, radius: float, edge: float, fill: Color = Color(0, 0, 0, 0), rim: Color = Color(0, 0, 0, 0)) -> void:
@@ -1755,7 +1981,8 @@ func _win_panel_rect(board: Rect2, cell_size: float) -> Rect2:
 	var size := Vector2(board.size.x * 0.86, cell_size * 3.55)
 	return Rect2(board.get_center() - size * 0.5, size)
 
-## The primary action first (next level, or back to the list), replay second.
+## The card's two buttons: replay first, then the primary action (the next level, or back to
+## the list). The primary sits on the right, where the thumb ends up after reading the card.
 func _win_button_rects(panel: Rect2, cell_size: float) -> Dictionary:
 	var padding := cell_size * 0.45
 	var gap := cell_size * 0.2
@@ -1764,8 +1991,8 @@ func _win_button_rects(panel: Rect2, cell_size: float) -> Dictionary:
 	var top := panel.end.y - padding - height
 	var left := panel.position.x + padding
 	return {
-		"primary": Rect2(Vector2(left, top), Vector2(width, height)),
-		"replay": Rect2(Vector2(left + width + gap, top), Vector2(width, height)),
+		"replay": Rect2(Vector2(left, top), Vector2(width, height)),
+		"primary": Rect2(Vector2(left + width + gap, top), Vector2(width, height)),
 	}
 
 func _draw_win_popup(board: Rect2, cell_size: float) -> void:
@@ -1792,10 +2019,10 @@ func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 	var run := "%d MOVES   PAR %d" % [moves_used(), par_of(level_index)]
 	_draw_pixel_text_at_centre(run, inner.get_center().x, cursor, _pixel_fit(run, cell_size * 0.05, inner.size.x), Color("#ffffff", 0.82))
 
-	_draw_road_surface(buttons["primary"], buttons["primary"].size.x * 0.18, maxf(2.0, buttons["primary"].size.x * 0.055), ROAD_KERB, Color("#f0d0a6"))
-	_draw_pixel_text_in(win_primary_label(), buttons["primary"], Color("#241a12"))
-	_draw_road_button(buttons["replay"])
-	_draw_pixel_text_in("REPLAY", buttons["replay"], _play_ink())
+	_draw_road_button(buttons["replay"], WIN_QUIET_FACE, WIN_QUIET_RIM)
+	_draw_pixel_text_in("REPLAY", buttons["replay"], WIN_QUIET_INK)
+	_draw_road_button(buttons["primary"], WIN_NEXT_FACE, WIN_NEXT_RIM)
+	_draw_pixel_text_in(win_primary_label(), buttons["primary"], WIN_NEXT_INK)
 
 ## The headline action of the popup: the next level, unless this was the last one of
 ## a page of ten or of the world - then the player goes back to the level list.
@@ -1814,6 +2041,7 @@ func _win_primary() -> void:
 	if next < level_list().size():
 		_show_page(level_page_for(next))
 	screen = "levels"
+	_start_street_car()
 	queue_redraw()
 
 func rule_hint() -> String:
@@ -1990,10 +2218,16 @@ func _neighbour_uses(index: int, block_cells: Array, color: String) -> bool:
 
 
 ## With only four blocker colours a crowded corner can run out of distinct ones, so
-## touching cars of the same colour are also darkened to keep them apart.
+## touching cars of the same colour are also darkened to keep them apart. Taxis and goal
+## cars are never shaded: a taxi is always the same yellow, so two of them read as two
+## taxis rather than as a light and a dark one.
 func _assign_block_shades(block_cells: Array) -> void:
 	block_shades.clear()
 	for index in range(block_colors.size()):
+		var block: Dictionary = current_blocks[index]
+		if PuzzleRules.is_taxi(block) or PuzzleRules.is_target(block):
+			block_shades.append(1.0)
+			continue
 		var crowded := 0
 		for other in range(index):
 			if block_colors[other] == block_colors[index] and _cells_touch(block_cells[index], block_cells[other]):
@@ -2673,7 +2907,7 @@ func _handle_tap(position: Vector2) -> void:
 		for slot in range(page_level_count()):
 			var index := page_start() + slot
 			if level_card_rect(slot).has_point(position) and level_is_unlocked(index):
-				_start_level(index)
+				_drive_to_level(index)
 				return
 		if _back_button_rect(viewport).has_point(position):
 			screen = "worlds"
@@ -2684,6 +2918,7 @@ func _handle_tap(position: Vector2) -> void:
 	var buttons := game_button_rects(viewport, board)
 	if buttons["close"].has_point(position):
 		screen = "levels"
+		_start_street_car()
 		queue_redraw()
 		return
 	if won:
