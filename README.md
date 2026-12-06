@@ -17,14 +17,16 @@ more moves as you go.
 | **TAXI RANK** | Adds a new car type: the taxi. Taxis cannot be dragged - tap one and it slides along its lane until something stops it. | 50 | 40 stars |
 | **TWO EXITS** | Taxis plus two goal cars, each with its own exit: the red Civic leaves through the right wall, the blue Civic - which starts vertical in the bottom exit column - leaves through the bottom wall. | 50 | 90 stars |
 
-The gates compare your **total** stars against the world's `stars_required`. Worlds
-2 and 3 are currently open for playtesting: `playtest_unlock_all` in
-[game.gd](scripts/game.gd) short-circuits both the world gates and the per-level
-locks. Set it to `false` to ship with the gates enforced.
+The gates compare your **total** stars against the world's `stars_required`, and both
+the world gates and the per-level locks are enforced: `playtest_unlock_all` in
+[game.gd](scripts/game.gd) is set to `false`, so players see the locked worlds and the
+padlocks on the levels they have not reached yet. Flip it to `true` to open everything
+for a playtest.
 
 Within a world, finishing a level unlocks the next one; the first world starts with
-10 levels open, the others with 1. The level grid shows **10 levels per page** with
-PREV / NEXT buttons and an `x / y` page indicator, so a 50-level world is five pages.
+10 levels open, the others with 1. The level select is a city map (see
+[Level select](#level-select)) carrying **10 levels per page**, with arrow buttons and
+an `x / y` page indicator, so a 50-level world is five pages.
 
 TWO EXITS is a playtest world: **50 levels**, par 5 to 17. The opening 10 levels of
 TAXI RANK cannot be solved without tapping at least one taxi, so the new mechanic
@@ -123,6 +125,52 @@ side, and `_opens_off_board()` adds the drives where the cars come and go - the 
 Civic enters at the left of the exit row and leaves at the right, and the blue Civic
 leaves through the bottom wall in the world that has its second exit. The chequered
 finish line marks each drive.
+
+## Level select
+
+The level select is a continuous street across the world's pages, built from the
+Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid at 2×
+(`CITY_TILE`):
+
+- the street is a four-tile-wide carriageway of the pack's asphalt tiles: plain asphalt
+  (`CITY_ROAD_FILL`) with a marked lane down each side (`CITY_ROAD_DASH_H`, turned a
+  quarter turn for the vertical runs by `_draw_city_tile_turned`), laid out as corridors
+  in tile units (`CITY_ROADS`). Lane paint stops at the corners (`_city_road_cells` flags
+  the junctions);
+- every page is a full S of straight runs with right-angled corners. Pages alternate
+  between the S that falls from the top left and its mirror that climbs from the bottom
+  left (`CITY_ROADS` `down` / `up`), so the road leaves the right edge of one page and
+  enters the left edge of the next at exactly the same rows, and every page mirrors the
+  one before it;
+- the pavement covers the whole page (`_draw_city_pavement`, `CITY_PAVE`), so every gap
+  beside the street is footway: the pack's plain slab fills the ground and the kerbed
+  slabs sit on every tile that borders the road, so the blacktop and its footway always
+  read as one run. The ground is clipped to the screen rather than to whole tiles, so it
+  runs off the page with the road instead of stopping short;
+- buildings fill the whole pavement (`CITY_BUILDINGS`, drawn by `_draw_city_buildings`):
+  fronts stand shoulder to shoulder wherever there is room, walking the pack so neighbours
+  differ, always a slab of pavement clear of the road (`CITY_BUILDING_SETBACK`) and never on
+  tiles another building stands on. Each strip is packed from the road below it upwards and
+  may go `CITY_MAX_DEPTH` fronts deep, so where a strip is tall enough a second row stands
+  behind the first and shows over its roofline; nothing is built below the lowest run of
+  street, which leaves the strip above the pager open, and nothing reaches the header
+  (`CITY_BUILDING_TOP_ROW`);
+- the vertical stretches are planted rather than built: `_city_tree_spots()` runs a line of
+  trees down each side of a vertical run, a slab back from the kerb and every other row, and
+  those tiles are reserved so no building stands on them or hides them;
+- street furniture stands on the kerb (`_draw_city_kerb_furniture`): a lantern every
+  `CITY_LANTERN_SPACING` tiles (`CITY_LANTERNS`) and now and then a bin or a fire hydrant
+  (`CITY_KERB_PROPS`) every `CITY_KERB_PROP_SPACING`, both on the pavement edge right beside
+  the road. A kerb on the far side of a street is skipped, since a lantern there would stand
+  in front of the blacktop;
+- the page's ten levels sit as stops along the street (`level_card_rect` /
+  `level_road_point`, spaced by arc length, drawn by `_draw_level_stops`), so their order
+  follows the road from one page into the next. Each is a rounded square in the road's own
+  materials, carrying the stars earned so far (0 to 3, from `level_star_count`) or a padlock
+  while the level is still shut;
+- the header carries a back button, the world's name and its star total, all in the
+  pixel lettering; the pager at the bottom is two arrow buttons with an `x/y` label.
+
 
 ## Vehicle sprites
 

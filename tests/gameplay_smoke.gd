@@ -23,13 +23,18 @@ func _process(_delta: float) -> bool:
 
 	var worlds: Array = LevelData.get_worlds()
 	_check(worlds.size() == 3, "three worlds are listed (%d)" % worlds.size())
+	_check(not scene.playtest_unlock_all, "levels are gated for players by default")
+	_check(scene.world_is_unlocked(0), "world 1 is open from the start")
+	_check(not scene.level_is_unlocked(scene.STARTING_UNLOCKED), "level %d starts locked" % (scene.STARTING_UNLOCKED + 1))
+	scene.playtest_unlock_all = true
 	for index in range(worlds.size()):
-		_check(scene.world_is_unlocked(index), "world %d is open for playtesting" % (index + 1))
+		_check(scene.world_is_unlocked(index), "world %d is open with playtest unlocked" % (index + 1))
 	for key in ["civic_red_h", "civic_blue_v", "taxi_yellow_h", "suv_green_v", "bus_white_h"]:
 		_check(scene.vehicle_textures.get(key) is Texture2D, "vehicle sprite %s loads" % key)
 
 	_check_star_thresholds(scene)
 	_check_world_gates(scene, worlds)
+	_check_level_map(scene)
 	_check_paging(scene, worlds)
 
 	for world_index in range(worlds.size()):
@@ -346,6 +351,45 @@ func _check_world_gates(scene: Control, worlds: Array) -> void:
 	scene.level_stars.clear()
 	scene.playtest_unlock_all = playtest
 	scene.level_stars = saved_stars
+
+## The level select map: a right-angled street that runs in from the left edge of the
+## first page and out of the right edge, with the page's stops along it.
+func _check_level_map(scene: Control) -> void:
+	scene.world_index = 0
+	scene.level_page = 0
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var screen := Rect2(Vector2.ZERO, viewport)
+	var start: Vector2 = scene.level_road_point(viewport, 0.0)
+	var finish: Vector2 = scene.level_road_point(viewport, 1.0)
+	_check(is_zero_approx(start.x), "the road starts at the left edge (%.0f)" % start.x)
+	_check(finish.x >= viewport.x, "the road leaves past the right edge (%.0f)" % finish.x)
+
+	var points: PackedVector2Array = scene.level_road_points(viewport)
+	var square := true
+	for index in range(points.size() - 1):
+		var step: Vector2 = points[index + 1] - points[index]
+		if not (is_zero_approx(step.x) or is_zero_approx(step.y)):
+			square = false
+	_check(square, "every run of the road is straight and every corner a right angle")
+
+	scene._show_page(1)
+	var enters: Vector2 = scene.level_road_point(viewport, 0.0)
+	var leaves: Vector2 = scene.level_road_point(viewport, 1.0)
+	_check(is_zero_approx(enters.x) and is_equal_approx(enters.y, finish.y), "page 2 carries the road on at the left edge, level with where page 1 left off")
+	_check(leaves.x >= viewport.x, "page 2 leaves past the right edge (%.0f)" % leaves.x)
+	scene._show_page(2)
+	var next_enters: Vector2 = scene.level_road_point(viewport, 0.0)
+	_check(is_zero_approx(next_enters.x) and is_equal_approx(next_enters.y, leaves.y), "page 3 carries the road on at the left edge, level with where page 2 left off")
+	scene._show_page(0)
+
+	var previous := Rect2()
+	for slot in range(scene.page_level_count()):
+		var rect: Rect2 = scene.level_card_rect(slot)
+		_check(screen.encloses(rect), "level box %d stays on screen" % (slot + 1))
+		if slot > 0:
+			_check(not rect.intersects(previous), "level boxes %d and %d do not overlap" % [slot, slot + 1])
+		previous = rect
+	scene.screen = "worlds"
 
 func _check_paging(scene: Control, worlds: Array) -> void:
 	scene.screen = "worlds"

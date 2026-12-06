@@ -1,11 +1,10 @@
-extends Control
+﻿extends Control
 
 const LevelData = preload("res://scripts/level_data.gd")
 const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 
 const BOARD_SIZE := 6
-const LEVEL_COLUMNS := 5
 const LEVELS_PER_PAGE := 10
 const STARTING_UNLOCKED := 10
 const BACKGROUND := Color("#101923")
@@ -50,6 +49,111 @@ const RULE_TAGLINES := {
 	"taxi": "TAP A TAXI - IT SLIDES UNTIL BLOCKED",
 	"dual": "TAP TAXIS - TWO GOAL CARS MUST ESCAPE"
 }
+## The level select is a tile map built from the Caruzzle city icon pack. Everything sits
+## on a 16-pixel tile grid scaled 2x: the pavement is tiled, the street is the pack's own
+## asphalt tiles, and the city around it is the pack's buildings, shops and trees.
+const CITY_MAP := "res://assets/sprites/city/city_icons.png"
+const CITY_ART_SCALE := 2
+const CITY_TILE := 16 * CITY_ART_SCALE
+const CITY_INK := Color("#21263f")
+const CITY_STAR := Color("#c0461f")
+## Road tiles: plain asphalt, the lane-marked tiles and the fill colour under them.
+const CITY_ROAD_FILL := Color("#333c57")
+const CITY_ROAD_DASH_H := Rect2(80, 608, 16, 16)
+## The street as corridors of road tiles, in tile units. The first page runs in from the
+## left edge in an S; later pages come back in on the right where the page before left it
+## and leave again further up, so the road joins from page to page.
+## The street as corridors of road tiles, four tiles wide, in tile units. Every page is a
+## full S of straight runs with right-angled corners: one page falls from the top left to
+## the bottom right, the next is its mirror climbing back up, so the road leaves the right
+## edge of one page and enters the left edge of the next on exactly the same rows.
+const CITY_ROADS := {
+	"down": [
+		Rect2i(0, 10, 19, 4), Rect2i(15, 10, 4, 14), Rect2i(5, 20, 14, 4),
+		Rect2i(5, 20, 4, 14), Rect2i(5, 30, 18, 4),
+	],
+	"up": [
+		Rect2i(0, 30, 19, 4), Rect2i(15, 20, 4, 14), Rect2i(5, 20, 14, 4),
+		Rect2i(5, 10, 4, 14), Rect2i(5, 10, 18, 4),
+	],
+}
+## The same street as a centreline in tiles, used to space the level stops along it.
+const CITY_ROAD_PATHS := {
+	"down": [
+		Vector2(0.0, 12.0), Vector2(17.0, 12.0), Vector2(17.0, 22.0),
+		Vector2(7.0, 22.0), Vector2(7.0, 32.0), Vector2(23.0, 32.0),
+	],
+	"up": [
+		Vector2(0.0, 32.0), Vector2(17.0, 32.0), Vector2(17.0, 22.0),
+		Vector2(7.0, 22.0), Vector2(7.0, 12.0), Vector2(23.0, 12.0),
+	],
+}
+## Pavement tiles: the kerbed edge and corner pieces plus the plain fill. The plain slab
+## sits on its own next to the set.
+const CITY_PAVE := {
+	"plain": Rect2(336, 640, 16, 16),
+	"t": Rect2(448, 608, 16, 16),
+	"tr": Rect2(512, 608, 16, 16),
+	"r": Rect2(512, 640, 16, 16),
+	"br": Rect2(512, 704, 16, 16),
+	"b": Rect2(448, 704, 16, 16),
+	"bl": Rect2(416, 704, 16, 16),
+	"l": Rect2(416, 640, 16, 16),
+	"tl": Rect2(416, 608, 16, 16),
+}
+## The buildings that line the top of the street, taken from the pack as they are. Each
+## front faces the bottom of its sprite, so a building is placed by its base.
+const CITY_SPRITES := {
+	"tower_a": Rect2(32, 32, 48, 96),
+	"tower_b": Rect2(112, 32, 48, 96),
+	"tower_c": Rect2(192, 32, 48, 96),
+	"tower_d": Rect2(272, 32, 80, 96),
+	"tower_e": Rect2(288, 272, 48, 96),
+	"shop_a": Rect2(16, 176, 64, 48),
+	"shop_b": Rect2(112, 176, 48, 48),
+	"shop_c": Rect2(192, 170, 64, 54),
+	"shop_d": Rect2(288, 176, 48, 48),
+	"shop_e": Rect2(16, 278, 64, 42),
+	"shop_f": Rect2(112, 278, 48, 42),
+}
+const CITY_BUILDINGS := [
+	"shop_a", "tower_a", "shop_b", "tower_b", "shop_c", "tower_e", "shop_d",
+	"shop_f", "tower_c", "shop_e", "tower_d",
+]
+## Buildings always stand this many tiles back from the road, so a slab of pavement is left
+## between a front and the blacktop.
+const CITY_BUILDING_SETBACK := 1
+## Buildings also stop below this row, which keeps the world's name and its buttons clear.
+const CITY_BUILDING_TOP_ROW := 4
+## How many building fronts may stand over the same tile, so a row behind another still
+## shows over its roofline.
+const CITY_MAX_DEPTH := 2
+## The stops on the street: a raised face with a light rim, dimmed while the level is shut.
+const CITY_STOP_FACE := Color("#2b3550")
+const CITY_STOP_RIM := Color("#c8d8e2")
+const CITY_STOP_SHUT := Color("#1d2437")
+const CITY_STOP_SHUT_RIM := Color("#4c5a78")
+## One street lantern every this many kerb tiles, and one bin or hydrant every
+## CITY_KERB_PROP_SPACING, so there are only a few of them along the whole street.
+const CITY_LANTERN_SPACING := 5
+const CITY_KERB_PROP_SPACING := 21
+## The trees that line the vertical stretches.
+const CITY_TREES := {
+	"tree_a": Rect2(382, 510, 18, 31),
+	"tree_b": Rect2(413, 513, 18, 28),
+}
+## The street lanterns that stand on the kerb.
+const CITY_LANTERNS := {
+	"lamp_a": Rect2(388, 416, 9, 32),
+	"lamp_b": Rect2(468, 416, 9, 32),
+	"lamp_c": Rect2(499, 417, 9, 31),
+}
+## The odd bin and fire hydrant dotted along the kerb.
+const CITY_KERB_PROPS := {
+	"bin": Rect2(401, 160, 14, 16),
+	"hydrant": Rect2(466, 162, 10, 14),
+}
+
 const WARNING := Color("#ff9d65")
 const STAR := Color("#f6c453")
 const CLOSE_RED := Color("#e2544a")
@@ -85,11 +189,31 @@ const STAR_ICON := [
 	".##...##.",
 	"##.....##",
 ]
+## The padlock that sits on a level that has not been opened yet.
+const LOCK_ICON := [
+	"..###..",
+	".#...#.",
+	".#...#.",
+	"#######",
+	"###.###",
+	"###.###",
+	"#######",
+]
+const RIGHT_ICON := [
+	"....#...",
+	"....##..",
+	"....###.",
+	"########",
+	"########",
+	"....###.",
+	"....##..",
+	"....#...",
+]
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
-## gates. Set it to false to ship with the gates enforced.
-var playtest_unlock_all := true
+## gates. Keep it false for the progression players see.
+var playtest_unlock_all := false
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
@@ -115,10 +239,12 @@ var delivered: Dictionary = {}
 var move_history: Array = []
 var data_error := ""
 var progress_path := "user://progress.cfg"
+var city_texture: Texture2D
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	city_texture = load(CITY_MAP)
 	_load_vehicle_textures()
 	_load_progress()
 	for w in range(worlds.size()):
@@ -160,6 +286,10 @@ func max_stars() -> int:
 	for index in range(worlds.size()):
 		total += worlds[index]["levels"].size() * 3
 	return total
+
+## The stars earned on a level, 0 to 3.
+func level_star_count(index: int) -> int:
+	return clampi(int(level_stars.get(level_key(index), 0)), 0, 3)
 
 func world_stars(index: int) -> int:
 	var total := 0
@@ -254,115 +384,387 @@ func world_card_rect(index: int) -> Rect2:
 	var offset := top + maxf(0.0, (available - total) * 0.5)
 	return Rect2(Vector2(margin, offset + index * (height + gap)), Vector2(viewport.x - margin * 2.0, height))
 
+## The level select for now is the street laid through pavement that covers the whole page,
+## so the road, its kerbs and the ground around it can be got right before the city goes
+## back on top of it.
 func _draw_level_select(viewport: Vector2) -> void:
-	_draw_button(_back_button_rect(viewport), "WORLDS", false)
-	_draw_centered_text(str(world().get("name", "")), viewport.y * 0.10, 30, TEXT)
-	_draw_centered_text(str(RULE_TAGLINES.get(rule(), "")), viewport.y * 0.142, 14, MUTED)
-	_draw_centered_text("%d / %d LEVELS   %d / %d STARS" % [world_cleared(world_index), level_list().size(), world_stars(world_index), level_list().size() * 3], viewport.y * 0.178, 14, ACCENT)
-
-	for slot in range(page_level_count()):
-		var index := page_start() + slot
-		var rect := level_card_rect(slot)
-		var unlocked := level_is_unlocked(index)
-		var key := level_key(index)
-		var completed := cleared_levels.has(key)
-		var fill := Color("#1d3340") if completed else PANEL if unlocked else Color("#151f28")
-		draw_rect(rect, fill)
-		var outline := Color("#2f6f68") if completed else Color("#2a3943")
-		if index == level_index and unlocked:
-			outline = ACCENT
-		draw_rect(rect, outline, false, 2.0)
-		var number_size := int(clampf(rect.size.y * 0.36, 13.0, 26.0))
-		var center_ratio := 0.34 if completed else 0.44
-		var baseline := rect.position.y + rect.size.y * center_ratio + number_size * 0.36
-		_draw_text(str(index + 1), rect.position.x, baseline, number_size, TEXT if unlocked else Color("#56666f"), rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-		if not unlocked:
-			_draw_lock(rect.position + Vector2(rect.size.x - 14.0, 13.0), 11.0, Color("#7f95a3"))
-			continue
-		if completed:
-			_draw_star_row(Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.6), minf(6.5, rect.size.y * 0.1), int(level_stars.get(key, 0)))
-		var par_size := int(clampf(rect.size.y * 0.14, 9.0, 12.0))
-		_draw_text("PAR %d" % par_of(index), rect.position.x, rect.position.y + rect.size.y * 0.87, par_size, MUTED, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
+	_draw_city_pavement(viewport)
+	_draw_city_buildings(viewport)
+	_draw_city_kerb_furniture(viewport)
+	_draw_city_street(viewport)
+	_draw_level_stops(viewport)
+	_draw_level_header(viewport)
 
 	if page_count() > 1:
 		var nav := _page_button_rects(viewport)
-		_draw_button(nav["prev"], "PREV", false, level_page > 0)
-		_draw_button(nav["next"], "NEXT", false, level_page < page_count() - 1)
-		_draw_text("%d / %d" % [level_page + 1, page_count()], nav["label"].position.x, nav["label"].position.y + nav["label"].size.y * 0.62, 20, TEXT, nav["label"].size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		_draw_road_button(nav["prev"])
+		_draw_pixel_icon(UNDO_ICON, nav["prev"], Color("#ffffff", 0.9 if level_page > 0 else 0.25), 0.62)
+		_draw_road_button(nav["next"])
+		_draw_pixel_icon(RIGHT_ICON, nav["next"], Color("#ffffff", 0.9 if level_page < page_count() - 1 else 0.25), 0.62)
+		_draw_pixel_text_in("%d/%d" % [level_page + 1, page_count()], nav["label"], CITY_INK)
 
-func _level_layout() -> Dictionary:
-	var viewport := get_viewport_rect().size
-	var gap := 10.0
-	var rows := 2
-	var header_bottom := viewport.y * 0.235
-	var nav_height := 60.0
-	var nav_gap := 26.0
-	var available := viewport.y * 0.95 - header_bottom
-	var card_height := clampf((available - nav_gap - nav_height - gap * (rows - 1)) / rows, 44.0, 150.0)
-	var content := card_height * rows + gap * (rows - 1) + nav_gap + nav_height
-	var offset := header_bottom
-	return {
-		"card_height": card_height,
-		"offset": offset,
-		"gap": gap,
-		"nav_top": offset + card_height * rows + gap * (rows - 1) + nav_gap,
-		"nav_height": nav_height
-	}
+## The street, built from the pack's asphalt tiles: a four-tile-wide carriageway of plain
+## asphalt with a marked lane down each side and a painted edge tile on the outside.
+func _draw_city_street(viewport: Vector2) -> void:
+	var roads := _city_roads()
+	var cells := _city_road_cells(roads)
+	for cell: Vector2i in cells.keys():
+		var corner := Vector2(cell) * float(CITY_TILE)
+		draw_rect(Rect2(corner, Vector2.ONE * float(CITY_TILE)), CITY_ROAD_FILL)
+	for road: Rect2i in roads:
+		if road.size.x >= road.size.y:
+			for row in range(road.position.y + 1, road.end.y - 1):
+				for col in range(road.position.x, road.end.x):
+					if int(cells[Vector2i(col, row)]) == 3:
+						continue
+					_draw_city_tile(CITY_ROAD_DASH_H, Vector2i(col, row))
+			continue
+		for row in range(road.position.y, road.end.y):
+			for col in range(road.position.x + 1, road.end.x - 1):
+				if int(cells[Vector2i(col, row)]) == 3:
+					continue
+				_draw_city_tile_turned(CITY_ROAD_DASH_H, Vector2i(col, row))
 
+## Which run each cell of the street belongs to: 1 for a horizontal run, 2 for a vertical
+## one and 3 where two runs cross, so the lane markings stop at the corners.
+func _city_road_cells(roads: Array) -> Dictionary:
+	var cells := {}
+	for road: Rect2i in roads:
+		var flag := 1 if road.size.x >= road.size.y else 2
+		for row in range(road.position.y, road.end.y):
+			for col in range(road.position.x, road.end.x):
+				var cell := Vector2i(col, row)
+				cells[cell] = int(cells.get(cell, 0)) | flag
+	return cells
+
+## Pavement under the whole page: the street runs through it, and every other tile is
+## footway, kerbed wherever it borders the road so the blacktop keeps a proper edge. The
+## ground is clipped to the screen rather than to whole tiles, so it runs off the page with
+## the road instead of stopping short.
+func _draw_city_pavement(viewport: Vector2) -> void:
+	var road := _city_road_cells(_city_roads())
+	var columns := int(ceilf(viewport.x / float(CITY_TILE)))
+	var rows := int(ceilf(viewport.y / float(CITY_TILE)))
+	for row in range(rows):
+		for col in range(columns):
+			var spot := Vector2i(col, row)
+			if road.has(spot):
+				continue
+			var top := road.has(spot + Vector2i(0, -1))
+			var bottom := road.has(spot + Vector2i(0, 1))
+			var left := road.has(spot + Vector2i(-1, 0))
+			var right := road.has(spot + Vector2i(1, 0))
+			var key := "plain"
+			if top and left:
+				key = "tl"
+			elif top and right:
+				key = "tr"
+			elif bottom and left:
+				key = "bl"
+			elif bottom and right:
+				key = "br"
+			elif top:
+				key = "t"
+			elif bottom:
+				key = "b"
+			elif left:
+				key = "l"
+			elif right:
+				key = "r"
+			_draw_city_pixel_tile(CITY_PAVE[key], Vector2(spot) * float(CITY_TILE))
+
+## Buildings and trees fill the whole pavement. Fronts stand shoulder to shoulder wherever
+## there is room, walking the pack so neighbours differ, always a slab of pavement clear of
+## the road (CITY_BUILDING_SETBACK) and never on tiles another building stands on. Each
+## strip is packed from the road below it upwards and may go CITY_MAX_DEPTH buildings deep,
+## so a row behind the first one still shows over its roofline. The vertical stretches are
+## planted with trees instead. Nothing is built below the lowest run of street, which leaves
+## the strip above the pager open, and nothing reaches the header.
+func _draw_city_buildings(viewport: Vector2) -> void:
+	var road := _city_road_cells(_city_roads())
+	var blocked := {}
+	for cell: Vector2i in road.keys():
+		for dy in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
+			for dx in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
+				blocked[cell + Vector2i(dx, dy)] = true
+	var columns := int(ceilf(viewport.x / float(CITY_TILE)))
+	var last_base := 0
+	for cell: Vector2i in road.keys():
+		last_base = maxi(last_base, cell.y)
+	var trees := _city_tree_spots(blocked, columns)
+	for spot: Vector2i in trees:
+		blocked[spot] = true
+		blocked[spot - Vector2i(0, 1)] = true
+	var stands := {}
+	var depth := {}
+	var placed: Array = []
+	var step := 0
+	for base_row in range(last_base, CITY_BUILDING_TOP_ROW - 1, -1):
+		var col := 0
+		while col < columns:
+			var laid := false
+			for offset in range(CITY_BUILDINGS.size()):
+				var name: String = CITY_BUILDINGS[(step + offset + level_page * 3) % CITY_BUILDINGS.size()]
+				var size := _city_building_tiles(name)
+				var base := Vector2i(col, base_row)
+				if not _city_fits(blocked, stands, depth, columns, base, size):
+					continue
+				placed.append({"name": name, "base": base, "size": size})
+				for dx in range(size.x):
+					stands[Vector2i(col + dx, base_row)] = true
+				for dy in range(size.y):
+					for dx in range(size.x):
+						var cell := Vector2i(col + dx, base_row - dy)
+						depth[cell] = int(depth.get(cell, 0)) + 1
+				col += size.x
+				step += 1
+				laid = true
+				break
+			if not laid:
+				col += 1
+	placed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["base"].y) < int(b["base"].y))
+	for spot: Dictionary in placed:
+		_city_draw_building(spot["name"], spot["base"])
+	for spot: Vector2i in trees:
+		_city_draw_tree(spot)
+
+## The trees planted along the vertical stretches: one line on each side of a vertical run,
+## a slab back from the kerb and every other row.
+func _city_tree_spots(blocked: Dictionary, columns: int) -> Array:
+	var spots: Array = []
+	var seen := {}
+	for rect: Rect2i in _city_roads():
+		if rect.size.y <= rect.size.x:
+			continue
+		for side in range(2):
+			var col := rect.position.x - CITY_BUILDING_SETBACK - 1
+			if side == 1:
+				col = rect.end.x + CITY_BUILDING_SETBACK
+			if col < 0 or col >= columns:
+				continue
+			for row in range(rect.position.y + 1, rect.end.y - 1):
+				if (row + level_page) % 2 != 0:
+					continue
+				var spot := Vector2i(col, row)
+				if seen.has(spot) or spot.y - 1 < CITY_BUILDING_TOP_ROW:
+					continue
+				if blocked.has(spot) or blocked.has(spot - Vector2i(0, 1)):
+					continue
+				seen[spot] = true
+				spots.append(spot)
+	return spots
+
+## Street furniture on the kerb: lanterns every few tiles along the edge of the pavement
+## that runs beside the road, standing on the kerb slab itself, and now and then a bin or a
+## fire hydrant between them. A kerb on the far side of a street is skipped, because a
+## lantern there would stand in front of the blacktop.
+func _draw_city_kerb_furniture(viewport: Vector2) -> void:
+	var road := _city_road_cells(_city_roads())
+	var columns := int(ceilf(viewport.x / float(CITY_TILE)))
+	var items: Array = []
+	var seen := {}
+	for cell: Vector2i in road.keys():
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var kerb := cell + step
+			if kerb.x < 0 or kerb.y < 0 or kerb.x >= columns or road.has(kerb) or seen.has(kerb):
+				continue
+			seen[kerb] = true
+			if road.has(kerb - Vector2i(0, 1)) or kerb.y - 1 < CITY_BUILDING_TOP_ROW:
+				continue
+			var roll := kerb.x * 7 + kerb.y * 11 + level_page * 3
+			var scatter := kerb.x * 8 + kerb.y * 11 + level_page * 3
+			var sprite := Rect2()
+			if scatter % CITY_KERB_PROP_SPACING == 0:
+				sprite = CITY_KERB_PROPS["hydrant" if (kerb.x + kerb.y) % 2 == 0 else "bin"]
+			elif roll % CITY_LANTERN_SPACING == 0:
+				sprite = CITY_LANTERNS[CITY_LANTERNS.keys()[(kerb.x + kerb.y) % CITY_LANTERNS.size()]]
+			else:
+				continue
+			items.append({"sprite": sprite, "spot": kerb})
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["spot"] as Vector2i).y < (b["spot"] as Vector2i).y)
+	for item: Dictionary in items:
+		_city_draw_sprite(item["sprite"], item["spot"])
+
+## A building fits where its whole footprint is on the page, below the header, clear of the
+## pavement kept free for the road and the trees, with its base on ground no other building
+## stands on, and no more than CITY_MAX_DEPTH fronts over the same tile.
+func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, columns: int, base: Vector2i, size: Vector2i) -> bool:
+	if base.x < 0 or base.x + size.x > columns or base.y - size.y + 1 < CITY_BUILDING_TOP_ROW:
+		return false
+	for dx in range(size.x):
+		if stands.has(Vector2i(base.x + dx, base.y)):
+			return false
+	for dy in range(size.y):
+		for dx in range(size.x):
+			var cell := Vector2i(base.x + dx, base.y - dy)
+			if blocked.has(cell) or int(depth.get(cell, 0)) >= CITY_MAX_DEPTH:
+				return false
+	return true
+
+## How many tiles a building takes up.
+func _city_building_tiles(name: String) -> Vector2i:
+	var sprite: Rect2 = CITY_SPRITES[name]
+	var size := sprite.size * CITY_ART_SCALE
+	return Vector2i(int(ceilf(size.x / float(CITY_TILE))), int(ceilf(size.y / float(CITY_TILE))))
+
+func _city_draw_building(name: String, base: Vector2i) -> void:
+	_city_draw_sprite(CITY_SPRITES[name], base)
+
+func _city_draw_tree(base: Vector2i) -> void:
+	var name := "tree_a" if (base.x + base.y) % 2 == 0 else "tree_b"
+	_city_draw_sprite(CITY_TREES[name], base)
+
+## Sprites stand on the bottom edge of their base tile, in their own pixels rather than
+## snapped to the grid, so the fronts sit at slightly different depths.
+func _city_draw_sprite(sprite: Rect2, base: Vector2i) -> void:
+	var pixel := sprite.size * CITY_ART_SCALE
+	var foot := Vector2(float(base.x), float(base.y + 1)) * float(CITY_TILE)
+	draw_texture_rect_region(city_texture, Rect2(foot - Vector2(0.0, pixel.y), pixel), sprite)
+
+
+func _draw_city_pixel_tile(tile_rect: Rect2, position: Vector2) -> void:
+	draw_texture_rect_region(city_texture, Rect2(position, Vector2.ONE * float(CITY_TILE)), tile_rect)
+
+func _draw_city_tile(tile_rect: Rect2, cell: Vector2i) -> void:
+	var position := Vector2(cell) * float(CITY_TILE)
+	draw_texture_rect_region(city_texture, Rect2(position, Vector2.ONE * float(CITY_TILE)), tile_rect)
+
+## The same tile turned a quarter turn, so a vertical run is painted with the pack's own
+## lane markings rather than a stretched or stretched-looking substitute.
+func _draw_city_tile_turned(tile_rect: Rect2, cell: Vector2i) -> void:
+	var centre := (Vector2(cell) + Vector2.ONE * 0.5) * float(CITY_TILE)
+	var half := float(CITY_TILE) * 0.5
+	draw_set_transform(centre, PI * 0.5, Vector2.ONE)
+	draw_texture_rect_region(city_texture, Rect2(Vector2(-half, -half), Vector2.ONE * float(CITY_TILE)), tile_rect)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Which S this page uses: pages that fall from the top left and pages that climb from the
+## bottom left alternate, so the road always joins across the seam and every page is the
+## mirror of the one before it.
+func _city_road_key() -> String:
+	return "up" if level_page % 2 == 1 else "down"
+
+## The corridors the street runs along on this page, in tile units.
+func _city_roads() -> Array:
+	return CITY_ROADS[_city_road_key()]
+
+## Back to the world map on the left, the world's name in the middle and its stars on the
+## right, in the same pixel lettering as the level screen.
+func _draw_level_header(viewport: Vector2) -> void:
+	var button := _back_button_rect(viewport)
+	_draw_road_button(button)
+	_draw_pixel_icon(UNDO_ICON, button, Color("#ffffff", 0.9), 0.62)
+
+	var centre_y := button.get_center().y
+	var stars := "%d/%d" % [world_stars(world_index), level_list().size() * 3]
+	var star_pixel := _pixel_fit(stars, viewport.x * 0.024, viewport.x * 0.3)
+	var star_width := _pixel_text_size(stars, star_pixel).x
+	_draw_pixel_text(stars, viewport.x * 0.955 - star_width, centre_y - float(GLYPH_HEIGHT) * star_pixel * 0.5, star_pixel, CITY_STAR)
+
+	var title := str(world().get("name", "")).to_upper()
+	var left := button.end.x + viewport.x * 0.035
+	var right := viewport.x * 0.955 - star_width - viewport.x * 0.035
+	var title_pixel := _pixel_fit(title, viewport.x * 0.03, right - left)
+	_draw_pixel_text_at_centre(title, (left + right) * 0.5, centre_y - float(GLYPH_HEIGHT) * title_pixel * 0.5, title_pixel, CITY_INK)
+
+## The street for this page, as a right-angled centreline in screen pixels. The first
+## page runs in from the left edge and out of the right edge in an S; every page after
+## that comes back in on the right where the page before left it and leaves again, so the
+## road reads as one run from page to page.
+func level_road_points(viewport: Vector2) -> PackedVector2Array:
+	var layout: Array = CITY_ROAD_PATHS[_city_road_key()]
+	var points := PackedVector2Array()
+	for point: Vector2 in layout:
+		points.append(point * float(CITY_TILE))
+	return points
+
+## Running length along a sampled path, so anything can be placed by distance rather
+## than by sample index.
+func _path_lengths(points: PackedVector2Array) -> PackedFloat32Array:
+	var lengths := PackedFloat32Array()
+	lengths.resize(points.size())
+	if points.is_empty():
+		return lengths
+	lengths[0] = 0.0
+	for index in range(1, points.size()):
+		lengths[index] = lengths[index - 1] + points[index].distance_to(points[index - 1])
+	return lengths
+
+## The point `t` (0 to 1) of the way along the road.
+func level_road_point(viewport: Vector2, t: float) -> Vector2:
+	var points := level_road_points(viewport)
+	return _path_point_at(points, _path_lengths(points), t)
+
+func _path_point_at(points: PackedVector2Array, lengths: PackedFloat32Array, t: float) -> Vector2:
+	var target := clampf(t, 0.0, 1.0) * lengths[lengths.size() - 1]
+	for index in range(1, lengths.size()):
+		if lengths[index] < target:
+			continue
+		var span := lengths[index] - lengths[index - 1]
+		var ratio := 0.0 if span <= 0.0 else (target - lengths[index - 1]) / span
+		return points[index - 1].lerp(points[index], ratio)
+	return points[points.size() - 1]
+
+func level_box_size(viewport: Vector2) -> Vector2:
+	return Vector2.ONE * clampf(viewport.x * 0.135, 56.0, 132.0)
+
+## The ten stops along this page of the street, in the order the road runs: a rounded
+## square each, showing the stars earned so far or a padlock while the level is still shut.
+func _draw_level_stops(viewport: Vector2) -> void:
+	for slot in range(page_level_count()):
+		var index := page_start() + slot
+		var rect := level_card_rect(slot)
+		var radius := rect.size.x * 0.2
+		var edge := maxf(2.0, rect.size.x * 0.045)
+		if level_is_unlocked(index):
+			_draw_road_surface(rect, radius, edge, CITY_STOP_FACE, CITY_STOP_RIM)
+			_draw_level_stop_stars(rect, level_star_count(index))
+			continue
+		_draw_road_surface(rect, radius, edge, CITY_STOP_SHUT, CITY_STOP_SHUT_RIM)
+		_draw_pixel_icon(LOCK_ICON, rect, Color("#93a4bd"), 0.44)
+
+## Three stars set in a triangle - one above, two below - so they have room to breathe,
+## lit up to the number earned.
+func _draw_level_stop_stars(rect: Rect2, earned: int) -> void:
+	var size := rect.size.x * 0.25
+	var gap := rect.size.x * 0.06
+	var centre := rect.get_center()
+	var spots := [
+		Vector2(centre.x - size * 0.5, centre.y - size * 1.06),
+		Vector2(centre.x - size - gap * 0.5, centre.y + size * 0.06),
+		Vector2(centre.x + gap * 0.5, centre.y + size * 0.06),
+	]
+	for index in range(3):
+		var star := Rect2(spots[index], Vector2.ONE * size)
+		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned else Color("#ffffff", 0.18), 0.98)
+
+## A level's stop along the road, kept fully on screen where the road runs off it.
 func level_card_rect(slot: int) -> Rect2:
 	var viewport := get_viewport_rect().size
-	var layout := _level_layout()
-	var margin := 24.0
-	var gap := float(layout["gap"])
-	var card_height := float(layout["card_height"])
-	var offset := float(layout["offset"])
-	var card_width := (viewport.x - margin * 2.0 - gap * (LEVEL_COLUMNS - 1)) / LEVEL_COLUMNS
-	var column := slot % LEVEL_COLUMNS
-	var row := floori(float(slot) / LEVEL_COLUMNS)
-	return Rect2(
-		Vector2(margin + column * (card_width + gap), offset + row * (card_height + gap)),
-		Vector2(card_width, card_height)
-	)
+	var size := level_box_size(viewport)
+	var centre := level_road_point(viewport, (float(slot) + 0.5) / float(maxi(1, page_level_count())))
+	var half := size * 0.5
+	centre.x = clampf(centre.x, half.x + 1.0, viewport.x - half.x - 1.0)
+	centre.y = clampf(centre.y, half.y + 1.0, viewport.y - half.y - 1.0)
+	return Rect2(centre - half, size)
 
 func _page_button_rects(viewport: Vector2) -> Dictionary:
-	var layout := _level_layout()
-	var gap := 16.0
-	var width := 116.0
-	var height := float(layout["nav_height"])
-	var top := float(layout["nav_top"])
-	var center := viewport.x * 0.5
+	var margin := viewport.x * 0.045
+	var size := viewport.x * 0.10
+	var top := viewport.y - margin - size
+	var gap := viewport.x * 0.03
 	return {
-		"prev": Rect2(Vector2(center - width - gap - 40.0, top), Vector2(width, height)),
-		"next": Rect2(Vector2(center + gap + 40.0, top), Vector2(width, height)),
-		"label": Rect2(Vector2(center - 40.0, top), Vector2(80.0, height))
+		"prev": Rect2(Vector2(margin, top), Vector2.ONE * size),
+		"next": Rect2(Vector2(viewport.x - margin - size, top), Vector2.ONE * size),
+		"label": Rect2(Vector2(margin + size + gap, top), Vector2(maxf(0.0, viewport.x - (margin + size + gap) * 2.0), size)),
 	}
 
 func _draw_lock(center: Vector2, size: float, color: Color) -> void:
 	draw_rect(Rect2(center - Vector2(size * 0.5, -size * 0.02), Vector2(size, size * 0.68)), color)
 	draw_arc(center - Vector2(0.0, size * 0.16), size * 0.31, PI, TAU, 10, color, 1.6, true)
 
-func _draw_star(center: Vector2, radius: float, filled: bool) -> void:
-	var points := PackedVector2Array()
-	for point_index in range(10):
-		var angle := -PI / 2.0 + point_index * PI / 5.0
-		var length := radius if point_index % 2 == 0 else radius * 0.45
-		points.append(center + Vector2(cos(angle), sin(angle)) * length)
-	if filled:
-		draw_colored_polygon(points, STAR)
-	else:
-		var outline := points.duplicate()
-		outline.append(points[0])
-		draw_polyline(outline, Color("#4a5b66"), maxf(1.0, radius * 0.12), true)
-
-func _draw_star_row(center: Vector2, radius: float, earned: int, dim: bool = false) -> void:
-	var spacing := radius * 2.4
-	for index in range(3):
-		var filled := index < earned
-		if dim and not filled:
-			continue
-		_draw_star(center + Vector2((index - 1) * spacing, 0.0), radius, filled)
-
-## 5x7 pixel glyphs for the level header. Each row is one line of the glyph, with '#'
+## 5x7 pixel glyphs for the level header. Each row is one line of the glyph, with '#' 
 ## for a lit pixel, so the letters are drawn as solid blocks rather than font curves.
 const PIXEL_GLYPHS := {
 	"A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
@@ -640,7 +1042,8 @@ func _moves_exhausted() -> bool:
 	return moves_remaining() == 0
 
 func _back_button_rect(viewport: Vector2) -> Rect2:
-	return Rect2(Vector2(24.0, viewport.y * 0.045), Vector2(102.0, 54.0))
+	var margin := viewport.x * 0.045
+	return Rect2(Vector2(margin, margin), Vector2.ONE * viewport.x * 0.10)
 
 func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictionary) -> void:
 	if delivered.has(block_index):
@@ -1172,16 +1575,6 @@ func _load_vehicle_textures() -> void:
 					vehicle_textures[key] = texture
 				else:
 					push_error("Missing vehicle sprite: %s" % key)
-
-func _draw_button(rect: Rect2, label: String, primary: bool, enabled: bool = true) -> void:
-	var fill := ACCENT if primary else PANEL_LIGHT
-	var text_color := Color("#10221f") if primary else TEXT
-	if not enabled:
-		fill = Color("#18222a")
-		text_color = Color("#4f606b")
-	draw_rect(rect, fill)
-	draw_rect(rect, Color("#ffffff", 0.08 if not enabled else 0.18), false, 2.0)
-	_draw_text(label, rect.position.x, rect.position.y + rect.size.y * 0.64, 15, text_color, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _draw_text(value: String, x: float, baseline: float, font_size: int, color: Color, width: float = -1.0, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(x, baseline), value, alignment, width, font_size, color)
