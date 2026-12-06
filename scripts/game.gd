@@ -6,7 +6,7 @@ const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 
 const BOARD_SIZE := 6
 const LEVELS_PER_PAGE := 10
-const STARTING_UNLOCKED := 10
+const STARTING_UNLOCKED := 1
 const BACKGROUND := Color("#101923")
 const PANEL := Color("#1b2935")
 const PANEL_LIGHT := Color("#253847")
@@ -52,6 +52,12 @@ const RULE_TAGLINES := {
 ## The level select is a tile map built from the Caruzzle city icon pack. Everything sits
 ## on a 16-pixel tile grid scaled 2x: the pavement is tiled, the street is the pack's own
 ## asphalt tiles, and the city around it is the pack's buildings, shops and trees.
+## One backdrop per world, shown full screen on the world select.
+const WORLD_BACKDROPS := [
+	"res://assets/sprites/menu/world_1.png",
+	"res://assets/sprites/menu/world_2.png",
+	"res://assets/sprites/menu/world_3.png",
+]
 const CITY_MAP := "res://assets/sprites/city/city_icons.png"
 const CITY_ART_SCALE := 2
 const CITY_TILE := 16 * CITY_ART_SCALE
@@ -240,11 +246,14 @@ var move_history: Array = []
 var data_error := ""
 var progress_path := "user://progress.cfg"
 var city_texture: Texture2D
+var world_backdrops: Array[Texture2D] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	city_texture = load(CITY_MAP)
+	for path in WORLD_BACKDROPS:
+		world_backdrops.append(load(path) as Texture2D)
 	_load_vehicle_textures()
 	_load_progress()
 	for w in range(worlds.size()):
@@ -353,36 +362,58 @@ func _draw() -> void:
 	else:
 		_draw_game(viewport)
 
+## The world map is one screen per world, each over its own backdrop, paged by swiping left
+## and right, with white dots at the foot of the screen marking which world is on show.
 func _draw_world_select(viewport: Vector2) -> void:
-	_draw_centered_text("CARUZZLE", viewport.y * 0.09, 42, TEXT)
-	_draw_centered_text("Choose a world", viewport.y * 0.128, 18, MUTED)
-	_draw_centered_text("%d / %d STARS" % [total_stars(), max_stars()], viewport.y * 0.175, 16, STAR)
+	draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
+	var backdrop: Texture2D = world_backdrops[world_index] if world_index < world_backdrops.size() else null
+	if backdrop != null:
+		var scale := maxf(viewport.x / float(backdrop.get_width()), viewport.y / float(backdrop.get_height()))
+		var size := Vector2(backdrop.get_size()) * scale
+		draw_texture_rect(backdrop, Rect2((viewport - size) * 0.5, size), false)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(viewport.x, viewport.y * 0.22)), Color("#08111b", 0.55))
+	draw_rect(Rect2(Vector2(0.0, viewport.y * 0.58), Vector2(viewport.x, viewport.y * 0.42)), Color("#08111b", 0.6))
 
+	var unlocked := world_is_unlocked(world_index)
+	var world: Dictionary = worlds[world_index]
+	_draw_centered_text("CARUZZLE", viewport.y * 0.075, 40, Color("#ffffff"))
+	_draw_centered_text("%d / %d STARS" % [total_stars(), max_stars()], viewport.y * 0.115, 15, STAR)
+	_draw_centered_text("SWIPE FOR THE NEXT WORLD", viewport.y * 0.15, 12, Color("#ffffff", 0.62))
+
+	var title := str(world["name"]).to_upper()
+	var title_pixel := _pixel_fit(title, viewport.x * 0.095, viewport.x * 0.86)
+	_draw_pixel_text_at_centre(title, viewport.x * 0.5, viewport.y * 0.655, title_pixel, Color("#ffffff"))
+	_draw_centered_text(str(RULE_TAGLINES.get(str(world["rule"]), "")), viewport.y * 0.745, 15, Color("#ffffff", 0.88))
+	_draw_centered_text("%d / %d LEVELS   %d / %d STARS" % [world_cleared(world_index), world["levels"].size(), world_stars(world_index), world["levels"].size() * 3], viewport.y * 0.79, 14, MUTED)
+
+	if unlocked:
+		_draw_centered_text("TAP TO PLAY", viewport.y * 0.855, 14, ACCENT)
+	else:
+		_draw_lock(Vector2(viewport.x * 0.5, viewport.y * 0.838), 28.0, Color("#a9bdcb"))
+		_draw_centered_text("NEED %d STARS" % int(world["stars_required"]), viewport.y * 0.885, 15, WARNING)
+
+	_draw_world_dots(viewport)
+
+## The white dots that mark which world is on screen.
+func _draw_world_dots(viewport: Vector2) -> void:
+	var radius := viewport.x * 0.011
+	var gap := viewport.x * 0.04
+	var y := viewport.y * 0.945
+	var left := viewport.x * 0.5 - gap * float(worlds.size() - 1) * 0.5
 	for index in range(worlds.size()):
-		var rect := world_card_rect(index)
-		var unlocked := world_is_unlocked(index)
-		draw_rect(rect, PANEL if unlocked else Color("#151f28"))
-		draw_rect(rect, ACCENT if index == world_index and unlocked else Color("#2a3943"), false, 2.0)
-		var name_size := int(clampf(rect.size.y * 0.19, 18.0, 26.0))
-		_draw_text(str(worlds[index]["name"]), rect.position.x + 20.0, rect.position.y + rect.size.y * 0.33, name_size, TEXT if unlocked else Color("#56666f"))
-		_draw_text(str(RULE_TAGLINES.get(str(worlds[index]["rule"]), "")), rect.position.x + 20.0, rect.position.y + rect.size.y * 0.53, 13, MUTED if unlocked else Color("#4a5b66"))
-		var progress := "%d / %d LEVELS   %d STARS" % [world_cleared(index), worlds[index]["levels"].size(), world_stars(index)]
-		_draw_text(progress, rect.position.x + 20.0, rect.position.y + rect.size.y * 0.75, 13, ACCENT if unlocked else Color("#4a5b66"))
-		if not unlocked:
-			_draw_text("NEED %d STARS" % int(worlds[index]["stars_required"]), rect.position.x + 20.0, rect.position.y + rect.size.y * 0.92, 12, WARNING)
-			_draw_lock(rect.position + Vector2(rect.size.x - 26.0, 22.0), 16.0, Color("#7f95a3"))
+		var colour := Color("#ffffff") if index == world_index else Color("#ffffff", 0.32)
+		draw_circle(Vector2(left + gap * float(index), y), radius, colour)
 
+## The tap target for a world: the whole screen, once that world is the one on show.
 func world_card_rect(index: int) -> Rect2:
-	var viewport := get_viewport_rect().size
-	var margin := 28.0
-	var gap := 18.0
-	var count := maxi(1, worlds.size())
-	var top := viewport.y * 0.235
-	var available := viewport.y * 0.94 - top
-	var height := clampf((available - gap * (count - 1)) / count, 90.0, 250.0)
-	var total := height * count + gap * (count - 1)
-	var offset := top + maxf(0.0, (available - total) * 0.5)
-	return Rect2(Vector2(margin, offset + index * (height + gap)), Vector2(viewport.x - margin * 2.0, height))
+	if index != world_index:
+		return Rect2()
+	return Rect2(Vector2.ZERO, get_viewport_rect().size)
+
+## Turn to a world's screen, as a swipe or a page turn would.
+func _show_world(index: int) -> void:
+	world_index = clampi(index, 0, maxi(0, worlds.size() - 1))
+	queue_redraw()
 
 ## The level select for now is the street laid through pavement that covers the whole page,
 ## so the road, its kerbs and the ground around it can be got right before the city goes
@@ -717,12 +748,26 @@ func _draw_level_stops(viewport: Vector2) -> void:
 		var rect := level_card_rect(slot)
 		var radius := rect.size.x * 0.2
 		var edge := maxf(2.0, rect.size.x * 0.045)
-		if level_is_unlocked(index):
-			_draw_road_surface(rect, radius, edge, CITY_STOP_FACE, CITY_STOP_RIM)
-			_draw_level_stop_stars(rect, level_star_count(index))
+		if not level_is_unlocked(index):
+			_draw_road_surface(rect, radius, edge, CITY_STOP_SHUT, CITY_STOP_SHUT_RIM)
+			_draw_pixel_icon(LOCK_ICON, rect, Color("#93a4bd"), 0.44)
 			continue
-		_draw_road_surface(rect, radius, edge, CITY_STOP_SHUT, CITY_STOP_SHUT_RIM)
-		_draw_pixel_icon(LOCK_ICON, rect, Color("#93a4bd"), 0.44)
+		var next_up := index == unlocked_levels() - 1
+		if next_up:
+			_draw_road_surface(rect, radius, edge * 1.9, CITY_STOP_FACE.lightened(0.12), STAR)
+		else:
+			_draw_road_surface(rect, radius, edge, CITY_STOP_FACE, CITY_STOP_RIM)
+		var stars := level_star_count(index)
+		if stars > 0:
+			_draw_level_stop_stars(rect, stars)
+		else:
+			_draw_level_stop_number(rect, index + 1)
+
+## The level's number, for a stop that has not been played yet.
+func _draw_level_stop_number(rect: Rect2, number: int) -> void:
+	var text := str(number)
+	var pixel := _pixel_fit(text, rect.size.x * 0.34, rect.size.x * 0.56)
+	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, Color("#ffffff"))
 
 ## Three stars set in a triangle - one above, two below - so they have room to breathe,
 ## lit up to the number earned.
@@ -1673,6 +1718,8 @@ func _pointer_up(position: Vector2) -> void:
 		if drag_pending:
 			move_history.append({"from": {dragging_block: int(drag_start_positions[dragging_block])}, "delivered": drag_delivered})
 		drag_pending = false
+	elif screen == "worlds" and absf(position.x - pointer_origin.x) > 40.0 and absf(position.x - pointer_origin.x) > absf(position.y - pointer_origin.y):
+		_show_world(world_index + (1 if position.x < pointer_origin.x else -1))
 	elif pointer_origin.distance_to(position) < 14.0:
 		_handle_tap(position)
 	pointer_active = false
@@ -1706,14 +1753,11 @@ func _tap_taxi(position: Vector2) -> bool:
 func _handle_tap(position: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	if screen == "worlds":
-		for index in range(worlds.size()):
-			if world_card_rect(index).has_point(position) and world_is_unlocked(index):
-				world_index = index
-				level_index = 0
-				level_page = 0
-				screen = "levels"
-				queue_redraw()
-				return
+		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
+			level_index = 0
+			level_page = 0
+			screen = "levels"
+			queue_redraw()
 		return
 
 	if screen == "levels":

@@ -23,10 +23,18 @@ the world gates and the per-level locks are enforced: `playtest_unlock_all` in
 padlocks on the levels they have not reached yet. Flip it to `true` to open everything
 for a playtest.
 
-Within a world, finishing a level unlocks the next one; the first world starts with
-10 levels open, the others with 1. The level select is a city map (see
+Within a world, finishing a level unlocks the next one; only the very first level of
+the first world is open from the start (`STARTING_UNLOCKED`), every other world opens
+with its first level. The level select is a city map (see
 [Level select](#level-select)) carrying **10 levels per page**, with arrow buttons and
 an `x / y` page indicator, so a 50-level world is five pages.
+
+The world map is one screen per world (`_draw_world_select`), each drawn over its own
+full-screen backdrop from `assets/sprites/menu/` (`WORLD_BACKDROPS`, one image per world
+in file order). Swipe left or right to turn to the next world - `_pointer_up` treats a
+horizontal drag over 40 px as a page turn and anything shorter as a tap - and the white
+dots at the foot of the screen show where you are. Tapping the open world takes you into
+its level list; a locked world shows its padlock and the stars it needs instead.
 
 TWO EXITS is a playtest world: **50 levels**, par 5 to 17. The opening 10 levels of
 TAXI RANK cannot be solved without tapping at least one taxi, so the new mechanic
@@ -166,8 +174,9 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
 - the page's ten levels sit as stops along the street (`level_card_rect` /
   `level_road_point`, spaced by arc length, drawn by `_draw_level_stops`), so their order
   follows the road from one page into the next. Each is a rounded square in the road's own
-  materials, carrying the stars earned so far (0 to 3, from `level_star_count`) or a padlock
-  while the level is still shut;
+  materials, carrying the stars earned so far (from `level_star_count`), the level's number
+  while it has not been played yet, or a padlock while it is still shut. The next level to
+  play - the highest one unlocked in the world - is picked out with a gold rim;
 - the header carries a back button, the world's name and its star total, all in the
   pixel lettering; the pager at the bottom is two arrow buttons with an `x/y` label.
 

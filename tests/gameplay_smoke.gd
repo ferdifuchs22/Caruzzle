@@ -33,6 +33,7 @@ func _process(_delta: float) -> bool:
 		_check(scene.vehicle_textures.get(key) is Texture2D, "vehicle sprite %s loads" % key)
 
 	_check_star_thresholds(scene)
+	_check_world_swiping(scene, worlds)
 	_check_world_gates(scene, worlds)
 	_check_level_map(scene)
 	_check_paging(scene, worlds)
@@ -457,7 +458,34 @@ func _tap_taxi(scene: Control, index: int, sign: int) -> void:
 	scene._pointer_down(centre + nudge)
 	scene._pointer_up(centre + nudge)
 
+func _check_world_swiping(scene: Control, worlds: Array) -> void:
+	scene.screen = "worlds"
+	scene._show_world(0)
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var middle := viewport.y * 0.5
+	_check(scene.world_card_rect(0).has_point(viewport * 0.5) and scene.world_card_rect(1) == Rect2(), "only the world on show has a tap target")
+
+	scene._pointer_down(Vector2(viewport.x * 0.8, middle))
+	scene._pointer_up(Vector2(viewport.x * 0.2, middle))
+	_check(scene.world_index == 1, "swiping left turns to the next world (%d)" % (scene.world_index + 1))
+
+	scene._pointer_down(Vector2(viewport.x * 0.2, middle))
+	scene._pointer_up(Vector2(viewport.x * 0.8, middle))
+	_check(scene.world_index == 0, "swiping right turns back (%d)" % (scene.world_index + 1))
+
+	scene._show_world(worlds.size() - 1)
+	scene._pointer_down(Vector2(viewport.x * 0.8, middle))
+	scene._pointer_up(Vector2(viewport.x * 0.2, middle))
+	_check(scene.world_index == worlds.size() - 1, "swiping past the last world stays on it (%d)" % (scene.world_index + 1))
+
+	scene._pointer_down(Vector2(viewport.x * 0.5, middle))
+	scene._pointer_up(Vector2(viewport.x * 0.5 + 6.0, middle))
+	_check(scene.world_index == worlds.size() - 1, "a short drag does not turn the page")
+	scene.screen = "worlds"
+	scene._show_world(0)
+
 func _tap_world_card(scene: Control, index: int) -> void:
+	scene._show_world(index)
 	var center: Vector2 = scene.world_card_rect(index).get_center()
 	scene._pointer_down(center)
 	scene._pointer_up(center)
