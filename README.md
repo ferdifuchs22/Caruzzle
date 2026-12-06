@@ -40,6 +40,10 @@ TWO EXITS is a playtest world: **50 levels**, par 5 to 17. The opening 10 levels
 TAXI RANK cannot be solved without tapping at least one taxi, so the new mechanic
 matters immediately.
 
+A bay a goal car has driven out of stays ordinary road: another car may slide onto the
+square it left and is picked up and dragged as usual, because the departed car is off the
+board (`_block_at_position` skips it) and the rules no longer count it as occupying cells.
+
 ## Stars
 
 Each level shows its **par** on the level card and above the board: the number of
@@ -230,12 +234,20 @@ instead of failing.
 
 ## Controls
 
-Drag a vehicle along its track to move it; one drag is one move, however far it
-slides. The move is counted when you release the vehicle, so a drag that ends where
-it started costs nothing.
+A level opens with the goal cars driving in - the red Civic from the left, the blue one
+in TWO EXITS from the top - and the rest of the traffic following them, one vehicle
+after another from the nearer end of its row or column (`_play_entry`, `ENTRY_TIME`);
+nothing can be dragged until they are all parked.
 
-**Taxis** ignore drags: tap one and it drives off in the tapped direction, sliding as
-far as it can before something blocks it. That still costs one move.
+Drag a vehicle along its track to move it; one drag is one move, however far it
+slides. The car is held where your finger is while you drag - free of the grid, and
+clamped to the room it actually has, so it stops against a neighbour instead of sliding
+through it - and only settles into the nearest cell when you let go. The move is counted
+when you release the vehicle, so a drag that ends where it started costs nothing.
+
+**Taxis** ignore drags: tap one and it drives off in the tapped direction, gliding down
+its lane (`TAXI_TIME`) as far as it can before something blocks it. That still costs one
+move.
 
 In **TWO EXITS** a car is delivered once it reaches its own exit: the red Civic when
 it reaches the right edge of the exit row, the blue Civic when it reaches the bottom
@@ -245,10 +257,16 @@ edge). Delivered cars leave the board and the level ends when both are gone.
 
 The move counter in the header shows `used/limit`. Once the limit is spent the counter
 turns orange and you can no longer drag anything, so you have to undo or reset. The
-undo and reset buttons sit under the board; reset restarts the level from its opening
-position. The **X** in the top-left corner leaves the level and goes back to the level
-list. Clearing a level raises the result popup, whose **NEXT** button goes straight to
-the next puzzle and whose **REPLAY** button starts the same level again.
+undo and reset buttons sit under the board; undo puts the model straight back where it
+was but eases the cars across to their old cells over `UNDO_TIME` instead of snapping,
+and reset does the same for every move at once - as if undo were tapped until the board
+was back at its opening position - only quicker (`RESET_TIME`). The **X** in the top-left corner leaves the level and goes back to the level
+list. Each goal car drives on down its lane and off the screen the moment it reaches its
+exit (`_start_exit`, `EXIT_TIME`), independently of the other: in TWO EXITS the blue car
+can be seen leaving while the red one is still boxed in. The result popup waits for the
+last of them to go, so it never replays a car that has already left. The popup's
+**NEXT** button goes straight to the next puzzle and its **REPLAY** button starts the
+same level again.
 
 ## Level format
 

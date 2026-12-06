@@ -42,9 +42,12 @@ func _process(_delta: float) -> bool:
 		_play_world(scene, world_index, worlds)
 
 	_check_rules(scene, worlds)
+	_check_undo_animation(scene)
 	_check_road_layout(scene)
 	_check_controls(scene)
 	_check_win_popup(scene)
+	_check_level_intro(scene)
+	_check_delivered_square(scene)
 	_check_colour_separation(scene, worlds)
 	_check_persistence(scene, worlds)
 	_remove_test_progress()
@@ -68,11 +71,13 @@ func _play_world(scene: Control, world_index: int, worlds: Array) -> void:
 	var levels: Array = world["levels"]
 	for index in range(mini(2, levels.size())):
 		var label := "%s %02d" % [str(world["name"]), index + 1]
-		scene._start_level(index)
+		scene._start_level(index, false)
 		_check(_sprites_loaded(scene), "%s: every car draws a real sprite" % label)
 		var solution: Array = PuzzleSolver.solve(levels[index], rule)["solution"]
 		for move in solution:
 			_apply_move(scene, move)
+		_check(scene.clearing and not scene.won, "%s: the goal car drives off before the result shows" % label)
+		_settle_animations(scene)
 		_check(scene.won, "%s: playing the solution wins" % label)
 		_check(scene.earned_stars == 3, "%s: a perfect run earns 3 stars (%d)" % [label, scene.earned_stars])
 		_check(scene.move_history.size() == solution.size(), "%s: one move per solution step (%d of %d)" % [label, scene.move_history.size(), solution.size()])
@@ -81,7 +86,7 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 	# Classic: a drag moves exactly one car.
 	scene.screen = "worlds"
 	_tap_world_card(scene, 0)
-	scene._start_level(0)
+	scene._start_level(0, false)
 	var before: Array = _anchors(scene.current_blocks)
 	_drag_block(scene, 0, 2)
 	_check(_changed_indices(before, _anchors(scene.current_blocks)).size() <= 1, "classic world never moves two cars at once")
@@ -89,7 +94,7 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 	# Taxi world: taxi cannot be dragged, but a tap slides it to its stop.
 	scene.screen = "worlds"
 	_tap_world_card(scene, 1)
-	scene._start_level(0)
+	scene._start_level(0, false)
 	var taxi := _first_taxi(scene)
 	if _check(taxi >= 0, "the taxi world has a taxi"):
 		var taxi_anchor := PuzzleRules.anchor(scene.current_blocks[taxi])
@@ -105,6 +110,7 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 		if _check(expected != taxi_anchor, "the taxi has somewhere to slide"):
 			_tap_taxi(scene, taxi, sign)
 			_check(int(_anchors(scene.current_blocks)[taxi]) == expected, "a tapped taxi slides until it is blocked (%d -> %d)" % [taxi_anchor, expected])
+			_check(not scene.undo_slides.is_empty() and scene.undo_progress < 1.0, "a tapped taxi glides there instead of jumping")
 			_check(scene.move_history.size() == 1, "a taxi tap counts as one move (%d)" % scene.move_history.size())
 			scene._undo()
 			_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "undo puts the taxi back")
@@ -112,7 +118,7 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 	# Dual world: two goal cars, both must arrive.
 	scene.screen = "worlds"
 	_tap_world_card(scene, 2)
-	scene._start_level(0)
+	scene._start_level(0, false)
 	var goals: Array = PuzzleRules.target_indices(scene.current_blocks)
 	_check(goals.size() == 2, "the dual world has two goal cars (%d)" % goals.size())
 	var vertical := -1
@@ -142,8 +148,13 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 
 	var rule := str(worlds[2]["rule"])
 	var solution: Array = PuzzleSolver.solve(worlds[2]["levels"][0], rule)["solution"]
+	var solo_exit := false
 	for move in solution:
 		_apply_move(scene, move)
+		if not scene.exit_slides.is_empty() and not scene.clearing:
+			solo_exit = true
+	_check(solo_exit, "a goal car drives off as soon as it arrives, before the level is over")
+	_settle_animations(scene)
 	_check(scene.won, "both goal cars reaching the exit wins the level")
 	_check(scene.delivered.size() == 2, "both goal cars are marked delivered (%d)" % scene.delivered.size())
 	scene.screen = "worlds"
@@ -192,7 +203,7 @@ func _check_road_layout(scene: Control) -> void:
 ## The controls under the board: the pixel move counter and the two road buttons.
 func _check_controls(scene: Control) -> void:
 	scene.world_index = 0
-	scene._start_level(0)
+	scene._start_level(0, false)
 	var viewport: Vector2 = scene.get_viewport_rect().size
 	var board: Rect2 = scene._board_rect(viewport)
 	var rects: Dictionary = scene.game_button_rects(viewport, board)
@@ -226,6 +237,7 @@ func _check_controls(scene: Control) -> void:
 	scene._pointer_up(reset_center)
 	_check(scene.moves_used() == 0, "tapping reset clears the move count (%d moves)" % scene.moves_used())
 	_check(_anchors(scene.current_blocks) == start, "tapping reset restores the start positions")
+	_check(not scene.undo_slides.is_empty() and scene.undo_progress < 1.0, "reset slides the cars home instead of jumping")
 
 	var close_center: Vector2 = close.get_center()
 	scene._pointer_down(close_center)
@@ -237,7 +249,7 @@ func _check_controls(scene: Control) -> void:
 ## ways forward.
 func _check_win_popup(scene: Control) -> void:
 	scene.world_index = 0
-	scene._start_level(0)
+	scene._start_level(0, false)
 	var viewport: Vector2 = scene.get_viewport_rect().size
 	var board: Rect2 = scene._board_rect(viewport)
 	var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
@@ -250,6 +262,7 @@ func _check_win_popup(scene: Control) -> void:
 	var solution: Array = PuzzleSolver.solve(scene.level_list()[0], scene.rule())["solution"]
 	for move in solution:
 		_apply_move(scene, move)
+	_settle_animations(scene)
 	_check(scene.won and scene.earned_stars == 3, "a perfect run wins with three stars (%d)" % scene.earned_stars)
 
 	var replay_center: Vector2 = buttons["replay"].get_center()
@@ -259,6 +272,7 @@ func _check_win_popup(scene: Control) -> void:
 
 	for move in solution:
 		_apply_move(scene, move)
+	_settle_animations(scene)
 	var next_center: Vector2 = buttons["primary"].get_center()
 	scene._pointer_down(next_center)
 	scene._pointer_up(next_center)
@@ -285,7 +299,7 @@ func _check_colour_separation(scene: Control, worlds: Array) -> void:
 		for index in range(levels.size()):
 			scene.world_index = world_index
 			scene.level_index = index
-			scene._start_level(index)
+			scene._start_level(index, false)
 			var cells := _block_cells(scene.current_blocks)
 			for a in range(scene.current_blocks.size()):
 				if not _is_plain_car(scene.current_blocks[a]):
@@ -441,7 +455,16 @@ func _check_persistence(scene: Control, worlds: Array) -> void:
 	root.remove_child(reloaded)
 	reloaded.free()
 
+## The intro and the drive-off are animations; settle them so the board can be driven and
+## the result can be checked without waiting on real time.
+func _settle_animations(scene: Control) -> void:
+	if scene.entering:
+		scene._finish_entry()
+	scene._settle_exit()
+
 func _apply_move(scene: Control, move: Dictionary) -> void:
+	if scene.entering:
+		scene._finish_entry()
 	var index := int(move["block_index"])
 	var sign := int(move["sign"])
 	if PuzzleRules.is_taxi(scene.current_blocks[index]):
@@ -457,6 +480,97 @@ func _tap_taxi(scene: Control, index: int, sign: int) -> void:
 	var nudge := Vector2(float(sign) * cell * 0.4, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(sign) * cell * 0.4)
 	scene._pointer_down(centre + nudge)
 	scene._pointer_up(centre + nudge)
+
+## A car standing on the square a delivered goal car left behind must still be grabbable.
+func _check_delivered_square(scene: Control) -> void:
+	scene.screen = "worlds"
+	_tap_world_card(scene, 2)
+	scene._start_level(0, false)
+	_settle_animations(scene)
+	var red := -1
+	for index in range(scene.current_blocks.size()):
+		if PuzzleRules.is_target(scene.current_blocks[index]) and bool(scene.current_blocks[index]["horizontal"]):
+			red = index
+			break
+	if not _check(red >= 0, "the dual world has a horizontal goal car"):
+		return
+	var goal: Dictionary = scene.current_blocks[red]
+	PuzzleRules.set_anchor(goal, PuzzleRules.BOARD_SIZE - int(goal["length"]))
+	scene._refresh_delivered()
+	if not _check(scene.delivered.has(red), "the goal car is delivered in its bay"):
+		return
+	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
+	var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var parked := false
+	for offset in range(int(goal["length"])):
+		var cell: Vector2i = PuzzleRules.cell_of(goal, PuzzleRules.anchor(goal), offset)
+		var expected := -1
+		for index in range(scene.current_blocks.size()):
+			if index == red:
+				continue
+			var car: Dictionary = scene.current_blocks[index]
+			for step in range(int(car["length"])):
+				if PuzzleRules.cell_of(car, PuzzleRules.anchor(car), step) == cell:
+					expected = index
+					break
+			if expected >= 0:
+				break
+		parked = parked or expected >= 0
+		var centre := Vector2(board.position.x + (cell.x + 0.5) * cell_size, board.position.y + (cell.y + 0.5) * cell_size)
+		_check(scene._block_at_position(centre, board) == expected, "the emptied bay answers taps with the car parked on it")
+	_check(parked, "the bay has a car parked on the square the goal car left")
+	scene.screen = "worlds"
+
+## A level opens with the goal car driving in, then the rest of the traffic after it.
+func _check_level_intro(scene: Control) -> void:
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
+	var slot: Vector2 = scene.level_card_rect(0).get_center()
+	scene._pointer_down(slot)
+	scene._pointer_up(slot)
+	if not _check(scene.entering and scene.entry_progress < 1.0, "opening a level drives the cars in"):
+		return
+	var target := -1
+	for index in range(scene.current_blocks.size()):
+		if PuzzleRules.is_target(scene.current_blocks[index]):
+			target = index
+			break
+	_check(scene.entry_moves.has(target) and float(scene.entry_moves[target]["delay"]) <= 0.01, "the goal car goes in first")
+	_check(scene.entry_moves.size() == scene.current_blocks.size(), "every car drives in (%d of %d)" % [scene.entry_moves.size(), scene.current_blocks.size()])
+	_drag_block(scene, target, 1)
+	_check(scene.move_history.is_empty(), "nothing moves while the cars are driving in")
+	_settle_animations(scene)
+	_check(not scene.entering, "the intro settles")
+	scene.screen = "worlds"
+
+## Undo restores the model straight away but eases the car back on screen.
+func _check_undo_animation(scene: Control) -> void:
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
+	scene._start_level(0, false)
+	var positions: Array = PuzzleRules.start_positions(scene.current_blocks)
+	var index := -1
+	var way := 1
+	for slot in range(scene.current_blocks.size()):
+		if PuzzleRules.is_taxi(scene.current_blocks[slot]):
+			continue
+		for direction in [1, -1]:
+			if PuzzleRules.free_run(scene.current_blocks, positions, slot, direction, scene.delivered) > 0:
+				index = slot
+				way = direction
+				break
+		if index >= 0:
+			break
+	if not _check(index >= 0, "a car can move for the undo check"):
+		return
+	var home := int(positions[index])
+	_drag_block(scene, index, way)
+	if not _check(PuzzleRules.anchor(scene.current_blocks[index]) != home, "the drag moved the car away"):
+		return
+	scene._undo()
+	_check(PuzzleRules.anchor(scene.current_blocks[index]) == home, "undo puts the car back in the model at once")
+	_check(not scene.undo_slides.is_empty() and scene.undo_progress < 1.0, "undo eases the car back instead of snapping")
+	_check(scene.undo_slides.has(index), "the car that moved is the one that slides back")
 
 func _check_world_swiping(scene: Control, worlds: Array) -> void:
 	scene.screen = "worlds"

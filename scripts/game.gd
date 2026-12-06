@@ -239,6 +239,22 @@ var dragging_block := -1
 var drag_indices: Array = []
 var drag_starts: Dictionary = {}
 var drag_start_positions: Array = []
+## How far the car being dragged has been pulled from its cell, in pixels, clamped to the
+## room it actually has. The car follows the finger exactly until it is let go.
+var drag_offset := 0.0
+## How far each car still has to travel, in cells, while an undo plays out.
+var undo_slides: Dictionary = {}
+## The cars driving into place when a level opens, and their stagger.
+var entry_moves: Dictionary = {}
+var entry_progress := 1.0
+var entry_tween: Tween
+var entering := false
+## Each escaped car's drive-off down its lane, keyed by block: {"travel", "progress"}.
+var exit_slides: Dictionary = {}
+var exit_tweens: Dictionary = {}
+var clearing := false
+var undo_progress := 1.0
+var undo_tween: Tween
 var drag_delivered: Dictionary = {}
 var drag_pending := false
 var delivered: Dictionary = {}
@@ -632,6 +648,14 @@ func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, colu
 			if blocked.has(cell) or int(depth.get(cell, 0)) >= CITY_MAX_DEPTH:
 				return false
 	return true
+
+## How long the cars take to slide back to their old cells on an undo, and how long the
+## escaped cars take to drive off the screen before the result shows.
+const UNDO_TIME := 0.3
+const RESET_TIME := 0.16
+const EXIT_TIME := 0.65
+const ENTRY_TIME := 1.0
+const TAXI_TIME := 0.25
 
 ## How many tiles a building takes up.
 func _city_building_tiles(name: String) -> Vector2i:
@@ -1091,11 +1115,27 @@ func _back_button_rect(viewport: Vector2) -> Rect2:
 	return Rect2(Vector2(margin, margin), Vector2.ONE * viewport.x * 0.10)
 
 func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictionary) -> void:
-	if delivered.has(block_index):
+	if delivered.has(block_index) and not exit_slides.has(block_index):
 		return
 	var position := Vector2(float(block["col"]), float(block["row"]))
 	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
-	_draw_vehicle(Rect2(board.position + position * cell_size, span * cell_size), block_index, block)
+	var held := Vector2.ZERO
+	if block_index == dragging_block and not is_zero_approx(drag_offset):
+		held = Vector2(drag_offset, 0.0) if bool(block["horizontal"]) else Vector2(0.0, drag_offset)
+	elif undo_progress < 1.0 and undo_slides.has(block_index):
+		var travel := float(undo_slides[block_index]) * (1.0 - undo_progress) * cell_size
+		held = Vector2(travel, 0.0) if bool(block["horizontal"]) else Vector2(0.0, travel)
+	if entering and entry_moves.has(block_index):
+		var move: Dictionary = entry_moves[block_index]
+		var run := clampf((entry_progress - float(move["delay"])) / maxf(0.01, float(move["span"])), 0.0, 1.0)
+		run = run * run * (3.0 - 2.0 * run)
+		var approach := float(move["from"]) * (1.0 - run) * cell_size
+		held += Vector2(approach, 0.0) if bool(block["horizontal"]) else Vector2(0.0, approach)
+	if exit_slides.has(block_index):
+		var leaving: Dictionary = exit_slides[block_index]
+		var away := float(leaving["travel"]) * float(leaving["progress"]) * cell_size
+		held += Vector2(away, 0.0) if bool(block["horizontal"]) else Vector2(0.0, away)
+	_draw_vehicle(Rect2(board.position + position * cell_size + held, span * cell_size), block_index, block)
 
 func _draw_vehicle(cell: Rect2, block_index: int, block: Dictionary) -> void:
 	var texture: Texture2D = vehicle_textures.get(vehicle_key(block_index, block))
@@ -1660,7 +1700,7 @@ func _pointer_down(position: Vector2) -> void:
 	pointer_origin = position
 	dragging_block = -1
 	drag_pending = false
-	if screen != "game" or won or _moves_exhausted():
+	if screen != "game" or won or clearing or entering or _moves_exhausted():
 		return
 	var board := _board_rect(get_viewport_rect().size)
 	if not board.has_point(position):
@@ -1672,6 +1712,7 @@ func _pointer_down(position: Vector2) -> void:
 		# taxis move on tap, not drag
 		return
 	dragging_block = index
+	drag_offset = 0.0
 	drag_start_positions = PuzzleRules.start_positions(current_blocks)
 	drag_delivered = delivered.duplicate()
 
@@ -1685,7 +1726,9 @@ func _pointer_move(position: Vector2) -> void:
 	var block: Dictionary = current_blocks[dragging_block]
 	var horizontal := bool(block["horizontal"])
 	var delta := position.x - pointer_origin.x if horizontal else position.y - pointer_origin.y
-	_apply_drag(roundi(delta / cell_size))
+	var ahead := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, 1, drag_delivered)
+	var behind := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, -1, drag_delivered)
+	drag_offset = clampf(delta, -float(behind) * cell_size, float(ahead) * cell_size)
 	queue_redraw()
 
 func _apply_drag(requested: int) -> void:
@@ -1698,8 +1741,7 @@ func _apply_drag(requested: int) -> void:
 	drag_pending = distance > 0
 	if drag_pending:
 		_refresh_delivered()
-		if _all_goals_home():
-			_complete_level()
+		_try_complete()
 
 func _refresh_delivered() -> void:
 	for index in range(current_blocks.size()):
@@ -1707,17 +1749,77 @@ func _refresh_delivered() -> void:
 			continue
 		if PuzzleRules.is_delivered(current_blocks[index], PuzzleRules.anchor(current_blocks[index])):
 			delivered[index] = true
+			_start_exit(index)
 
 func _all_goals_home() -> bool:
 	return PuzzleRules.is_solved_at(current_blocks, PuzzleRules.start_positions(current_blocks), delivered)
+
+## A goal car has reached its exit: it drives off down its own lane straight away, whether
+## or not the other goal car is home yet. It stays drawn while it goes, so it is seen
+## leaving rather than vanishing.
+func _start_exit(index: int) -> void:
+	var viewport := get_viewport_rect().size
+	var board := _board_rect(viewport)
+	var cell := board.size.x / float(BOARD_SIZE)
+	var block: Dictionary = current_blocks[index]
+	var horizontal := bool(block["horizontal"])
+	var room := viewport.x - board.end.x if horizontal else viewport.y - board.end.y
+	exit_slides[index] = {"travel": ceilf(room / cell) + float(int(block["length"])) + 2.0, "progress": 0.0}
+	var running: Tween = exit_tweens.get(index)
+	if running != null and running.is_valid():
+		running.kill()
+	var tween := create_tween()
+	tween.tween_method(func(value: float) -> void: _set_exit_progress(index, value), 0.0, 1.0, EXIT_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.finished.connect(func() -> void: _end_exit(index))
+	exit_tweens[index] = tween
+	queue_redraw()
+
+func _set_exit_progress(index: int, value: float) -> void:
+	if exit_slides.has(index):
+		exit_slides[index]["progress"] = value
+	queue_redraw()
+
+func _end_exit(index: int) -> void:
+	exit_slides.erase(index)
+	exit_tweens.erase(index)
+	queue_redraw()
+	if clearing and exit_tweens.is_empty():
+		clearing = false
+		_complete_level()
+
+## Every goal car is home: the last one out closes the level when it has gone.
+func _try_complete() -> void:
+	if won or clearing or not _all_goals_home():
+		return
+	if exit_tweens.is_empty():
+		_complete_level()
+		return
+	clearing = true
+
+## Drops any drive-off still playing and closes the level out at once.
+func _settle_exit() -> void:
+	for key in exit_tweens.keys():
+		var running: Tween = exit_tweens[key]
+		if running != null and running.is_valid():
+			running.kill()
+	exit_tweens.clear()
+	exit_slides.clear()
+	if not clearing:
+		queue_redraw()
+		return
+	clearing = false
+	_complete_level()
 
 func _pointer_up(position: Vector2) -> void:
 	if not pointer_active:
 		return
 	if dragging_block >= 0:
+		var cell_size := _board_rect(get_viewport_rect().size).size.x / BOARD_SIZE
+		_apply_drag(roundi(drag_offset / cell_size))
 		if drag_pending:
 			move_history.append({"from": {dragging_block: int(drag_start_positions[dragging_block])}, "delivered": drag_delivered})
 		drag_pending = false
+		drag_offset = 0.0
 	elif screen == "worlds" and absf(position.x - pointer_origin.x) > 40.0 and absf(position.x - pointer_origin.x) > absf(position.y - pointer_origin.y):
 		_show_world(world_index + (1 if position.x < pointer_origin.x else -1))
 	elif pointer_origin.distance_to(position) < 14.0:
@@ -1726,7 +1828,8 @@ func _pointer_up(position: Vector2) -> void:
 	dragging_block = -1
 	queue_redraw()
 
-## Tapping a taxi sends it along its axis until something stops it. One move.
+## Tapping a taxi sends it along its axis until something stops it, gliding down its lane
+## rather than jumping there. One move.
 func _tap_taxi(position: Vector2) -> bool:
 	var board := _board_rect(get_viewport_rect().size)
 	var index := _block_at_position(position, board)
@@ -1743,11 +1846,12 @@ func _tap_taxi(position: Vector2) -> bool:
 	var target := PuzzleRules.taxi_target(current_blocks, positions, index, sign, delivered)
 	if target == anchor:
 		return false
+	var before: Array = PuzzleRules.start_positions(current_blocks)
 	move_history.append({"from": {index: anchor}, "delivered": delivered.duplicate()})
 	PuzzleRules.set_anchor(block, target)
+	_play_undo(before, TAXI_TIME)
 	_refresh_delivered()
-	if _all_goals_home():
-		_complete_level()
+	_try_complete()
 	queue_redraw()
 	return true
 func _handle_tap(position: Vector2) -> void:
@@ -1797,15 +1901,80 @@ func _handle_tap(position: Vector2) -> void:
 		_undo()
 		return
 	if buttons["reset"].has_point(position):
-		_start_level(level_index)
+		_reset_level()
 		return
 	if board.has_point(position):
 		_tap_taxi(position)
+
+## The level opens with the goal cars driving in - the red Civic from the left, the blue
+## one from the top - followed by the rest of the traffic, each from the nearer end of its
+## row or column. Rows fill from the near side outwards, so nothing has to drive through
+## anything else.
+func _play_entry() -> void:
+	entry_moves.clear()
+	var others: Array = []
+	for index in range(current_blocks.size()):
+		var block: Dictionary = current_blocks[index]
+		var length := int(block["length"])
+		var anchor := PuzzleRules.anchor(block)
+		if PuzzleRules.is_target(block):
+			# the goal cars come in against their own lanes - the red one from the left,
+			# the blue one from the top - and everything else waits for them
+			entry_moves[index] = {"from": -float(anchor + length + 1), "delay": 0.0, "span": 0.3}
+			continue
+		var low := float(anchor) + 1.0
+		var high := float(BOARD_SIZE - anchor - length) + 1.0
+		var travel := -low if low <= high else high
+		others.append({"index": index, "from": travel, "reach": absf(travel)})
+	others.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["reach"]) < float(b["reach"]))
+	var count := maxi(1, others.size())
+	for slot in range(others.size()):
+		var delay := 0.32 + 0.5 * float(slot) / float(count)
+		entry_moves[int(others[slot]["index"])] = {"from": float(others[slot]["from"]), "delay": delay, "span": 0.18}
+	entering = true
+	entry_progress = 0.0
+	if entry_tween != null and entry_tween.is_valid():
+		entry_tween.kill()
+	entry_tween = create_tween()
+	entry_tween.tween_method(_set_entry_progress, 0.0, 1.0, ENTRY_TIME)
+	entry_tween.finished.connect(_finish_entry)
+	queue_redraw()
+
+func _set_entry_progress(value: float) -> void:
+	entry_progress = value
+	queue_redraw()
+
+func _finish_entry() -> void:
+	entering = false
+	entry_progress = 1.0
+	entry_moves.clear()
+	queue_redraw()
+
+func _settle_entry() -> void:
+	if entry_tween != null and entry_tween.is_valid():
+		entry_tween.kill()
+	entering = false
+	entry_progress = 1.0
+	entry_moves.clear()
+
+## Reset winds every car back to its opening cell, the way a run of undos would, but
+## quicker - the cars slide home instead of the board jumping to its start.
+func _reset_level() -> void:
+	if screen != "game" or won or clearing:
+		return
+	var before: Array = PuzzleRules.start_positions(current_blocks)
+	_start_level(level_index, false)
+	_play_undo(before, RESET_TIME)
+	queue_redraw()
 
 func _block_at_position(position: Vector2, board: Rect2) -> int:
 	var cell_size := board.size.x / BOARD_SIZE
 	var cell := (position - board.position) / cell_size
 	for index in range(current_blocks.size()):
+		if delivered.has(index):
+			# a car that has driven off is no longer on the board, so it must not take a
+			# tap meant for whatever has parked on the square it left behind
+			continue
 		var block: Dictionary = current_blocks[index]
 		var row := int(block["row"])
 		var col := int(block["col"])
@@ -1819,7 +1988,7 @@ func _block_at_position(position: Vector2, board: Rect2) -> int:
 
 # --- level lifecycle --------------------------------------------------------
 
-func _start_level(index: int) -> void:
+func _start_level(index: int, animate := true) -> void:
 	level_index = index
 	level_page = level_page_for(index)
 	current_blocks = level_list()[index]["blocks"].duplicate(true)
@@ -1832,14 +2001,30 @@ func _start_level(index: int) -> void:
 	won = false
 	pointer_active = false
 	dragging_block = -1
+	drag_offset = 0.0
 	drag_start_positions.clear()
 	drag_delivered.clear()
+	if undo_tween != null and undo_tween.is_valid():
+		undo_tween.kill()
+	undo_slides.clear()
+	undo_progress = 1.0
+	for key in exit_tweens.keys():
+		var running: Tween = exit_tweens[key]
+		if running != null and running.is_valid():
+			running.kill()
+	exit_tweens.clear()
+	exit_slides.clear()
+	clearing = false
+	_settle_entry()
+	if animate:
+		_play_entry()
 	queue_redraw()
 
 func _undo() -> void:
-	if won or move_history.is_empty():
+	if won or clearing or move_history.is_empty():
 		return
 	var last: Dictionary = move_history.pop_back()
+	var before: Array = PuzzleRules.start_positions(current_blocks)
 	var from: Dictionary = last["from"]
 	for member in from.keys():
 		PuzzleRules.set_anchor(current_blocks[int(member)], int(from[member]))
@@ -1847,6 +2032,28 @@ func _undo() -> void:
 	delivered.clear()
 	for index in restored.keys():
 		delivered[int(index)] = true
+	_play_undo(before)
+	queue_redraw()
+
+## Sends the cars that the undo moved back to their old cells, easing them in rather than
+## jumping: each keeps the distance it has to travel and gives it up over `duration`.
+func _play_undo(before: Array, duration := UNDO_TIME) -> void:
+	if undo_tween != null and undo_tween.is_valid():
+		undo_tween.kill()
+	undo_slides.clear()
+	for index in range(current_blocks.size()):
+		var travel := float(int(before[index]) - PuzzleRules.anchor(current_blocks[index]))
+		if not is_zero_approx(travel):
+			undo_slides[index] = travel
+	if undo_slides.is_empty():
+		undo_progress = 1.0
+		return
+	undo_progress = 0.0
+	undo_tween = create_tween()
+	undo_tween.tween_method(_set_undo_progress, 0.0, 1.0, duration)
+
+func _set_undo_progress(value: float) -> void:
+	undo_progress = value
 	queue_redraw()
 
 func _complete_level() -> void:
