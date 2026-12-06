@@ -20,6 +20,16 @@ const ROAD_ASPHALT := Color("#6c6c6c")
 const ROAD_GRASS := Color("#a0c070")
 const ROAD_KERB := Color("#c89870")
 const ROAD_LINE := Color("#8e8e8e")
+## The level screen wears the same clothes as the world's map. The meadow is the pack's grass
+## everywhere, and the village plays on its dirt lane rather than grey asphalt: the same
+## yellow, the same rose kerb and the same teal shade that the lane tiles carry.
+const PLAY_GRASS := Color("#38b764")
+## The pack's plain pavement slab, which is one flat colour, so a footway costs one rect.
+const PLAY_PAVE := Color("#94b0c2")
+const PLAY_DIRT := Color("#ffcd75")
+const PLAY_DIRT_KERB := Color("#b13e53")
+const PLAY_DIRT_SHADE := Color("#257179")
+const PLAY_DIRT_LINE := Color("#e0a45e")
 ## Width of the kerbed verge around the board, as a fraction of a cell.
 const ROAD_RIM := 0.11
 ## The goal cars' runs are tinted, edged in white and dotted down the middle, like a
@@ -44,11 +54,6 @@ const VEHICLE_COLORS := {
 const CIVIC_COLORS := ["red", "blue"]
 const TAXI_COLOR := "yellow"
 const RESERVED_COLORS := ["red", "blue", "yellow"]
-const RULE_TAGLINES := {
-	"classic": "STANDARD RULES",
-	"taxi": "TAP A TAXI - IT SLIDES UNTIL BLOCKED",
-	"dual": "TAP TAXIS - TWO GOAL CARS MUST ESCAPE"
-}
 ## The level select is a tile map built from the Caruzzle city icon pack. Everything sits
 ## on a 16-pixel tile grid scaled 2x: the pavement is tiled, the street is the pack's own
 ## asphalt tiles, and the city around it is the pack's buildings, shops and trees.
@@ -61,6 +66,15 @@ const WORLD_BACKDROPS := [
 const CITY_MAP := "res://assets/sprites/city/city_icons.png"
 const CITY_ART_SCALE := 2
 const CITY_TILE := 16 * CITY_ART_SCALE
+## The level screen's skyline may stand larger than the map's own art scale, so its fronts
+## read bigger than the cars parked below them.
+const PLAY_FRONT_SCALE := 3.6
+## The packs' lanterns and trees are drawn well above their own scale so they read at a
+## glance, then trimmed to whatever the strip beside the level can hold.
+const LAMP_SCALE := 3.0
+const TREE_SCALE := 3.5
+## The pack's own pixel scale, which is the scale a page is baked at before being drawn.
+const CITY_TILE_SOURCE := CITY_TILE / CITY_ART_SCALE
 const CITY_INK := Color("#21263f")
 const CITY_STAR := Color("#c0461f")
 ## Road tiles: plain asphalt, the lane-marked tiles and the fill colour under them.
@@ -121,10 +135,36 @@ const CITY_SPRITES := {
 	"shop_d": Rect2(288, 176, 48, 48),
 	"shop_e": Rect2(16, 278, 64, 42),
 	"shop_f": Rect2(112, 278, 48, 42),
+	"house_a": Rect2(288, 176, 48, 48),
+	"house_b": Rect2(112, 278, 48, 42),
 }
-const CITY_BUILDINGS := [
-	"shop_a", "tower_a", "shop_b", "tower_b", "shop_c", "tower_e", "shop_d",
-	"shop_f", "tower_c", "shop_e", "tower_d",
+## Each world's map has a look of its own. World 1 is a village: the street is a dirt lane
+## edged in grass, the ground is meadow rather than pavement, and only small houses are
+## built. World 2 is a low-rise town: low fronts only, no lane paint - it is a single lane -
+## and a strip of meadow beyond the footway. World 3 is the full city, in blue.
+const CITY_WORLD_THEMES := {"downtown": "village", "taxi": "lowrise"}
+## The village ground and lane, taken from the pack's dirt-and-grass set. The lane tiles
+## carry their own grass edge, so a lane laid with them melts into the field around it.
+const CITY_FIELD := Rect2(80, 816, 16, 16)
+const CITY_VILLAGE_ROAD_FILL := Color("#ffcd75")
+const CITY_VILLAGE_ROAD := {
+	"plain": Rect2(256, 800, 16, 16),
+	"t": Rect2(256, 768, 16, 16),
+	"tr": Rect2(288, 768, 16, 16),
+	"r": Rect2(288, 800, 16, 16),
+	"br": Rect2(288, 832, 16, 16),
+	"b": Rect2(256, 832, 16, 16),
+	"bl": Rect2(224, 832, 16, 16),
+	"l": Rect2(224, 800, 16, 16),
+	"tl": Rect2(224, 768, 16, 16),
+}
+const CITY_VILLAGE_BUILDINGS := ["house_a", "house_b"]
+## The low fronts, two storeys at most, that world 2 builds with instead of towers. It
+## favours the warm red and plum roofs and keeps away from the blue ones.
+const CITY_LOW_BUILDINGS := ["shop_f", "shop_c", "shop_f", "shop_a", "house_a", "shop_e"]
+## World 3's fronts, chosen for their blue roofs and glass.
+const CITY_BLUE_BUILDINGS := [
+	"tower_b", "shop_b", "tower_c", "shop_d", "tower_e", "tower_d", "shop_a", "tower_a",
 ]
 ## Buildings always stand this many tiles back from the road, so a slab of pavement is left
 ## between a front and the blacktop.
@@ -134,6 +174,16 @@ const CITY_BUILDING_TOP_ROW := 4
 ## How many building fronts may stand over the same tile, so a row behind another still
 ## shows over its roofline.
 const CITY_MAX_DEPTH := 2
+## What each look is built from: the fronts it uses, whether its street carries lane paint,
+## how many tiles of footway ring the road before the ground turns to meadow (`verge` - 0
+## paves the whole page, and the village needs none because its lane tiles carry their own
+## grass edge), how many fronts may stand over one another, and whether the kerb gets the
+## bins and hydrants.
+const CITY_THEMES := {
+	"city": {"buildings": CITY_BLUE_BUILDINGS, "paint": true, "verge": 0, "depth": CITY_MAX_DEPTH, "props": true, "grid": true, "lane_paint": true},
+	"lowrise": {"buildings": CITY_LOW_BUILDINGS, "paint": false, "verge": 2, "depth": 1, "props": true, "grid": false, "lane_paint": true},
+	"village": {"buildings": CITY_VILLAGE_BUILDINGS, "paint": false, "verge": 0, "depth": 1, "props": false, "grid": false, "lane_paint": false},
+}
 ## The stops on the street: a raised face with a light rim, dimmed while the level is shut.
 const CITY_STOP_FACE := Color("#2b3550")
 const CITY_STOP_RIM := Color("#c8d8e2")
@@ -205,25 +255,26 @@ const LOCK_ICON := [
 	"###.###",
 	"#######",
 ]
-const RIGHT_ICON := [
-	"....#...",
-	"....##..",
-	"....###.",
-	"########",
-	"########",
-	"....###.",
-	"....##..",
-	"....#...",
-]
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := false
+var playtest_unlock_all := true
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
 var level_page := 0
+## The level pages slide exactly like the world select's: `level_scroll` is the page under
+## the middle of the screen, fractional while a swipe drags the pages along.
+var level_scroll := 0.0
+var level_scroll_dir := 1.0
+var level_drag_start := 0.0
+var level_settle_tween: Tween
+## Each page of the street baked into one image, and the size those bakes were made for.
+var page_textures: Dictionary = {}
+var page_size := Vector2i.ZERO
+var city_atlas: Image
+var city_dash_turned: Image
 var current_blocks: Array = []
 var world_unlocked: Dictionary = {}
 var cleared_levels: Dictionary = {}
@@ -263,6 +314,20 @@ var data_error := ""
 var progress_path := "user://progress.cfg"
 var city_texture: Texture2D
 var world_backdrops: Array[Texture2D] = []
+## The world select is a sideways carousel: `world_scroll` is the world under the middle of
+## the screen, counting fractionally while a swipe drags the pages along.
+var world_scroll := 0.0
+## Which way the pages are currently travelling: `1` towards the later worlds, `-1` back.
+var world_scroll_dir := 1.0
+var world_drag_start := 0.0
+var world_settle_tween: Tween
+## The three backdrops stitched into one strip, and the size it was baked at.
+var world_panorama: ImageTexture
+var world_panorama_size := Vector2i.ZERO
+## How far the call to play has swollen, 0 to 1, stepped for the pixel art.
+var tap_pulse := 0.0
+var tap_pulse_step := -1
+var tap_pulse_tween: Tween
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -272,6 +337,7 @@ func _ready() -> void:
 		world_backdrops.append(load(path) as Texture2D)
 	_load_vehicle_textures()
 	_load_progress()
+	_start_tap_pulse()
 	for w in range(worlds.size()):
 		var list: Array = worlds[w]["levels"]
 		for index in range(list.size()):
@@ -324,6 +390,7 @@ func world_stars(index: int) -> int:
 			total += int(level_stars[key])
 	return total
 
+## How many of a world's levels have been cleared at least once.
 func world_cleared(index: int) -> int:
 	var total := 0
 	var prefix := str(worlds[index]["id"]) + "/"
@@ -350,18 +417,68 @@ func level_is_unlocked(index: int) -> bool:
 func page_count() -> int:
 	return maxi(1, ceili(float(level_list().size()) / LEVELS_PER_PAGE))
 
-func page_start() -> int:
-	return level_page * LEVELS_PER_PAGE
+func page_start(page := -1) -> int:
+	var index := level_page if page < 0 else page
+	return index * LEVELS_PER_PAGE
 
-func page_level_count() -> int:
-	return mini(LEVELS_PER_PAGE, level_list().size() - page_start())
+func page_level_count(page := -1) -> int:
+	return mini(LEVELS_PER_PAGE, level_list().size() - page_start(page))
 
 func level_page_for(index: int) -> int:
 	return index / LEVELS_PER_PAGE
 
 func _show_page(page: int) -> void:
+	_set_level_page(clampi(page, 0, page_count() - 1), false)
+
+## Land on a page at once, as opening a level on it does, or slide to it as a swipe does.
+func _set_level_page(page: int, animate := true) -> void:
 	level_page = clampi(page, 0, page_count() - 1)
+	_stop_level_settle()
+	if not animate:
+		level_scroll = float(level_page)
+		level_scroll_dir = 1.0
+		queue_redraw()
+		return
+	if is_equal_approx(level_scroll, float(level_page)):
+		level_scroll = float(level_page)
+		queue_redraw()
+		return
+	var tween := create_tween()
+	tween.tween_method(_set_level_scroll, level_scroll, float(level_page), WORLD_SWIPE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(_stop_level_settle)
+	level_settle_tween = tween
+
+func _set_level_scroll(value: float) -> void:
+	if not is_equal_approx(value, level_scroll):
+		level_scroll_dir = signf(value - level_scroll)
+	level_scroll = value
 	queue_redraw()
+
+func _stop_level_settle() -> void:
+	if level_settle_tween != null and level_settle_tween.is_valid():
+		level_settle_tween.kill()
+	level_settle_tween = null
+
+## Drag the level pages along with the finger. The first and last pages give only a sliver.
+func _drag_level(position: Vector2) -> void:
+	var width := maxf(1.0, get_viewport_rect().size.x)
+	var last := float(maxi(0, page_count() - 1))
+	var target := level_drag_start - (position.x - pointer_origin.x) / width
+	if target < 0.0:
+		target = -minf(WORLD_OVERSHOOT, -target * 0.12)
+	elif target > last:
+		target = last + minf(WORLD_OVERSHOOT, (target - last) * 0.12)
+	_set_level_scroll(target)
+
+## Let go: settle on the page the swipe was heading for, with a flick carrying over one page.
+func _end_level_swipe(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	var last := float(maxi(0, page_count() - 1))
+	var dx := position.x - pointer_origin.x
+	var target := roundf(clampf(level_scroll, 0.0, last))
+	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(position.y - pointer_origin.y):
+		target = clampf(roundf(level_drag_start) - signf(dx), 0.0, last)
+	_set_level_page(int(roundf(target)))
 
 # --- drawing ----------------------------------------------------------------
 
@@ -378,47 +495,240 @@ func _draw() -> void:
 	else:
 		_draw_game(viewport)
 
-## The world map is one screen per world, each over its own backdrop, paged by swiping left
-## and right, with white dots at the foot of the screen marking which world is on show.
+## The world map is one screen per world, over a city that runs the whole width of the row.
+## The pages ride along with the finger, so the world on show slides off as the next one
+## comes in, the backdrop panning underneath them, and white dots at the foot of the
+## screen mark which world is on show.
 func _draw_world_select(viewport: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
-	var backdrop: Texture2D = world_backdrops[world_index] if world_index < world_backdrops.size() else null
-	if backdrop != null:
-		var scale := maxf(viewport.x / float(backdrop.get_width()), viewport.y / float(backdrop.get_height()))
-		var size := Vector2(backdrop.get_size()) * scale
-		draw_texture_rect(backdrop, Rect2((viewport - size) * 0.5, size), false)
+	_draw_world_backdrop(viewport)
 	draw_rect(Rect2(Vector2.ZERO, Vector2(viewport.x, viewport.y * 0.22)), Color("#08111b", 0.55))
 	draw_rect(Rect2(Vector2(0.0, viewport.y * 0.58), Vector2(viewport.x, viewport.y * 0.42)), Color("#08111b", 0.6))
-
-	var unlocked := world_is_unlocked(world_index)
-	var world: Dictionary = worlds[world_index]
-	_draw_centered_text("CARUZZLE", viewport.y * 0.075, 40, Color("#ffffff"))
-	_draw_centered_text("%d / %d STARS" % [total_stars(), max_stars()], viewport.y * 0.115, 15, STAR)
-	_draw_centered_text("SWIPE FOR THE NEXT WORLD", viewport.y * 0.15, 12, Color("#ffffff", 0.62))
-
-	var title := str(world["name"]).to_upper()
-	var title_pixel := _pixel_fit(title, viewport.x * 0.095, viewport.x * 0.86)
-	_draw_pixel_text_at_centre(title, viewport.x * 0.5, viewport.y * 0.655, title_pixel, Color("#ffffff"))
-	_draw_centered_text(str(RULE_TAGLINES.get(str(world["rule"]), "")), viewport.y * 0.745, 15, Color("#ffffff", 0.88))
-	_draw_centered_text("%d / %d LEVELS   %d / %d STARS" % [world_cleared(world_index), world["levels"].size(), world_stars(world_index), world["levels"].size() * 3], viewport.y * 0.79, 14, MUTED)
-
-	if unlocked:
-		_draw_centered_text("TAP TO PLAY", viewport.y * 0.855, 14, ACCENT)
-	else:
-		_draw_lock(Vector2(viewport.x * 0.5, viewport.y * 0.838), 28.0, Color("#a9bdcb"))
-		_draw_centered_text("NEED %d STARS" % int(world["stars_required"]), viewport.y * 0.885, 15, WARNING)
-
+	# the game's name, the only writing at the top
+	var title := "CARUZZLE"
+	var title_units := float(title.length() * (GLYPH_WIDTH + TITLE_SPACING) - TITLE_SPACING)
+	var title_pixel := minf(viewport.x * 0.0175, viewport.x * 0.86 / title_units)
+	_draw_block_title(title, viewport.x * 0.5, viewport.y * 0.05, title_pixel)
+	_draw_world_star_total(viewport)
+	for index in range(worlds.size()):
+		var offset := (float(index) - world_scroll) * viewport.x
+		if absf(offset) >= viewport.x:
+			continue
+		_draw_world_page(index, viewport, offset)
 	_draw_world_dots(viewport)
+
+## The stars gathered across every world: a gold star and its count, under the game's name.
+func _draw_world_star_total(viewport: Vector2) -> void:
+	var text := str(total_stars())
+	var pixel := viewport.x * 0.008
+	var units := _pixel_text_size(text, 1.0)
+	var gap := pixel * 1.6
+	var icon_size := units.y * pixel
+	var width := icon_size + gap + units.x * pixel
+	var left := viewport.x * 0.5 - width * 0.5
+	var top := viewport.y * 0.132
+	_draw_pixel_icon(STAR_ICON, Rect2(Vector2(left, top), Vector2.ONE * icon_size), STAR, 1.0)
+	var text_left := left + icon_size + gap
+	_draw_pixel_text(text, text_left + pixel, top + pixel, pixel, Color("#0b1220", 0.68))
+	_draw_pixel_text(text, text_left, top, pixel, Color("#ffffff"))
+
+## The title in fat pixel blocks with a bevelled edge: a dark extrusion, then a lighter one
+## a step nearer, then the white face, so the letters stand up off the city.
+func _draw_block_title(value: String, centre_x: float, top: float, pixel: float) -> void:
+	var units := float(value.length() * (GLYPH_WIDTH + TITLE_SPACING) - TITLE_SPACING)
+	var left := centre_x - units * pixel * 0.5
+	var depth := pixel * 1.4
+	_draw_block_text(value, left + depth, top + depth, pixel, TITLE_SIDE_DARK)
+	_draw_block_text(value, left + depth * 0.55, top + depth * 0.55, pixel, TITLE_SIDE)
+	_draw_block_text(value, left, top, pixel, TITLE_FACE)
+
+## Pixel letters with their strokes fattened by a third of a square, so each letter reads as
+## one solid block instead of a thin outline.
+func _draw_block_text(value: String, left: float, top: float, pixel: float, colour: Color) -> void:
+	var text := value.to_upper()
+	var grow := pixel * 0.34
+	for index in range(text.length()):
+		var glyph: Array = PIXEL_GLYPHS.get(text[index], PIXEL_GLYPHS[" "])
+		var origin := left + float(index * (GLYPH_WIDTH + TITLE_SPACING)) * pixel
+		for row in range(GLYPH_HEIGHT):
+			var line := str(glyph[row])
+			for column in range(line.length()):
+				if line[column] != "#":
+					continue
+				var corner := Vector2(origin + float(column) * pixel, top + float(row) * pixel) - Vector2(grow, grow)
+				draw_rect(Rect2(corner, Vector2.ONE * (pixel + grow * 2.0)), colour)
+
+## The stitched city, slid across the screen so a swipe carries the whole street past
+## instead of swapping one picture for another.
+func _draw_world_backdrop(viewport: Vector2) -> void:
+	var panorama := _world_panorama(viewport)
+	if panorama == null:
+		return
+	var texture_size := Vector2(panorama.get_size())
+	var size := texture_size * (viewport.y / maxf(1.0, texture_size.y))
+	var scene_width := size.x / float(worlds.size())
+	var left := -world_scroll * scene_width
+	draw_texture_rect(panorama, Rect2(Vector2(left, 0.0), size), false)
+	_draw_world_seams(viewport, left, scene_width)
+
+## A soft shadow over each join, so two streets meet in shade rather than at a hard cut.
+func _draw_world_seams(viewport: Vector2, left: float, scene_width: float) -> void:
+	var band := scene_width * WORLD_SEAM
+	for index in range(1, worlds.size()):
+		var centre := left + scene_width * float(index)
+		for step in range(8):
+			var span := band * (1.0 - float(step) / 8.0)
+			draw_rect(Rect2(centre - span * 0.5, 0.0, span, viewport.y), Color("#070b14", 0.06))
+
+## The three scenes cut to the screen's shape and joined edge to edge at screen resolution,
+## so the backdrop pans at one scale with whole pixels and never swims as it moves.
+func _world_panorama(viewport: Vector2) -> ImageTexture:
+	if world_backdrops.is_empty() or viewport.x < 1.0 or viewport.y < 1.0:
+		return null
+	var scene_width := int(round(viewport.x))
+	var height := int(round(viewport.y))
+	# very large screens get the strip at half size rather than eating the texture budget
+	while height > 320 and float(scene_width * worlds.size() * height) * 4.0 > WORLD_PANORAMA_BUDGET:
+		scene_width /= 2
+		height /= 2
+	var size := Vector2i(scene_width * worlds.size(), height)
+	if world_panorama != null and world_panorama_size == size:
+		return world_panorama
+	var aspect := viewport.x / viewport.y
+	var strip := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for index in range(worlds.size()):
+		var source := _world_crop(index, aspect)
+		if source == null:
+			continue
+		source.resize(scene_width, height, Image.INTERPOLATE_NEAREST)
+		strip.blit_rect(source, Rect2i(0, 0, scene_width, height), Vector2i(index * scene_width, 0))
+	world_panorama = ImageTexture.create_from_image(strip)
+	world_panorama_size = size
+	return world_panorama
+
+## One backdrop cut to the screen's shape, centred, in its own pixels.
+func _world_crop(index: int, aspect: float) -> Image:
+	if index >= world_backdrops.size():
+		return null
+	var image: Image = world_backdrops[index].get_image()
+	if image == null:
+		return null
+	image.convert(Image.FORMAT_RGBA8)
+	var crop_width := mini(image.get_width(), maxi(1, int(round(float(image.get_height()) * aspect))))
+	if crop_width == image.get_width():
+		return image
+	return image.get_region(Rect2i((image.get_width() - crop_width) / 2, 0, crop_width, image.get_height()))
+
+## One world's screen, drawn `offset` pixels across from the middle of the viewport: its
+## name and how far through it you are along the bottom, and the way in - or the padlock and
+## the stars it wants - in the middle. The writing cross-fades with the page so two worlds
+## never read at once.
+func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
+	var centre := viewport.x * 0.5 + offset
+	var fade := clampf(1.0 - absf(offset) / viewport.x * 2.0, 0.0, 1.0)
+	if fade <= 0.01:
+		return
+	var name := str(worlds[index]["name"]).to_upper()
+	var name_pixel := viewport.x * 0.0086
+	var name_top := viewport.y * 0.785
+	_draw_pixel_text_at_centre(name, centre + name_pixel, name_top + name_pixel, name_pixel, _faded(Color("#0b1220", 0.68), fade))
+	_draw_pixel_text_at_centre(name, centre, name_top, name_pixel, _faded(Color("#ffffff"), fade))
+
+	if not world_is_unlocked(index):
+		# a world not opened yet says nothing about how far through it you are
+		var lock := Rect2(Vector2(centre, viewport.y * 0.485) - Vector2.ONE * viewport.x * 0.08, Vector2.ONE * viewport.x * 0.16)
+		_draw_pixel_icon(LOCK_ICON, lock, _faded(Color("#dce7f2"), fade), 0.82)
+		var need := "NEED %d STARS" % int(worlds[index]["stars_required"])
+		_draw_pixel_text_at_centre(need, centre, viewport.y * 0.545, viewport.x * 0.0062, _faded(Color("#ffd0a8"), fade))
+		return
+
+	var count: int = worlds[index]["levels"].size()
+	var standing := "%d/%d LEVELS   %d/%d STARS" % [world_cleared(index), count, world_stars(index), count * 3]
+	var standing_pixel := viewport.x * 0.0055
+	var standing_top := viewport.y * 0.85
+	_draw_pixel_text_at_centre(standing, centre + standing_pixel, standing_top + standing_pixel, standing_pixel, _faded(Color("#0b1220", 0.68), fade))
+	_draw_pixel_text_at_centre(standing, centre, standing_top, standing_pixel, _faded(MUTED, fade))
+
+	# the call to play breathes, so the screen never sits there looking asleep
+	var pixel := viewport.x * 0.0082 * (1.0 + TAP_PULSE_SCALE * tap_pulse)
+	var top := viewport.y * 0.5 - float(GLYPH_HEIGHT) * pixel * 0.5
+	_draw_pixel_text_at_centre("TAP TO PLAY", centre + pixel, top + pixel, pixel, _faded(Color("#0b1220", 0.68), fade))
+	_draw_pixel_text_at_centre("TAP TO PLAY", centre, top, pixel, _faded(Color("#ffffff"), fade))
+
+## The prompt swells and settles on a loop. Stepped rather than smooth, in keeping with the
+## pixel art, and it only repaints while the world select is on screen.
+func _start_tap_pulse() -> void:
+	if tap_pulse_tween != null and tap_pulse_tween.is_valid():
+		return
+	var tween := create_tween().set_loops()
+	tween.tween_method(_set_tap_pulse, 0.0, 1.0, TAP_PULSE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_method(_set_tap_pulse, 1.0, 0.0, TAP_PULSE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tap_pulse_tween = tween
+
+func _set_tap_pulse(value: float) -> void:
+	var step := roundi(value * float(TAP_PULSE_STEPS))
+	if step == tap_pulse_step:
+		return
+	tap_pulse_step = step
+	tap_pulse = float(step) / float(TAP_PULSE_STEPS)
+	if screen == "worlds":
+		queue_redraw()
+
+func _faded(color: Color, amount: float) -> Color:
+	return Color(color, color.a * amount)
 
 ## The white dots that mark which world is on screen.
 func _draw_world_dots(viewport: Vector2) -> void:
+	_draw_page_dots(viewport, worlds.size(), world_scroll, world_scroll_dir, viewport.y * 0.945, Color("#ffffff", 0.32), Color("#ffffff"))
+
+## The dots that mark which page of the street is on screen, in the map's own ink so they
+## read against the light ground.
+func _draw_level_dots(viewport: Vector2) -> void:
+	_draw_page_dots(viewport, page_count(), level_scroll, level_scroll_dir, viewport.y * 0.965, Color(CITY_INK, 0.3), CITY_INK)
+
+## A row of dots marking the page on show. The active dot bleeds into a capsule reaching
+## for the dot being navigated to, and stays solid the whole way, so a swipe reads as one
+## dot stretching into the next rather than two dots fading through grey.
+func _draw_page_dots(viewport: Vector2, count: int, scroll_value: float, direction: float, baseline: float, dim: Color, bright: Color) -> void:
 	var radius := viewport.x * 0.011
+	for index in range(count):
+		draw_circle(_page_dot_position(viewport, float(index), count, baseline), radius, dim)
+	var bleed := _page_dot_bleed(viewport, count, scroll_value, direction, baseline)
+	if bleed.is_empty():
+		var scroll := clampf(scroll_value, 0.0, float(maxi(0, count - 1)))
+		draw_circle(_page_dot_position(viewport, float(roundi(scroll)), count, baseline), radius, bright)
+		return
+	var tail: Vector2 = bleed[0]
+	var head: Vector2 = bleed[1]
+	if absf(head.x - tail.x) > radius * 0.5:
+		draw_line(tail, head, bright, radius * 2.0, true)
+	draw_circle(tail, radius, bright)
+	draw_circle(head, radius, bright)
+
+## Where a dot sits, counted in pages so it can be taken fractionally.
+func _page_dot_position(viewport: Vector2, index: float, count: int, baseline: float) -> Vector2:
 	var gap := viewport.x * 0.04
-	var y := viewport.y * 0.945
-	var left := viewport.x * 0.5 - gap * float(worlds.size() - 1) * 0.5
-	for index in range(worlds.size()):
-		var colour := Color("#ffffff") if index == world_index else Color("#ffffff", 0.32)
-		draw_circle(Vector2(left + gap * float(index), y), radius, colour)
+	return Vector2(viewport.x * 0.5 + gap * (index - float(count - 1) * 0.5), baseline)
+
+## The capsule the active dot bleeds into: the dot being left and the head reaching for the
+## next one, in screen space. It leads the way the pages are travelling, so going back to
+## the page before stretches the dot it came from leftwards rather than rightwards.
+func _page_dot_bleed(viewport: Vector2, count: int, scroll_value: float, direction: float, baseline: float) -> Array:
+	var scroll := clampf(scroll_value, 0.0, float(maxi(0, count - 1)))
+	var root := int(floor(scroll))
+	var bleed := scroll - float(root)
+	if bleed <= 0.001 or root + 1 >= count:
+		return []
+	var tail := float(root + 1) if direction < 0.0 else float(root)
+	var head := lerpf(float(root), float(root + 1), bleed)
+	return [_page_dot_position(viewport, tail, count, baseline), _page_dot_position(viewport, head, count, baseline)]
+
+func _world_dot_scroll() -> float:
+	return clampf(world_scroll, 0.0, float(maxi(0, worlds.size() - 1)))
+
+## The world dots' bleed, kept for the smoke test's swipe-direction check.
+func _world_dot_bleed(viewport: Vector2) -> Array:
+	return _page_dot_bleed(viewport, worlds.size(), world_scroll, world_scroll_dir, viewport.y * 0.945)
 
 ## The tap target for a world: the whole screen, once that world is the one on show.
 func world_card_rect(index: int) -> Rect2:
@@ -426,83 +736,153 @@ func world_card_rect(index: int) -> Rect2:
 		return Rect2()
 	return Rect2(Vector2.ZERO, get_viewport_rect().size)
 
-## Turn to a world's screen, as a swipe or a page turn would.
+## Turn to a world's screen at once, without sliding, as opening it from a level list does.
 func _show_world(index: int) -> void:
 	world_index = clampi(index, 0, maxi(0, worlds.size() - 1))
+	world_scroll = float(world_index)
+	_stop_world_settle()
 	queue_redraw()
 
-## The level select for now is the street laid through pavement that covers the whole page,
-## so the road, its kerbs and the ground around it can be got right before the city goes
-## back on top of it.
+## Drag the world pages along with the finger. The row's ends give only a sliver, so a swipe
+## that has nowhere to go stops early and says so.
+func _drag_world(position: Vector2) -> void:
+	var width := maxf(1.0, get_viewport_rect().size.x)
+	var last := float(maxi(0, worlds.size() - 1))
+	var target := world_drag_start - (position.x - pointer_origin.x) / width
+	if target < 0.0:
+		target = -minf(WORLD_OVERSHOOT, -target * 0.12)
+	elif target > last:
+		target = last + minf(WORLD_OVERSHOOT, (target - last) * 0.12)
+	_set_world_scroll(target)
+
+## Let go: settle on the world the swipe was heading for. A flick carries over one world
+## even if it stopped short of halfway, and a swipe inside the swipe box turns nothing.
+func _end_world_swipe(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	var last := float(maxi(0, worlds.size() - 1))
+	var dx := position.x - pointer_origin.x
+	var target := roundf(clampf(world_scroll, 0.0, last))
+	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(position.y - pointer_origin.y):
+		target = clampf(roundf(world_drag_start) - signf(dx), 0.0, last)
+	_settle_world(target)
+
+func _settle_world(target: float) -> void:
+	world_index = int(roundf(target))
+	_stop_world_settle()
+	if is_equal_approx(world_scroll, target):
+		world_scroll = target
+		queue_redraw()
+		return
+	var tween := create_tween()
+	tween.tween_method(_set_world_scroll, world_scroll, target, WORLD_SWIPE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(_stop_world_settle)
+	world_settle_tween = tween
+
+func _set_world_scroll(value: float) -> void:
+	if not is_equal_approx(value, world_scroll):
+		world_scroll_dir = signf(value - world_scroll)
+	world_scroll = value
+	queue_redraw()
+
+func _stop_world_settle() -> void:
+	if world_settle_tween != null and world_settle_tween.is_valid():
+		world_settle_tween.kill()
+	world_settle_tween = null
+
+## The level select is a street that runs across the world's pages: each page is a full
+## screen of the city, swiped between exactly like the world select, with dots at the foot
+## of the screen marking the page on show.
 func _draw_level_select(viewport: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
-	_draw_city_pavement(viewport)
-	_draw_city_buildings(viewport)
-	_draw_city_kerb_furniture(viewport)
-	_draw_city_street(viewport)
-	_draw_level_stops(viewport)
-	_draw_level_header(viewport)
-
-	if page_count() > 1:
-		var nav := _page_button_rects(viewport)
-		_draw_road_button(nav["prev"])
-		_draw_pixel_icon(UNDO_ICON, nav["prev"], Color("#ffffff", 0.9 if level_page > 0 else 0.25), 0.62)
-		_draw_road_button(nav["next"])
-		_draw_pixel_icon(RIGHT_ICON, nav["next"], Color("#ffffff", 0.9 if level_page < page_count() - 1 else 0.25), 0.62)
-		_draw_pixel_text_in("%d/%d" % [level_page + 1, page_count()], nav["label"], CITY_INK)
-
-## The street, built from the pack's asphalt tiles: a four-tile-wide carriageway of plain
-## asphalt with a marked lane down each side and a painted edge tile on the outside.
-func _draw_city_street(viewport: Vector2) -> void:
-	var roads := _city_roads()
-	var cells := _city_road_cells(roads)
-	for cell: Vector2i in cells.keys():
-		var corner := Vector2(cell) * float(CITY_TILE)
-		draw_rect(Rect2(corner, Vector2.ONE * float(CITY_TILE)), CITY_ROAD_FILL)
-	for road: Rect2i in roads:
-		if road.size.x >= road.size.y:
-			for row in range(road.position.y + 1, road.end.y - 1):
-				for col in range(road.position.x, road.end.x):
-					if int(cells[Vector2i(col, row)]) == 3:
-						continue
-					_draw_city_tile(CITY_ROAD_DASH_H, Vector2i(col, row))
+	var last := float(maxi(0, page_count() - 1))
+	var scroll := clampf(level_scroll, 0.0, last)
+	var on_screen: Array = []
+	for page in range(page_count()):
+		var shift := (float(page) - scroll) * viewport.x
+		if absf(shift) >= viewport.x:
 			continue
-		for row in range(road.position.y, road.end.y):
-			for col in range(road.position.x + 1, road.end.x - 1):
-				if int(cells[Vector2i(col, row)]) == 3:
-					continue
-				_draw_city_tile_turned(CITY_ROAD_DASH_H, Vector2i(col, row))
+		on_screen.append({"page": page, "shift": shift})
+		draw_texture_rect(_city_page_texture(viewport, page), Rect2(Vector2(shift, 0.0), viewport), false)
+	# the stops are placed on top of the baked maps, never into them, so their stars and
+	# locks stay live while the pages slide
+	for entry: Dictionary in on_screen:
+		var shift := float(entry["shift"])
+		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
+		_draw_level_stops(viewport, int(entry["page"]))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_level_header(viewport)
+	if page_count() > 1:
+		_draw_level_dots(viewport)
+	# while the pages sit still, their neighbours are baked a frame at a time, so a swipe
+	# never has to wait for a city to be built mid-gesture
+	if level_settle_tween == null and not pointer_active:
+		_prefetch_pages.call_deferred()
 
-## Which run each cell of the street belongs to: 1 for a horizontal run, 2 for a vertical
-## one and 3 where two runs cross, so the lane markings stop at the corners.
-func _city_road_cells(roads: Array) -> Dictionary:
-	var cells := {}
-	for road: Rect2i in roads:
-		var flag := 1 if road.size.x >= road.size.y else 2
-		for row in range(road.position.y, road.end.y):
-			for col in range(road.position.x, road.end.x):
-				var cell := Vector2i(col, row)
-				cells[cell] = int(cells.get(cell, 0)) | flag
-	return cells
+## Bakes the next page that has none yet, nearest the page on show first.
+func _prefetch_pages() -> void:
+	if screen != "levels":
+		return
+	var viewport := get_viewport_rect().size
+	var world_id := str(world().get("id", ""))
+	for offset in [1, -1, 2, -2, 3, -3, 4, -4]:
+		var page: int = level_page + int(offset)
+		if page < 0 or page >= page_count():
+			continue
+		if page_textures.has("%s/%d" % [world_id, page]):
+			continue
+		_city_page_texture(viewport, page)
+		queue_redraw()
+		return
 
-## Pavement under the whole page: the street runs through it, and every other tile is
-## footway, kerbed wherever it borders the road so the blacktop keeps a proper edge. The
-## ground is clipped to the screen rather than to whole tiles, so it runs off the page with
-## the road instead of stopping short.
-func _draw_city_pavement(viewport: Vector2) -> void:
-	var road := _city_road_cells(_city_roads())
-	var columns := int(ceilf(viewport.x / float(CITY_TILE)))
-	var rows := int(ceilf(viewport.y / float(CITY_TILE)))
+## A page of the street - ground, fronts, furniture and road - baked once into one image and
+## kept, so a page turn costs a couple of texture draws instead of drawing a whole city
+## every frame. It is baked at the pack's own pixel scale and drawn at CITY_ART_SCALE, so it
+## looks exactly as it would drawn tile by tile.
+func _city_page_texture(viewport: Vector2, page: int) -> ImageTexture:
+	var size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
+	if page_size != size:
+		page_textures.clear()
+		page_size = size
+	var key := "%s/%d" % [str(world().get("id", "")), page]
+	var cached: ImageTexture = page_textures.get(key)
+	if cached != null:
+		return cached
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	_city_paint_page(image, size, page)
+	var texture := ImageTexture.create_from_image(image)
+	page_textures[key] = texture
+	return texture
+
+## Everything on a page that does not change while the pages slide.
+func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
+	var atlas := _city_atlas_image()
+	var road := _city_road_cells(_city_roads(page))
+	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	_city_paint_ground(image, atlas, road, columns, rows)
+	_city_paint_fronts(image, atlas, _city_building_layout(page, road, columns))
+	_city_paint_furniture(image, atlas, page, road, columns)
+	_city_paint_street(image, atlas, page, road, columns)
+
+## The ground under everything: meadow for the village, and for the city the pavement, kerbed
+## wherever it borders the road, with meadow beyond the theme's verge.
+func _city_paint_ground(image: Image, atlas: Image, road: Dictionary, columns: int, rows: int) -> void:
+	var village := _city_theme() == "village"
+	var verge := _city_verge()
+	var reach := _city_reach(road, verge, columns, rows) if verge > 0 and not village else {}
 	for row in range(rows):
 		for col in range(columns):
 			var spot := Vector2i(col, row)
 			if road.has(spot):
 				continue
+			if village or (verge > 0 and not reach.has(spot)):
+				_city_blit(image, atlas, CITY_FIELD, spot)
+				continue
+			var key := "plain"
 			var top := road.has(spot + Vector2i(0, -1))
 			var bottom := road.has(spot + Vector2i(0, 1))
 			var left := road.has(spot + Vector2i(-1, 0))
 			var right := road.has(spot + Vector2i(1, 0))
-			var key := "plain"
 			if top and left:
 				key = "tl"
 			elif top and right:
@@ -519,43 +899,177 @@ func _draw_city_pavement(viewport: Vector2) -> void:
 				key = "l"
 			elif right:
 				key = "r"
-			_draw_city_pixel_tile(CITY_PAVE[key], Vector2(spot) * float(CITY_TILE))
+			_city_blit(image, atlas, CITY_PAVE[key], spot)
 
-## Buildings and trees fill the whole pavement. Fronts stand shoulder to shoulder wherever
-## there is room, walking the pack so neighbours differ, always a slab of pavement clear of
-## the road (CITY_BUILDING_SETBACK) and never on tiles another building stands on. Each
-## strip is packed from the road below it upwards and may go CITY_MAX_DEPTH buildings deep,
-## so a row behind the first one still shows over its roofline. The vertical stretches are
-## planted with trees instead. Nothing is built below the lowest run of street, which leaves
-## the strip above the pager open, and nothing reaches the header.
-func _draw_city_buildings(viewport: Vector2) -> void:
-	var road := _city_road_cells(_city_roads())
+## The fronts and the trees, nearest the bottom of the page first so a row behind shows over
+## the roofline of the one in front.
+func _city_paint_fronts(image: Image, atlas: Image, layout: Dictionary) -> void:
+	var placed: Array = layout["placed"]
+	for spot: Dictionary in placed:
+		_city_blit_sprite(image, atlas, CITY_SPRITES[str(spot["name"])], spot["base"])
+	for spot: Vector2i in layout["trees"]:
+		var name := "tree_a" if (spot.x + spot.y) % 2 == 0 else "tree_b"
+		_city_blit_sprite(image, atlas, CITY_TREES[name], spot)
+
+## Street furniture on the kerb.
+func _city_paint_furniture(image: Image, atlas: Image, page: int, road: Dictionary, columns: int) -> void:
+	for item: Dictionary in _city_furniture_layout(page, road, columns):
+		_city_blit_sprite(image, atlas, item["sprite"], item["spot"])
+
+## The street itself: the village lane, or the city's asphalt with its lane paint.
+func _city_paint_street(image: Image, atlas: Image, page: int, road: Dictionary, columns: int) -> void:
+	if _city_theme() == "village":
+		_city_paint_lane(image, atlas, road, columns)
+		return
+	for cell: Vector2i in road.keys():
+		image.fill_rect(Rect2i(cell * CITY_TILE_SOURCE, Vector2i.ONE * CITY_TILE_SOURCE), CITY_ROAD_FILL)
+	if not _city_road_painted():
+		# a single lane: bare asphalt, no markings to divide it
+		return
+	var turned := _city_dash_turned_image(atlas)
+	for run: Rect2i in _city_roads(page):
+		if run.size.x >= run.size.y:
+			for row in range(run.position.y + 1, run.end.y - 1):
+				for col in range(run.position.x, run.end.x):
+					if int(road[Vector2i(col, row)]) == 3:
+						continue
+					_city_blit(image, atlas, CITY_ROAD_DASH_H, Vector2i(col, row))
+			continue
+		for row in range(run.position.y, run.end.y):
+			for col in range(run.position.x + 1, run.end.x - 1):
+				if int(road[Vector2i(col, row)]) == 3:
+					continue
+				_city_blit_rect(image, turned, Rect2i(Vector2i.ZERO, Vector2i.ONE * CITY_TILE_SOURCE), Vector2i(col, row) * CITY_TILE_SOURCE)
+
+## The village lane: plain dirt with a grass edge wherever it is open to the field, so the
+## road melts into the meadow around it. The lane runs off the page at either side, so its
+## edges never close there and it joins the next page without a gap.
+func _city_paint_lane(image: Image, atlas: Image, road: Dictionary, columns: int) -> void:
+	for cell: Vector2i in road.keys():
+		image.fill_rect(Rect2i(cell * CITY_TILE_SOURCE, Vector2i.ONE * CITY_TILE_SOURCE), CITY_VILLAGE_ROAD_FILL)
+	for cell: Vector2i in road.keys():
+		var open_top := not road.has(cell + Vector2i(0, -1))
+		var open_bottom := not road.has(cell + Vector2i(0, 1))
+		var open_left := cell.x > 0 and not road.has(cell + Vector2i(-1, 0))
+		var open_right := cell.x < columns - 1 and not road.has(cell + Vector2i(1, 0))
+		var key := "plain"
+		if open_top and open_left:
+			key = "tl"
+		elif open_top and open_right:
+			key = "tr"
+		elif open_bottom and open_left:
+			key = "bl"
+		elif open_bottom and open_right:
+			key = "br"
+		elif open_top:
+			key = "t"
+		elif open_bottom:
+			key = "b"
+		elif open_left:
+			key = "l"
+		elif open_right:
+			key = "r"
+		_city_blit(image, atlas, CITY_VILLAGE_ROAD[key], cell)
+
+## The icon pack as pixels, kept for the bakes.
+func _city_atlas_image() -> Image:
+	if city_atlas == null:
+		city_atlas = city_texture.get_image()
+		city_atlas.convert(Image.FORMAT_RGBA8)
+	return city_atlas
+
+## The pack's lane marking turned a quarter, so a vertical run is painted with the pack's own
+## dash rather than a stretched substitute.
+func _city_dash_turned_image(atlas: Image) -> Image:
+	if city_dash_turned == null:
+		city_dash_turned = atlas.get_region(Rect2i(CITY_ROAD_DASH_H)).duplicate()
+		city_dash_turned.rotate_90(CLOCKWISE)
+	return city_dash_turned
+
+## Draws one pack tile into the baked page.
+func _city_blit(image: Image, atlas: Image, tile: Rect2, cell: Vector2i) -> void:
+	_city_blit_rect(image, atlas, Rect2i(tile), cell * CITY_TILE_SOURCE)
+
+## Sprites stand on the bottom edge of their base tile.
+func _city_blit_sprite(image: Image, atlas: Image, sprite: Rect2, base: Vector2i) -> void:
+	var top_left := Vector2i(base.x * CITY_TILE_SOURCE, (base.y + 1) * CITY_TILE_SOURCE - int(sprite.size.y))
+	_city_blit_rect(image, atlas, Rect2i(sprite), top_left)
+
+## Blends a piece of the pack into the page, clipped to the page's edges.
+func _city_blit_rect(image: Image, atlas: Image, source: Rect2i, destination: Vector2i) -> void:
+	var to := destination + source.size
+	var clip_from := Vector2i(maxi(destination.x, 0), maxi(destination.y, 0))
+	var clip_to := Vector2i(mini(to.x, image.get_width()), mini(to.y, image.get_height()))
+	if clip_to.x <= clip_from.x or clip_to.y <= clip_from.y:
+		return
+	image.blend_rect(atlas, Rect2i(source.position + (clip_from - destination), clip_to - clip_from), clip_from)
+
+## Which run each cell of the street belongs to: 1 for a horizontal run, 2 for a vertical one
+## and 3 where two runs cross, so the lane markings stop at the corners.
+func _city_road_cells(roads: Array) -> Dictionary:
+	var cells := {}
+	for run: Rect2i in roads:
+		var flag := 1 if run.size.x >= run.size.y else 2
+		for row in range(run.position.y, run.end.y):
+			for col in range(run.position.x, run.end.x):
+				var cell := Vector2i(col, row)
+				cells[cell] = int(cells.get(cell, 0)) | flag
+	return cells
+
+## Every cell within `reach` tiles of the road, corners counting as one step, so the ground
+## can be laid without asking the same question tile by tile.
+func _city_reach(road: Dictionary, reach: int, columns: int, rows: int) -> Dictionary:
+	var cells := {}
+	if reach <= 0:
+		return cells
+	for cell: Vector2i in road.keys():
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var spot := cell + Vector2i(dx, dy)
+				if spot.x < 0 or spot.y < 0 or spot.x >= columns or spot.y >= rows:
+					continue
+				cells[spot] = true
+	return cells
+
+## Where the fronts and the trees stand on one page. Fronts stand shoulder to shoulder
+## wherever there is room, always a slab clear of the road (CITY_BUILDING_SETBACK) and never
+## on tiles another front stands on; each strip is packed from the road below it upwards and
+## may go as many fronts deep as the theme allows, so a row behind the first shows over its
+## roofline. The vertical stretches are planted with trees instead. Nothing is built below
+## the lowest run of street, which leaves the strip along the foot of the page open for the
+## dots, and nothing reaches the header.
+## Which front is tried at a spot comes from how far that spot is from the page's edge and
+## which row it stands on, so the fronts cut off by the right edge of one page are the same
+## fronts that carry on at the left edge of the next.
+func _city_building_layout(page: int, road: Dictionary, columns: int) -> Dictionary:
 	var blocked := {}
 	for cell: Vector2i in road.keys():
 		for dy in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
 			for dx in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
 				blocked[cell + Vector2i(dx, dy)] = true
-	var columns := int(ceilf(viewport.x / float(CITY_TILE)))
 	var last_base := 0
 	for cell: Vector2i in road.keys():
 		last_base = maxi(last_base, cell.y)
-	var trees := _city_tree_spots(blocked, columns)
+	var trees := _city_tree_spots(blocked, columns, page)
 	for spot: Vector2i in trees:
 		blocked[spot] = true
 		blocked[spot - Vector2i(0, 1)] = true
 	var stands := {}
 	var depth := {}
 	var placed: Array = []
-	var step := 0
+	var set := _city_building_set()
 	for base_row in range(last_base, CITY_BUILDING_TOP_ROW - 1, -1):
 		var col := 0
 		while col < columns:
 			var laid := false
-			for offset in range(CITY_BUILDINGS.size()):
-				var name: String = CITY_BUILDINGS[(step + offset + level_page * 3) % CITY_BUILDINGS.size()]
+			for offset in range(set.size()):
+				var edge := mini(col, columns - 1 - col)
+				var name: String = set[(edge * 5 + base_row * 3 + offset) % set.size()]
 				var size := _city_building_tiles(name)
 				var base := Vector2i(col, base_row)
 				if not _city_fits(blocked, stands, depth, columns, base, size):
+					continue
+				if _city_repeats_above(placed, name, base, size):
 					continue
 				placed.append({"name": name, "base": base, "size": size})
 				for dx in range(size.x):
@@ -565,23 +1079,34 @@ func _draw_city_buildings(viewport: Vector2) -> void:
 						var cell := Vector2i(col + dx, base_row - dy)
 						depth[cell] = int(depth.get(cell, 0)) + 1
 				col += size.x
-				step += 1
 				laid = true
 				break
 			if not laid:
 				col += 1
 	placed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["base"].y) < int(b["base"].y))
+	return {"placed": placed, "trees": trees}
+
+## Whether a front of the same kind already stands directly above or below this one, in
+## which case a different front is looked for and, failing that, the spot is left empty -
+## so the same sprite never stamps its way up a narrow strip.
+func _city_repeats_above(placed: Array, name: String, base: Vector2i, size: Vector2i) -> bool:
 	for spot: Dictionary in placed:
-		_city_draw_building(spot["name"], spot["base"])
-	for spot: Vector2i in trees:
-		_city_draw_tree(spot)
+		if str(spot["name"]) != name:
+			continue
+		var other_base: Vector2i = spot["base"]
+		var other_size: Vector2i = spot["size"]
+		if base.x + size.x <= other_base.x or other_base.x + other_size.x <= base.x:
+			continue
+		if absi(base.y - other_base.y) <= maxi(size.y, other_size.y):
+			return true
+	return false
 
 ## The trees planted along the vertical stretches: one line on each side of a vertical run,
 ## a slab back from the kerb and every other row.
-func _city_tree_spots(blocked: Dictionary, columns: int) -> Array:
+func _city_tree_spots(blocked: Dictionary, columns: int, page: int) -> Array:
 	var spots: Array = []
 	var seen := {}
-	for rect: Rect2i in _city_roads():
+	for rect: Rect2i in _city_roads(page):
 		if rect.size.y <= rect.size.x:
 			continue
 		for side in range(2):
@@ -591,7 +1116,7 @@ func _city_tree_spots(blocked: Dictionary, columns: int) -> Array:
 			if col < 0 or col >= columns:
 				continue
 			for row in range(rect.position.y + 1, rect.end.y - 1):
-				if (row + level_page) % 2 != 0:
+				if (row + page) % 2 != 0:
 					continue
 				var spot := Vector2i(col, row)
 				if seen.has(spot) or spot.y - 1 < CITY_BUILDING_TOP_ROW:
@@ -602,13 +1127,11 @@ func _city_tree_spots(blocked: Dictionary, columns: int) -> Array:
 				spots.append(spot)
 	return spots
 
-## Street furniture on the kerb: lanterns every few tiles along the edge of the pavement
-## that runs beside the road, standing on the kerb slab itself, and now and then a bin or a
-## fire hydrant between them. A kerb on the far side of a street is skipped, because a
-## lantern there would stand in front of the blacktop.
-func _draw_city_kerb_furniture(viewport: Vector2) -> void:
-	var road := _city_road_cells(_city_roads())
-	var columns := int(ceilf(viewport.x / float(CITY_TILE)))
+## Street furniture on the kerb: lanterns every few tiles along the edge of the pavement that
+## runs beside the road, standing on the kerb slab itself, and now and then a bin or a fire
+## hydrant between them. A kerb on the far side of a street is skipped, because a lantern
+## there would stand in front of the blacktop.
+func _city_furniture_layout(page: int, road: Dictionary, columns: int) -> Array:
 	var items: Array = []
 	var seen := {}
 	for cell: Vector2i in road.keys():
@@ -619,10 +1142,13 @@ func _draw_city_kerb_furniture(viewport: Vector2) -> void:
 			seen[kerb] = true
 			if road.has(kerb - Vector2i(0, 1)) or kerb.y - 1 < CITY_BUILDING_TOP_ROW:
 				continue
-			var roll := kerb.x * 7 + kerb.y * 11 + level_page * 3
-			var scatter := kerb.x * 8 + kerb.y * 11 + level_page * 3
+			var roll := kerb.x * 7 + kerb.y * 11 + page * 3
+			var scatter := kerb.x * 8 + kerb.y * 11 + page * 3
 			var sprite := Rect2()
 			if scatter % CITY_KERB_PROP_SPACING == 0:
+				# bins and hydrants belong to the city; the village keeps its lamps
+				if not bool(_city_look()["props"]):
+					continue
 				sprite = CITY_KERB_PROPS["hydrant" if (kerb.x + kerb.y) % 2 == 0 else "bin"]
 			elif roll % CITY_LANTERN_SPACING == 0:
 				sprite = CITY_LANTERNS[CITY_LANTERNS.keys()[(kerb.x + kerb.y) % CITY_LANTERNS.size()]]
@@ -630,8 +1156,7 @@ func _draw_city_kerb_furniture(viewport: Vector2) -> void:
 				continue
 			items.append({"sprite": sprite, "spot": kerb})
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["spot"] as Vector2i).y < (b["spot"] as Vector2i).y)
-	for item: Dictionary in items:
-		_city_draw_sprite(item["sprite"], item["spot"])
+	return items
 
 ## A building fits where its whole footprint is on the page, below the header, clear of the
 ## pavement kept free for the road and the trees, with its base on ground no other building
@@ -645,9 +1170,14 @@ func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, colu
 	for dy in range(size.y):
 		for dx in range(size.x):
 			var cell := Vector2i(base.x + dx, base.y - dy)
-			if blocked.has(cell) or int(depth.get(cell, 0)) >= CITY_MAX_DEPTH:
+			if blocked.has(cell) or int(depth.get(cell, 0)) >= _city_max_depth():
 				return false
 	return true
+
+## How many fronts may stand over the same tile. Houses are small enough that doubling them
+## up only reads as a pile, so the village keeps one deep.
+func _city_max_depth() -> int:
+	return int(_city_look()["depth"])
 
 ## How long the cars take to slide back to their old cells on an undo, and how long the
 ## escaped cars take to drive off the screen before the result shows.
@@ -656,6 +1186,29 @@ const RESET_TIME := 0.16
 const EXIT_TIME := 0.65
 const ENTRY_TIME := 1.0
 const TAXI_TIME := 0.25
+## How far a finger has to travel along a taxi's lane, in cells, before the taxi pulls away.
+const TAXI_SWIPE := 0.35
+## The world backs are joined into one wide strip at screen resolution, so the world select
+## pans across a single continuous city instead of swapping three separately scaled images.
+## `WORLD_SEAM` shades the joins; `WORLD_OVERSHOOT` is how far the ends of the row give.
+const WORLD_SEAM := 0.16
+const WORLD_OVERSHOOT := 0.07
+const WORLD_PANORAMA_BUDGET := 16.0 * 1024.0 * 1024.0
+## How long the world select takes to settle onto the world a swipe was heading for.
+const WORLD_SWIPE_TIME := 0.32
+
+## The game's name in fat block letters with a bevelled extrusion, the only thing at the top
+## of the world select, and the flat lettering used under the cities.
+const TITLE_FACE := Color("#ffffff")
+const TITLE_SIDE := Color("#365781")
+const TITLE_SIDE_DARK := Color("#16283f")
+## The title is spaced wider than body text so its fattened strokes never run together.
+const TITLE_SPACING := 3
+## How long the prompt takes to swell and settle, and how far it swells either way.
+const TAP_PULSE_TIME := 0.75
+const TAP_PULSE_SCALE := 0.16
+## A dozen steps a cycle keeps the swell chunky, in keeping with the pixel art.
+const TAP_PULSE_STEPS := 12
 
 ## How many tiles a building takes up.
 func _city_building_tiles(name: String) -> Vector2i:
@@ -663,46 +1216,35 @@ func _city_building_tiles(name: String) -> Vector2i:
 	var size := sprite.size * CITY_ART_SCALE
 	return Vector2i(int(ceilf(size.x / float(CITY_TILE))), int(ceilf(size.y / float(CITY_TILE))))
 
-func _city_draw_building(name: String, base: Vector2i) -> void:
-	_city_draw_sprite(CITY_SPRITES[name], base)
+## The look this world's map is built in.
+func _city_theme() -> String:
+	return str(CITY_WORLD_THEMES.get(str(world().get("id", "")), "city"))
 
-func _city_draw_tree(base: Vector2i) -> void:
-	var name := "tree_a" if (base.x + base.y) % 2 == 0 else "tree_b"
-	_city_draw_sprite(CITY_TREES[name], base)
+## The look this world's map is built in: the village, the low-rise town or the city.
+func _city_look() -> Dictionary:
+	return CITY_THEMES[_city_theme()]
 
-## Sprites stand on the bottom edge of their base tile, in their own pixels rather than
-## snapped to the grid, so the fronts sit at slightly different depths.
-func _city_draw_sprite(sprite: Rect2, base: Vector2i) -> void:
-	var pixel := sprite.size * CITY_ART_SCALE
-	var foot := Vector2(float(base.x), float(base.y + 1)) * float(CITY_TILE)
-	draw_texture_rect_region(city_texture, Rect2(foot - Vector2(0.0, pixel.y), pixel), sprite)
+## The buildings this world's map is built from.
+func _city_building_set() -> Array:
+	return _city_look()["buildings"]
 
+## Whether the street carries lane paint. A single-lane street has none.
+func _city_road_painted() -> bool:
+	return bool(_city_look()["paint"])
 
-func _draw_city_pixel_tile(tile_rect: Rect2, position: Vector2) -> void:
-	draw_texture_rect_region(city_texture, Rect2(position, Vector2.ONE * float(CITY_TILE)), tile_rect)
-
-func _draw_city_tile(tile_rect: Rect2, cell: Vector2i) -> void:
-	var position := Vector2(cell) * float(CITY_TILE)
-	draw_texture_rect_region(city_texture, Rect2(position, Vector2.ONE * float(CITY_TILE)), tile_rect)
-
-## The same tile turned a quarter turn, so a vertical run is painted with the pack's own
-## lane markings rather than a stretched or stretched-looking substitute.
-func _draw_city_tile_turned(tile_rect: Rect2, cell: Vector2i) -> void:
-	var centre := (Vector2(cell) + Vector2.ONE * 0.5) * float(CITY_TILE)
-	var half := float(CITY_TILE) * 0.5
-	draw_set_transform(centre, PI * 0.5, Vector2.ONE)
-	draw_texture_rect_region(city_texture, Rect2(Vector2(-half, -half), Vector2.ONE * float(CITY_TILE)), tile_rect)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+## How many tiles of footway ring the road before the ground turns to meadow.
+func _city_verge() -> int:
+	return int(_city_look()["verge"])
 
 ## Which S this page uses: pages that fall from the top left and pages that climb from the
 ## bottom left alternate, so the road always joins across the seam and every page is the
 ## mirror of the one before it.
-func _city_road_key() -> String:
-	return "up" if level_page % 2 == 1 else "down"
+func _city_road_key(page: int) -> String:
+	return "up" if page % 2 == 1 else "down"
 
 ## The corridors the street runs along on this page, in tile units.
-func _city_roads() -> Array:
-	return CITY_ROADS[_city_road_key()]
+func _city_roads(page: int) -> Array:
+	return CITY_ROADS[_city_road_key(page)]
 
 ## Back to the world map on the left, the world's name in the middle and its stars on the
 ## right, in the same pixel lettering as the level screen.
@@ -727,8 +1269,8 @@ func _draw_level_header(viewport: Vector2) -> void:
 ## page runs in from the left edge and out of the right edge in an S; every page after
 ## that comes back in on the right where the page before left it and leaves again, so the
 ## road reads as one run from page to page.
-func level_road_points(viewport: Vector2) -> PackedVector2Array:
-	var layout: Array = CITY_ROAD_PATHS[_city_road_key()]
+func level_road_points(viewport: Vector2, page := -1) -> PackedVector2Array:
+	var layout: Array = CITY_ROAD_PATHS[_city_road_key(level_page if page < 0 else page)]
 	var points := PackedVector2Array()
 	for point: Vector2 in layout:
 		points.append(point * float(CITY_TILE))
@@ -747,8 +1289,8 @@ func _path_lengths(points: PackedVector2Array) -> PackedFloat32Array:
 	return lengths
 
 ## The point `t` (0 to 1) of the way along the road.
-func level_road_point(viewport: Vector2, t: float) -> Vector2:
-	var points := level_road_points(viewport)
+func level_road_point(viewport: Vector2, t: float, page := -1) -> Vector2:
+	var points := level_road_points(viewport, page)
 	return _path_point_at(points, _path_lengths(points), t)
 
 func _path_point_at(points: PackedVector2Array, lengths: PackedFloat32Array, t: float) -> Vector2:
@@ -766,10 +1308,10 @@ func level_box_size(viewport: Vector2) -> Vector2:
 
 ## The ten stops along this page of the street, in the order the road runs: a rounded
 ## square each, showing the stars earned so far or a padlock while the level is still shut.
-func _draw_level_stops(viewport: Vector2) -> void:
-	for slot in range(page_level_count()):
-		var index := page_start() + slot
-		var rect := level_card_rect(slot)
+func _draw_level_stops(viewport: Vector2, page: int) -> void:
+	for slot in range(page_level_count(page)):
+		var index := page_start(page) + slot
+		var rect := level_card_rect(slot, page)
 		var radius := rect.size.x * 0.2
 		var edge := maxf(2.0, rect.size.x * 0.045)
 		if not level_is_unlocked(index):
@@ -808,30 +1350,19 @@ func _draw_level_stop_stars(rect: Rect2, earned: int) -> void:
 		var star := Rect2(spots[index], Vector2.ONE * size)
 		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned else Color("#ffffff", 0.18), 0.98)
 
-## A level's stop along the road, kept fully on screen where the road runs off it.
-func level_card_rect(slot: int) -> Rect2:
+## A level's stop along the road, kept fully on its page and a card's half-width clear of the
+## page's sides, so with two pages on screen at once their stops never crowd each other at
+## the seam.
+func level_card_rect(slot: int, page := -1) -> Rect2:
 	var viewport := get_viewport_rect().size
 	var size := level_box_size(viewport)
-	var centre := level_road_point(viewport, (float(slot) + 0.5) / float(maxi(1, page_level_count())))
+	var index := level_page if page < 0 else page
+	var centre := level_road_point(viewport, (float(slot) + 0.5) / float(maxi(1, page_level_count(index))), index)
 	var half := size * 0.5
-	centre.x = clampf(centre.x, half.x + 1.0, viewport.x - half.x - 1.0)
+	var margin := half.x * 2.0
+	centre.x = clampf(centre.x, half.x + margin, viewport.x - half.x - margin)
 	centre.y = clampf(centre.y, half.y + 1.0, viewport.y - half.y - 1.0)
 	return Rect2(centre - half, size)
-
-func _page_button_rects(viewport: Vector2) -> Dictionary:
-	var margin := viewport.x * 0.045
-	var size := viewport.x * 0.10
-	var top := viewport.y - margin - size
-	var gap := viewport.x * 0.03
-	return {
-		"prev": Rect2(Vector2(margin, top), Vector2.ONE * size),
-		"next": Rect2(Vector2(viewport.x - margin - size, top), Vector2.ONE * size),
-		"label": Rect2(Vector2(margin + size + gap, top), Vector2(maxf(0.0, viewport.x - (margin + size + gap) * 2.0), size)),
-	}
-
-func _draw_lock(center: Vector2, size: float, color: Color) -> void:
-	draw_rect(Rect2(center - Vector2(size * 0.5, -size * 0.02), Vector2(size, size * 0.68)), color)
-	draw_arc(center - Vector2(0.0, size * 0.16), size * 0.31, PI, TAU, 10, color, 1.6, true)
 
 ## 5x7 pixel glyphs for the level header. Each row is one line of the glyph, with '#' 
 ## for a lit pixel, so the letters are drawn as solid blocks rather than font curves.
@@ -883,35 +1414,197 @@ const GLYPH_WIDTH := 5
 const GLYPH_HEIGHT := 7
 const GLYPH_GAP := 1
 
-## Grass, the road with its cars, the pixel header and the controls. Nothing else is
-## drawn on the level screen.
+## The world's ground, the fronts of its own buildings set back above the play area, the
+## props about the street, the road with its cars, the pixel header and the controls.
 func _draw_game(viewport: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, viewport), ROAD_GRASS)
-
 	var board := _board_rect(viewport)
 	var cell_size := board.size.x / BOARD_SIZE
 	var controls := game_button_rects(viewport, board)
+	_draw_play_ground(viewport, board, cell_size)
 	_draw_road(board, cell_size)
+	_draw_city_fronts(viewport, board, cell_size)
+	_draw_play_props(board, cell_size)
 	for block_index in range(current_blocks.size()):
 		_draw_block(board, cell_size, block_index, current_blocks[block_index])
-	_draw_header(board, cell_size)
+	_draw_header(viewport, board, cell_size)
 	_draw_controls(controls)
 	if won:
 		_draw_win_popup(board, cell_size)
 
-## The level's name on the left and the move counter on the right, both on one line
-## above the board. The glyph size follows the length of the two strings so they
-## always fit between the board's edges.
-func _draw_header(board: Rect2, cell_size: float) -> void:
+## The ground the level sits on, laid from the pack's own materials so the screen matches the
+## world's map: the village's meadow; the low-rise town's meadow with a slab of footway round
+## the level; and the city's pavement, wall to wall.
+func _draw_play_ground(viewport: Vector2, board: Rect2, cell_size: float) -> void:
+	var theme := _city_theme()
+	if theme == "city":
+		draw_rect(Rect2(Vector2.ZERO, viewport), PLAY_PAVE)
+		return
+	draw_rect(Rect2(Vector2.ZERO, viewport), _play_grass())
+	if theme == "lowrise":
+		# one cell of footway round the level, the way the town's map keeps its footway
+		draw_rect(Rect2(Vector2(board.position.x - cell_size, board.position.y - cell_size), board.size + Vector2.ONE * cell_size * 2.0), PLAY_PAVE)
+
+## Rows of fronts out of the world's own set, stood against the top wall of the play area so
+## the level reads as a street walled in by its buildings, the way the map shows it. A
+## stretch of that wall that a goal lane leaves through the top is left open, the way the map
+## keeps its buildings clear of its streets. The city stands a second row behind the first,
+## its rooflines showing over the front ones.
+func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float) -> void:
+	var set := _city_building_set()
+	var baseline := board.position.y
+	var header_bottom: float = game_button_rects(viewport, board)["close"].end.y + cell_size * 0.2
+	var room := maxf(48.0, baseline - header_bottom)
+	var tallest := 1.0
+	for name: String in set:
+		tallest = maxf(tallest, (CITY_SPRITES[name] as Rect2).size.y)
+	var scale := minf(PLAY_FRONT_SCALE, room / tallest)
+	var spans := _front_spans(board, cell_size)
+	if _city_theme() == "city":
+		# the row behind stands high enough for its roofline to clear the one in front
+		var back_scale := scale * 0.66
+		var foot := baseline - tallest * scale + tallest * back_scale - cell_size * 0.22
+		_draw_front_row(set, spans, foot, back_scale, cell_size, 1)
+	var spare := _draw_front_row(set, spans, baseline, scale, cell_size, 0)
+	_draw_front_gaps(spare, baseline, cell_size)
+
+## The stretches of the strip above the play area that no goal lane runs across.
+func _front_spans(board: Rect2, cell_size: float) -> Array:
+	var spans: Array = [Rect2(board.position.x, 0.0, board.size.x, 1.0)]
+	for lane in goal_lanes():
+		if str(lane["axis"]) != "col":
+			continue
+		var drive := _screen_lane_rect(board, cell_size, lane).grow(cell_size * 0.2)
+		var clear: Array = []
+		for span: Rect2 in spans:
+			if not span.intersects(drive):
+				clear.append(span)
+				continue
+			if drive.position.x > span.position.x:
+				clear.append(Rect2(span.position.x, 0.0, drive.position.x - span.position.x, 1.0))
+			if drive.end.x < span.end.x:
+				clear.append(Rect2(drive.end.x, 0.0, span.end.x - drive.end.x, 1.0))
+		spans = clear
+	return spans
+
+## One row of fronts along every clear stretch, each gap taking the next front in the
+## rotation that fits whole, so no front is ever left cut off in the middle of the street. A
+## stretch too narrow for any of them takes one front at the street's own scale, running off
+## the side of the screen where that is where the stretch ends, or shrunk to fit it where it
+## is not. Whatever the row cannot fill is handed back, so street furniture can be stood in
+## the gaps.
+func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell_size: float, seed: int) -> Array:
+	var step := seed
+	var gap := cell_size * 0.08
+	var open: float = (spans[spans.size() - 1] as Rect2).end.x if not spans.is_empty() else 0.0
+	var spare: Array = []
+	for span: Rect2 in spans:
+		var foot := span.position.x
+		var placed := 0
+		while true:
+			var fitted := false
+			for attempt in range(set.size()):
+				var name: String = set[(level_index + step + attempt) % set.size()]
+				var size: Vector2 = (CITY_SPRITES[name] as Rect2).size * scale
+				if foot + size.x > span.end.x:
+					continue
+				step += attempt + 1
+				_draw_front(name, foot, foot_y, scale)
+				foot += size.x + gap
+				placed += 1
+				fitted = true
+				break
+			if not fitted:
+				break
+		if placed == 0:
+			var only: String = set[level_index % set.size()]
+			var width: float = (CITY_SPRITES[only] as Rect2).size.x
+			var local := scale if is_equal_approx(span.end.x, open) else minf(scale, span.size.x / width)
+			_draw_front(only, span.position.x, foot_y, local)
+			foot = span.position.x + width * local
+		if span.end.x - foot > cell_size * 0.2:
+			spare.append(Rect2(Vector2(foot, span.position.y), Vector2(span.end.x - foot, span.size.y)))
+	return spare
+
+## One front of the world's own set, its feet on `foot_y` and its left edge on `left`.
+func _draw_front(name: String, left: float, foot_y: float, scale: float) -> void:
+	var sprite: Rect2 = CITY_SPRITES[name]
+	var size := sprite.size * scale
+	draw_texture_rect_region(city_texture, Rect2(Vector2(left, foot_y - size.y), size), sprite)
+
+## Street furniture stood in the gaps a row of fronts leaves, so a stretch with no room for a
+## whole building is lined with lanterns, trees, bins and hydrants instead of standing empty.
+func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float) -> void:
+	var pavement := _city_theme() == "city"
+	var cycle: Array = [
+		CITY_LANTERNS["lamp_c"],
+		CITY_KERB_PROPS["hydrant"] if pavement else CITY_TREES["tree_a"],
+		CITY_LANTERNS["lamp_b"],
+		CITY_KERB_PROPS["bin"] if pavement else CITY_TREES["tree_b"],
+	]
+	for area: Rect2 in spare:
+		var count := maxi(1, int(area.size.x / (cell_size * 0.35)))
+		var room := area.size.x / float(count)
+		for slot in range(count):
+			var sprite: Rect2 = cycle[(slot + int(area.position.x)) % cycle.size()]
+			var scale := minf(TREE_SCALE, room * 0.9 / sprite.size.x)
+			_draw_pack_sprite(sprite, Vector2(area.position.x + room * (float(slot) + 0.5), foot_y), scale)
+
+## A pack sprite stood on a spot on the ground, its bottom edge centred on the point.
+func _draw_pack_sprite(sprite: Rect2, foot: Vector2, scale: float) -> void:
+	var size := sprite.size * scale
+	draw_texture_rect_region(city_texture, Rect2(foot - Vector2(size.x * 0.5, size.y), size), sprite)
+
+## The street furniture, stood against the level on both sides so the play area is lined with
+## it: a lantern and a tree alternating down each side, or the city's bins and hydrants in
+## place of the trees. Anything that would stand in the mouth of a goal lane is left out, the
+## way the map keeps its street corners clear.
+func _draw_play_props(board: Rect2, cell_size: float) -> void:
+	var strip := board.position.x
+	var pavement := _city_theme() == "city"
+	var spots: Array = [
+		[0.08, CITY_LANTERNS["lamp_a"], LAMP_SCALE],
+		[0.27, CITY_KERB_PROPS["bin"] if pavement else CITY_TREES["tree_a"], TREE_SCALE],
+		[0.46, CITY_LANTERNS["lamp_c"], LAMP_SCALE],
+		[0.65, CITY_KERB_PROPS["hydrant"] if pavement else CITY_TREES["tree_b"], TREE_SCALE],
+		[0.84, CITY_LANTERNS["lamp_b"], LAMP_SCALE],
+	]
+	var ground: Array = []
+	for slot in range(spots.size()):
+		var y := board.position.y + board.size.y * float(spots[slot][0])
+		ground.append([Vector2(board.position.x - strip * 0.5, y), spots[slot][1], float(spots[slot][2])])
+		ground.append([Vector2(board.end.x + strip * 0.5, y + board.size.y * 0.11), spots[slot][1], float(spots[slot][2])])
+	var drives: Array = []
+	for lane in goal_lanes():
+		drives.append(_screen_lane_rect(board, cell_size, lane).grow(cell_size * 0.25))
+	for item: Array in ground:
+		var sprite: Rect2 = item[1]
+		var scale := minf(float(item[2]), strip * 0.9 / sprite.size.x)
+		var size := sprite.size * scale
+		var rect := Rect2(item[0] - Vector2(size.x * 0.5, size.y), size)
+		var clear := true
+		for drive: Rect2 in drives:
+			if drive.intersects(rect):
+				clear = false
+				break
+		if clear:
+			_draw_pack_sprite(sprite, item[0], scale)
+
+## The level's name beside the close button and the move counter at the far right, all on
+## the line of the close button at the top of the screen. The glyph size follows the length
+## of the two strings so they always fit between the button and the margin.
+func _draw_header(viewport: Vector2, board: Rect2, cell_size: float) -> void:
+	var close: Rect2 = game_button_rects(viewport, board)["close"]
 	var title := str(current_level_data().get("name", "")).to_upper()
 	var counter := move_counter_text()
 	var title_size := _pixel_text_size(title, 1.0)
 	var counter_size := _pixel_text_size(counter, 1.0)
 	var gap := float(GLYPH_WIDTH + GLYPH_GAP) * 3.0
-	var pixel := minf(cell_size * 0.105, board.size.x * 0.94 / maxf(title_size.x + counter_size.x + gap, 1.0))
-	var top := board.position.y - float(GLYPH_HEIGHT) * pixel - cell_size * 0.3
-	_draw_pixel_text(title, board.position.x, top, pixel)
-	_draw_pixel_text(counter, board.end.x - counter_size.x * pixel, top, pixel, WARNING if _moves_exhausted() else Color.WHITE)
+	var left := close.end.x + viewport.x * 0.04
+	var right := viewport.x - close.position.x
+	var pixel := minf(close.size.y * 0.2, (right - left) / maxf(title_size.x + counter_size.x + gap, 1.0))
+	var top := close.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5
+	_draw_pixel_text(title, left, top, pixel)
+	_draw_pixel_text(counter, right - counter_size.x * pixel, top, pixel, WARNING if _moves_exhausted() else Color.WHITE)
 
 ## Text in thick pixel letters: every lit cell of the 5x7 glyph becomes one square.
 func _draw_pixel_text(value: String, left: float, top: float, pixel: float, colour: Color = Color.WHITE) -> void:
@@ -977,8 +1670,8 @@ func game_button_rects(viewport: Vector2, board: Rect2) -> Dictionary:
 	var cell_size := board.size.x / float(BOARD_SIZE)
 	var size := Vector2.ONE * cell_size
 	var top := board.end.y + cell_size * 0.42
-	var close_size := cell_size * 0.8
-	var margin := clampf(cell_size * 0.42, 12.0, minf(board.position.x, viewport.x * 0.06))
+	var close_size := cell_size * 0.7
+	var margin := clampf(cell_size * 0.3, 12.0, minf(board.position.x, viewport.x * 0.035))
 	return {
 		"close": Rect2(Vector2(margin, margin), Vector2.ONE * close_size),
 		"undo": Rect2(Vector2(board.get_center().x - size.x * 0.5, top), size),
@@ -989,18 +1682,68 @@ func _draw_controls(controls: Dictionary) -> void:
 	_draw_road_button(controls["close"])
 	_draw_pixel_icon(CLOSE_ICON, controls["close"], CLOSE_RED)
 	_draw_road_button(controls["undo"])
-	_draw_pixel_icon(UNDO_ICON, controls["undo"], Color("#ffffff", 0.92 if not won and not move_history.is_empty() else 0.3), 0.62)
+	_draw_pixel_icon(UNDO_ICON, controls["undo"], Color(_play_ink(), 0.92 if not won and not move_history.is_empty() else 0.3), 0.62)
 	_draw_road_button(controls["reset"])
-	_draw_pixel_text_in("RESET", controls["reset"])
+	_draw_pixel_text_in("RESET", controls["reset"], _play_ink())
 
 ## Every control is cut from the road's own materials: an asphalt face inside a
 ## kerbed outline with rounded corners.
 func _draw_road_button(rect: Rect2) -> void:
 	_draw_road_surface(rect, rect.size.x * 0.18, maxf(2.0, rect.size.x * 0.055))
 
-func _draw_road_surface(rect: Rect2, radius: float, edge: float, fill: Color = ROAD_ASPHALT, rim: Color = ROAD_KERB) -> void:
-	draw_colored_polygon(_rounded_rect_points(rect, radius), fill)
-	draw_polyline(_rounded_rect_points(rect.grow(-edge * 0.5), radius - edge * 0.5), rim, edge, true)
+## A face cut from the world's road materials unless it is given colours of its own.
+func _draw_road_surface(rect: Rect2, radius: float, edge: float, fill: Color = Color(0, 0, 0, 0), rim: Color = Color(0, 0, 0, 0)) -> void:
+	draw_colored_polygon(_rounded_rect_points(rect, radius), _play_road() if fill.a <= 0.0 else fill)
+	draw_polyline(_rounded_rect_points(rect.grow(-edge * 0.5), radius - edge * 0.5), _play_kerb() if rim.a <= 0.0 else rim, edge, true)
+
+## The level screen's materials, taken from the world's map: the pack's grass underfoot, and
+## the village's dirt lane in place of the city's asphalt.
+func _play_grass() -> Color:
+	return PLAY_GRASS
+
+func _play_road() -> Color:
+	return PLAY_DIRT if _city_theme() == "village" else ROAD_ASPHALT
+
+func _play_kerb() -> Color:
+	return PLAY_DIRT_KERB if _city_theme() == "village" else ROAD_KERB
+
+func _play_line() -> Color:
+	return PLAY_DIRT_LINE if _city_theme() == "village" else ROAD_LINE
+
+## A goal lane's colour: the world's road blended with its wash and taken opaque, so the
+## lane is the same colour from one edge of the screen, through the play area, and on to the
+## other - no band of grey where it crosses the board, and no step where it leaves it.
+func _play_lane_colour(kind: String) -> Color:
+	var wash := _play_lane_wash(kind)
+	var lane := _play_road().lerp(wash, wash.a)
+	lane.a = 1.0
+	return lane
+
+## The wash over a goal lane. The city paints its asphalt red and blue; the village washes
+## its dirt in the same rose as its kerb and the same teal as its shade, at a strength that
+## tints the ground without leaving a grey band on it.
+func _play_lane_wash(kind: String) -> Color:
+	if _city_theme() == "village":
+		return Color(PLAY_DIRT_KERB, 0.2) if kind == "red" else Color(PLAY_DIRT_SHADE, 0.2)
+	return ROAD_LANE_RED if kind == "red" else ROAD_LANE_BLUE
+
+## Ink that reads on the world's road material: dark on the village's pale dirt, white on
+## the city's asphalt.
+func _play_ink() -> Color:
+	return Color("#5a3a12") if _city_theme() == "village" else Color("#ffffff")
+
+## Whether the play area is dotted out cell by cell, and whether the goal lane carries a
+## dashed centre line. The village has neither, and the low-rise town has no cell guides.
+func _play_grid() -> bool:
+	return bool(_city_look()["grid"])
+
+func _play_lane_paint() -> bool:
+	return bool(_city_look()["lane_paint"])
+
+## The plate a result is written on: the world's road, taken down dark enough for white
+## text and gold stars to read on it.
+func _play_plate() -> Color:
+	return _play_road().darkened(0.72)
 
 ## The card that reports the result: the stars earned, the moves a perfect run
 ## needs, and the two ways on from here.
@@ -1025,7 +1768,7 @@ func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 	var screen := Rect2(Vector2.ZERO, get_viewport_rect().size)
 	draw_rect(screen, Color("#0d1208", 0.58))
 	var panel := _win_panel_rect(board, cell_size)
-	_draw_road_surface(panel, cell_size * 0.3, maxf(3.0, cell_size * 0.06))
+	_draw_road_surface(panel, cell_size * 0.3, maxf(3.0, cell_size * 0.06), _play_plate(), _play_road().darkened(0.4))
 	var inner := panel.grow(-cell_size * 0.45)
 	var buttons := _win_button_rects(panel, cell_size)
 
@@ -1042,13 +1785,13 @@ func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned_stars else Color("#ffffff", 0.16), 0.96)
 	cursor += star_size + cell_size * 0.22
 
-	var goal := "3 STARS AT %d MOVES" % par_of(level_index)
-	_draw_pixel_text_at_centre(goal, inner.get_center().x, cursor, _pixel_fit(goal, cell_size * 0.05, inner.size.x), Color("#ffffff", 0.82))
+	var run := "%d MOVES   PAR %d" % [moves_used(), par_of(level_index)]
+	_draw_pixel_text_at_centre(run, inner.get_center().x, cursor, _pixel_fit(run, cell_size * 0.05, inner.size.x), Color("#ffffff", 0.82))
 
 	_draw_road_surface(buttons["primary"], buttons["primary"].size.x * 0.18, maxf(2.0, buttons["primary"].size.x * 0.055), ROAD_KERB, Color("#f0d0a6"))
 	_draw_pixel_text_in(win_primary_label(), buttons["primary"], Color("#241a12"))
 	_draw_road_button(buttons["replay"])
-	_draw_pixel_text_in("REPLAY", buttons["replay"])
+	_draw_pixel_text_in("REPLAY", buttons["replay"], _play_ink())
 
 ## The headline action of the popup: the next level, unless this was the last one of
 ## a page of ten or of the world - then the player goes back to the level list.
@@ -1065,7 +1808,7 @@ func _win_primary() -> void:
 		return
 	var next := level_index + 1
 	if next < level_list().size():
-		level_page = level_page_for(next)
+		_show_page(level_page_for(next))
 	screen = "levels"
 	queue_redraw()
 
@@ -1125,29 +1868,34 @@ func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictio
 	elif undo_progress < 1.0 and undo_slides.has(block_index):
 		var travel := float(undo_slides[block_index]) * (1.0 - undo_progress) * cell_size
 		held = Vector2(travel, 0.0) if bool(block["horizontal"]) else Vector2(0.0, travel)
+	var alpha := 1.0
 	if entering and entry_moves.has(block_index):
 		var move: Dictionary = entry_moves[block_index]
 		var run := clampf((entry_progress - float(move["delay"])) / maxf(0.01, float(move["span"])), 0.0, 1.0)
 		run = run * run * (3.0 - 2.0 * run)
 		var approach := float(move["from"]) * (1.0 - run) * cell_size
 		held += Vector2(approach, 0.0) if bool(block["horizontal"]) else Vector2(0.0, approach)
+		# a car with no room to come in from simply fades in on its own square
+		alpha = run if is_zero_approx(float(move["from"])) else 1.0
 	if exit_slides.has(block_index):
 		var leaving: Dictionary = exit_slides[block_index]
 		var away := float(leaving["travel"]) * float(leaving["progress"]) * cell_size
 		held += Vector2(away, 0.0) if bool(block["horizontal"]) else Vector2(0.0, away)
-	_draw_vehicle(Rect2(board.position + position * cell_size + held, span * cell_size), block_index, block)
+	_draw_vehicle(Rect2(board.position + position * cell_size + held, span * cell_size), block_index, block, alpha)
 
-func _draw_vehicle(cell: Rect2, block_index: int, block: Dictionary) -> void:
+## A car drawn into its cell, faded in by `alpha` while it arrives on the opening frame.
+func _draw_vehicle(cell: Rect2, block_index: int, block: Dictionary, alpha := 1.0) -> void:
 	var texture: Texture2D = vehicle_textures.get(vehicle_key(block_index, block))
 	var pad := Vector2.ONE * VEHICLE_INSET
 	var inset := Rect2(cell.position + pad, cell.size - pad * 2.0)
-	if texture == null:
-		draw_rect(inset, Color("#e8798c") if PuzzleRules.is_target(block) else Color("#8fb7d6"))
-		return
 	var shade := float(block_shades[block_index]) if block_index < block_shades.size() else 1.0
-	draw_texture_rect(texture, inset, false, Color(shade, shade, shade))
+	var colour := Color(shade, shade, shade, alpha)
+	if texture == null:
+		draw_rect(inset, Color(0.91, 0.47, 0.55, alpha) if PuzzleRules.is_target(block) else Color(0.56, 0.72, 0.84, alpha))
+		return
+	draw_texture_rect(texture, inset, false, colour)
 	if PuzzleRules.is_target(block):
-		draw_rect(inset.grow(-1.0), Color("#ffffff", 0.55), false, 2.0)
+		draw_rect(inset.grow(-1.0), Color(1.0, 1.0, 1.0, 0.55 * alpha), false, 2.0)
 
 func vehicle_key(block_index: int, block: Dictionary) -> String:
 	var suffix := "h" if bool(block["horizontal"]) else "v"
@@ -1268,23 +2016,28 @@ func _draw_road(board: Rect2, cell_size: float) -> void:
 	for lane in goal_lanes():
 		_draw_screen_lane(board, cell_size, lane)
 
-	draw_colored_polygon(_rounded_rect_points(board, radius), ROAD_ASPHALT)
+	draw_colored_polygon(_rounded_rect_points(board, radius), _play_road())
 	for lane in goal_lanes():
 		_draw_goal_lane(board, cell_size, lane)
 
 	var kerb_width := maxf(2.0, cell_size * 0.04)
 	# the kerb straddles the plate's edge, exactly like the kerb the drives carry, so
 	# the two run into each other with no step where a lane leaves the level
-	draw_polyline(_rounded_rect_points(board, radius), ROAD_KERB, kerb_width, false)
+	if _city_theme() == "village":
+		# the lane tiles shade their kerb with a teal line just outside it
+		draw_polyline(_rounded_rect_points(board.grow(kerb_width * 0.5), radius + kerb_width * 0.5), PLAY_DIRT_SHADE, kerb_width, false)
+	draw_polyline(_rounded_rect_points(board, radius), _play_kerb(), kerb_width, false)
 	var line_inset := kerb_width + maxf(2.0, cell_size * 0.05)
-	draw_polyline(_rounded_rect_points(board.grow(-line_inset), radius), ROAD_LINE, maxf(1.0, cell_size * 0.012), false)
+	draw_polyline(_rounded_rect_points(board.grow(-line_inset), radius), _play_line(), maxf(1.0, cell_size * 0.012), false)
 
 	for bay in exit_bays():
 		_open_exit_bay(board, cell_size, bay)
 
 	_draw_lane_edges(board, cell_size)
-	_draw_lane_centre_lines(board, cell_size)
-	_draw_lane_markings(board, cell_size)
+	if _play_lane_paint():
+		_draw_lane_centre_lines(board, cell_size)
+	if _play_grid():
+		_draw_lane_markings(board, cell_size)
 	_draw_finish_lines(board, cell_size)
 
 ## The lane at its full length: a tinted band running from one edge of the screen to
@@ -1373,9 +2126,9 @@ func _draw_lane_dashes(rect: Rect2, axis: String, cell_size: float) -> void:
 
 ## The red Civic's run is the exit row, the blue Civic's is the bottom exit column.
 func goal_lanes() -> Array:
-	var lanes: Array = [{"axis": "row", "index": PuzzleRules.EXIT_ROW, "dir": "E", "tint": ROAD_LANE_RED}]
+	var lanes: Array = [{"axis": "row", "index": PuzzleRules.EXIT_ROW, "dir": "E", "tint": _play_lane_colour("red")}]
 	if rule() == PuzzleRules.RULE_DUAL:
-		lanes.append({"axis": "col", "index": PuzzleRules.BOTTOM_EXIT_COL, "dir": "S", "tint": ROAD_LANE_BLUE})
+		lanes.append({"axis": "col", "index": PuzzleRules.BOTTOM_EXIT_COL, "dir": "S", "tint": _play_lane_colour("blue")})
 	return lanes
 
 func _goal_lane_rect(board: Rect2, cell_size: float, lane: Dictionary) -> Rect2:
@@ -1443,7 +2196,7 @@ func _draw_finish_lines(board: Rect2, cell_size: float) -> void:
 ## The drive keeps the colour of the marked lane it belongs to: the blue Civic has the
 ## bottom exit column top and bottom, the red Civic the exit row.
 func _bay_fill(bay: Dictionary) -> Color:
-	return ROAD_LANE_BLUE if ["N", "S"].has(str(bay["side"])) else ROAD_LANE_RED
+	return _play_lane_colour("blue") if ["N", "S"].has(str(bay["side"])) else _play_lane_colour("red")
 
 ## The dashes are laid out per cell so they line up across cell borders, and stop
 ## short of the junction box in the middle of every cell. Marked lanes are skipped
@@ -1564,14 +2317,14 @@ func _mouth_corner(corner: Vector2, away: Vector2, outward: Vector2, cell_size: 
 	flare.append(to - outward * radius)
 	flare.append(corner - outward * radius)
 	flare.append(corner)
-	draw_colored_polygon(flare, ROAD_ASPHALT)
+	draw_colored_polygon(flare, _play_road())
 	# one stroke from the wall, round the curve and on to the drive's cheek, so the
 	# turn has no join in it at either end
 	var kerb := PackedVector2Array([to + away * kerb_width, to])
 	for step in range(1, steps + 1):
 		kerb.append(centre + Vector2.RIGHT.rotated(start_angle + sweep * (1.0 - float(step) / float(steps))) * radius)
 	kerb.append(from + outward * kerb_width)
-	draw_polyline(kerb, ROAD_KERB, kerb_width, false)
+	draw_polyline(kerb, _play_kerb(), kerb_width, false)
 
 ## The kerb of the level carried along a drive, so a lane leaving the play area keeps
 ## the same border as the level. The lane's own white edge line runs alongside it.
@@ -1579,12 +2332,13 @@ func _drive_edges(near: float, far: float, low: float, high: float, cell_size: f
 	var kerb_width := maxf(2.0, cell_size * 0.04)
 	var low_edge := low
 	var high_edge := high
+	var kerb := _play_kerb()
 	if horizontal:
-		draw_line(Vector2(near, low_edge), Vector2(far, low_edge), ROAD_KERB, kerb_width, false)
-		draw_line(Vector2(near, high_edge), Vector2(far, high_edge), ROAD_KERB, kerb_width, false)
+		draw_line(Vector2(near, low_edge), Vector2(far, low_edge), kerb, kerb_width, false)
+		draw_line(Vector2(near, high_edge), Vector2(far, high_edge), kerb, kerb_width, false)
 	else:
-		draw_line(Vector2(low_edge, near), Vector2(low_edge, far), ROAD_KERB, kerb_width, false)
-		draw_line(Vector2(high_edge, near), Vector2(high_edge, far), ROAD_KERB, kerb_width, false)
+		draw_line(Vector2(low_edge, near), Vector2(low_edge, far), kerb, kerb_width, false)
+		draw_line(Vector2(high_edge, near), Vector2(high_edge, far), kerb, kerb_width, false)
 
 func _rounded_rect_points(rect: Rect2, radius: float, segments := 8) -> PackedVector2Array:
 	var r := minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
@@ -1671,9 +2425,10 @@ func _board_rect(viewport: Vector2) -> Rect2:
 	var top := viewport.y * 0.215
 	var bottom := viewport.y - 148.0
 	var available := maxf(bottom - top, 240.0)
-	# the verge is drawn outside the play area, so leave room for it and the arrows
+	# the verge is drawn outside the play area, so leave room for it, the arrows and the
+	# street furniture that lines both sides of the level
 	var frame := 1.0 + 2.0 * ROAD_RIM / float(BOARD_SIZE)
-	var board_size := maxf(minf(viewport.x - 72.0, available) / frame, 240.0)
+	var board_size := maxf(minf(viewport.x - 100.0, available) / frame, 240.0)
 	var y := top + (available - board_size * frame) * 0.5
 	return Rect2(Vector2((viewport.x - board_size) * 0.5, y), Vector2.ONE * board_size)
 
@@ -1700,6 +2455,21 @@ func _pointer_down(position: Vector2) -> void:
 	pointer_origin = position
 	dragging_block = -1
 	drag_pending = false
+	if screen == "worlds":
+		# catch the pages where they are; a page turn already under way lands first, so a
+		# touch during it cannot drag the pages back the way they came
+		if world_settle_tween != null and world_settle_tween.is_valid():
+			_stop_world_settle()
+			world_scroll = float(world_index)
+		world_drag_start = world_scroll
+		return
+	if screen == "levels":
+		# the same, for the pages of the street
+		if level_settle_tween != null and level_settle_tween.is_valid():
+			_stop_level_settle()
+			level_scroll = float(level_page)
+		level_drag_start = level_scroll
+		return
 	if screen != "game" or won or clearing or entering or _moves_exhausted():
 		return
 	var board := _board_rect(get_viewport_rect().size)
@@ -1708,28 +2478,42 @@ func _pointer_down(position: Vector2) -> void:
 	var index := _block_at_position(position, board)
 	if index < 0 or delivered.has(index):
 		return
-	if PuzzleRules.is_taxi(current_blocks[index]):
-		# taxis move on tap, not drag
-		return
 	dragging_block = index
 	drag_offset = 0.0
 	drag_start_positions = PuzzleRules.start_positions(current_blocks)
 	drag_delivered = delivered.duplicate()
 
 func _pointer_move(position: Vector2) -> void:
-	if dragging_block < 0 or won:
+	if screen == "worlds":
+		if pointer_active:
+			_drag_world(position)
 		return
-	if PuzzleRules.is_taxi(current_blocks[dragging_block]):
+	if screen == "levels":
+		if pointer_active:
+			_drag_level(position)
+		return
+	if dragging_block < 0 or won:
 		return
 	var board := _board_rect(get_viewport_rect().size)
 	var cell_size := board.size.x / BOARD_SIZE
 	var block: Dictionary = current_blocks[dragging_block]
+	if PuzzleRules.is_taxi(block):
+		# a taxi is driven, not pushed: a swipe along its lane sends it on its way
+		var swipe := _drag_cells(position, block, cell_size)
+		if absf(swipe) >= TAXI_SWIPE and _drive_taxi(dragging_block, 1 if swipe > 0.0 else -1):
+			dragging_block = -1
+		return
 	var horizontal := bool(block["horizontal"])
 	var delta := position.x - pointer_origin.x if horizontal else position.y - pointer_origin.y
 	var ahead := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, 1, drag_delivered)
 	var behind := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, -1, drag_delivered)
 	drag_offset = clampf(delta, -float(behind) * cell_size, float(ahead) * cell_size)
 	queue_redraw()
+
+## How far the finger has travelled along a car's own lane, in cells, since it went down.
+func _drag_cells(position: Vector2, block: Dictionary, cell_size: float) -> float:
+	var delta := position.x - pointer_origin.x if bool(block["horizontal"]) else position.y - pointer_origin.y
+	return delta / cell_size
 
 func _apply_drag(requested: int) -> void:
 	if dragging_block < 0:
@@ -1815,51 +2599,57 @@ func _pointer_up(position: Vector2) -> void:
 		return
 	if dragging_block >= 0:
 		var cell_size := _board_rect(get_viewport_rect().size).size.x / BOARD_SIZE
-		_apply_drag(roundi(drag_offset / cell_size))
-		if drag_pending:
-			move_history.append({"from": {dragging_block: int(drag_start_positions[dragging_block])}, "delivered": drag_delivered})
+		if PuzzleRules.is_taxi(current_blocks[dragging_block]):
+			# a swipe that ended without one being read on the way still drives the taxi
+			var swipe := _drag_cells(position, current_blocks[dragging_block], cell_size)
+			if absf(swipe) >= TAXI_SWIPE:
+				_drive_taxi(dragging_block, 1 if swipe > 0.0 else -1)
+		else:
+			_apply_drag(roundi(drag_offset / cell_size))
+			if drag_pending:
+				move_history.append({"from": {dragging_block: int(drag_start_positions[dragging_block])}, "delivered": drag_delivered})
 		drag_pending = false
 		drag_offset = 0.0
-	elif screen == "worlds" and absf(position.x - pointer_origin.x) > 40.0 and absf(position.x - pointer_origin.x) > absf(position.y - pointer_origin.y):
-		_show_world(world_index + (1 if position.x < pointer_origin.x else -1))
+	elif screen == "worlds":
+		_end_world_swipe(position)
+		if pointer_origin.distance_to(position) < 14.0:
+			_handle_tap(position)
+	elif screen == "levels":
+		_end_level_swipe(position)
+		if pointer_origin.distance_to(position) < 14.0:
+			_handle_tap(position)
 	elif pointer_origin.distance_to(position) < 14.0:
 		_handle_tap(position)
 	pointer_active = false
 	dragging_block = -1
 	queue_redraw()
 
-## Tapping a taxi sends it along its axis until something stops it, gliding down its lane
-## rather than jumping there. One move.
-func _tap_taxi(position: Vector2) -> bool:
-	var board := _board_rect(get_viewport_rect().size)
-	var index := _block_at_position(position, board)
-	if index < 0 or delivered.has(index) or not PuzzleRules.is_taxi(current_blocks[index]):
+## Swiping a taxi sends it down its lane until something stops it, gliding there rather than
+## jumping: it is a taxi, so it goes all the way rather than the one cell it was pushed. One
+## move, and a swipe across its lane drives it nowhere.
+func _drive_taxi(index: int, sign: int) -> bool:
+	if won or clearing or entering or _moves_exhausted():
 		return false
-	var cell_size := board.size.x / BOARD_SIZE
 	var block: Dictionary = current_blocks[index]
 	var anchor := PuzzleRules.anchor(block)
-	var local_cell := (position - board.position) / cell_size
-	var along := local_cell.x if bool(block["horizontal"]) else local_cell.y
-	var centre := float(anchor) + float(block["length"]) * 0.5
-	var sign := 1 if along > centre else -1
 	var positions := PuzzleRules.start_positions(current_blocks)
 	var target := PuzzleRules.taxi_target(current_blocks, positions, index, sign, delivered)
 	if target == anchor:
 		return false
-	var before: Array = PuzzleRules.start_positions(current_blocks)
 	move_history.append({"from": {index: anchor}, "delivered": delivered.duplicate()})
 	PuzzleRules.set_anchor(block, target)
-	_play_undo(before, TAXI_TIME)
+	_play_undo(positions, TAXI_TIME)
 	_refresh_delivered()
 	_try_complete()
 	queue_redraw()
 	return true
+
 func _handle_tap(position: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	if screen == "worlds":
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
 			level_index = 0
-			level_page = 0
+			_show_page(0)
 			screen = "levels"
 			queue_redraw()
 		return
@@ -1869,14 +2659,6 @@ func _handle_tap(position: Vector2) -> void:
 			var index := page_start() + slot
 			if level_card_rect(slot).has_point(position) and level_is_unlocked(index):
 				_start_level(index)
-				return
-		if page_count() > 1:
-			var nav := _page_button_rects(viewport)
-			if nav["prev"].has_point(position) and level_page > 0:
-				_show_page(level_page - 1)
-				return
-			if nav["next"].has_point(position) and level_page < page_count() - 1:
-				_show_page(level_page + 1)
 				return
 		if _back_button_rect(viewport).has_point(position):
 			screen = "worlds"
@@ -1903,29 +2685,26 @@ func _handle_tap(position: Vector2) -> void:
 	if buttons["reset"].has_point(position):
 		_reset_level()
 		return
-	if board.has_point(position):
-		_tap_taxi(position)
 
-## The level opens with the goal cars driving in - the red Civic from the left, the blue
-## one from the top - followed by the rest of the traffic, each from the nearer end of its
-## row or column. Rows fill from the near side outwards, so nothing has to drive through
-## anything else.
+## The level opens with its traffic arriving: every car slides in from the nearer end of its
+## own row or column, but only as far as the empty cells between it and that edge reach - it
+## never starts outside the play area, so the street and its fronts stay clear. A car boxed in
+## on both sides simply starts on its own square and fades in. The goal cars come in against
+## their own lanes - the red one from the left, the blue one from the top - and everything
+## else waits for them.
 func _play_entry() -> void:
 	entry_moves.clear()
+	var positions := PuzzleRules.start_positions(current_blocks)
 	var others: Array = []
 	for index in range(current_blocks.size()):
 		var block: Dictionary = current_blocks[index]
-		var length := int(block["length"])
-		var anchor := PuzzleRules.anchor(block)
 		if PuzzleRules.is_target(block):
-			# the goal cars come in against their own lanes - the red one from the left,
-			# the blue one from the top - and everything else waits for them
-			entry_moves[index] = {"from": -float(anchor + length + 1), "delay": 0.0, "span": 0.3}
+			entry_moves[index] = {"from": -float(PuzzleRules.free_run(current_blocks, positions, index, -1)), "delay": 0.0, "span": 0.3}
 			continue
-		var low := float(anchor) + 1.0
-		var high := float(BOARD_SIZE - anchor - length) + 1.0
-		var travel := -low if low <= high else high
-		others.append({"index": index, "from": travel, "reach": absf(travel)})
+		var back := PuzzleRules.free_run(current_blocks, positions, index, -1)
+		var ahead := PuzzleRules.free_run(current_blocks, positions, index, 1)
+		var from := float(-back) if back >= ahead else float(ahead)
+		others.append({"index": index, "from": from, "reach": absf(from)})
 	others.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["reach"]) < float(b["reach"]))
 	var count := maxi(1, others.size())
 	for slot in range(others.size()):
@@ -1990,7 +2769,7 @@ func _block_at_position(position: Vector2, board: Rect2) -> int:
 
 func _start_level(index: int, animate := true) -> void:
 	level_index = index
-	level_page = level_page_for(index)
+	_show_page(level_page_for(index))
 	current_blocks = level_list()[index]["blocks"].duplicate(true)
 	_assign_block_colors()
 	delivered.clear()

@@ -23,7 +23,12 @@ func _process(_delta: float) -> bool:
 
 	var worlds: Array = LevelData.get_worlds()
 	_check(worlds.size() == 3, "three worlds are listed (%d)" % worlds.size())
-	_check(not scene.playtest_unlock_all, "levels are gated for players by default")
+	# the playtest switch must ship off, and the run needs it off whatever it is set to now
+	var source := FileAccess.get_file_as_string("res://scripts/game.gd")
+	_check(source.contains("playtest_unlock_all := false"), "levels are gated for players by default")
+	if scene.playtest_unlock_all:
+		print("NOTE: playtest_unlock_all is on in the source; running the checks with it off")
+		scene.playtest_unlock_all = false
 	_check(scene.world_is_unlocked(0), "world 1 is open from the start")
 	_check(not scene.level_is_unlocked(scene.STARTING_UNLOCKED), "level %d starts locked" % (scene.STARTING_UNLOCKED + 1))
 	scene.playtest_unlock_all = true
@@ -91,27 +96,32 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 	_drag_block(scene, 0, 2)
 	_check(_changed_indices(before, _anchors(scene.current_blocks)).size() <= 1, "classic world never moves two cars at once")
 
-	# Taxi world: taxi cannot be dragged, but a tap slides it to its stop.
+	# Taxi world: a taxi is driven by a swipe, not pushed a cell at a time, and a tap on it
+	# does nothing at all.
 	scene.screen = "worlds"
 	_tap_world_card(scene, 1)
 	scene._start_level(0, false)
 	var taxi := _first_taxi(scene)
 	if _check(taxi >= 0, "the taxi world has a taxi"):
 		var taxi_anchor := PuzzleRules.anchor(scene.current_blocks[taxi])
-		var start_anchors: Array = _anchors(scene.current_blocks)
-		_drag_block(scene, taxi, 1)
-		_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "a taxi cannot be dragged")
+		_tap_block(scene, taxi)
+		_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "a tap leaves the taxi where it is")
+
+		var cell := _board_cell(scene)
+		var across := Vector2(0.0, cell) if bool(scene.current_blocks[taxi]["horizontal"]) else Vector2(cell, 0.0)
+		_swipe_block(scene, taxi, across)
+		_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "a swipe across a taxi's lane does not move it")
 
 		var positions := PuzzleRules.start_positions(scene.current_blocks)
 		var sign := 1
 		if PuzzleRules.free_run(scene.current_blocks, positions, taxi, 1, scene.delivered) == 0:
 			sign = -1
 		var expected := PuzzleRules.taxi_target(scene.current_blocks, positions, taxi, sign, scene.delivered)
-		if _check(expected != taxi_anchor, "the taxi has somewhere to slide"):
-			_tap_taxi(scene, taxi, sign)
-			_check(int(_anchors(scene.current_blocks)[taxi]) == expected, "a tapped taxi slides until it is blocked (%d -> %d)" % [taxi_anchor, expected])
-			_check(not scene.undo_slides.is_empty() and scene.undo_progress < 1.0, "a tapped taxi glides there instead of jumping")
-			_check(scene.move_history.size() == 1, "a taxi tap counts as one move (%d)" % scene.move_history.size())
+		if _check(expected != taxi_anchor, "the taxi has somewhere to drive"):
+			_swipe_taxi(scene, taxi, sign)
+			_check(int(_anchors(scene.current_blocks)[taxi]) == expected, "a swiped taxi drives until it is blocked (%d -> %d)" % [taxi_anchor, expected])
+			_check(not scene.undo_slides.is_empty() and scene.undo_progress < 1.0, "a swiped taxi glides there instead of jumping")
+			_check(scene.move_history.size() == 1, "a taxi swipe counts as one move (%d)" % scene.move_history.size())
 			scene._undo()
 			_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "undo puts the taxi back")
 
@@ -141,9 +151,9 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 		if PuzzleRules.free_run(scene.current_blocks, dual_positions, dual_taxi, 1, scene.delivered) == 0:
 			dual_sign = -1
 		var expected := PuzzleRules.taxi_target(scene.current_blocks, dual_positions, dual_taxi, dual_sign, scene.delivered)
-		if _check(expected != taxi_start, "the dual world taxi has somewhere to slide"):
-			_tap_taxi(scene, dual_taxi, dual_sign)
-			_check(int(PuzzleRules.anchor(scene.current_blocks[dual_taxi])) == expected, "tapping a taxi in the dual world slides it")
+		if _check(expected != taxi_start, "the dual world taxi has somewhere to drive"):
+			_swipe_taxi(scene, dual_taxi, dual_sign)
+			_check(int(PuzzleRules.anchor(scene.current_blocks[dual_taxi])) == expected, "swiping a taxi in the dual world drives it")
 			scene._undo()
 
 	var rule := str(worlds[2]["rule"])
@@ -415,11 +425,16 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_check(scene.page_level_count() == LEVELS_ON_A_PAGE, "a full page shows %d levels" % scene.page_level_count())
 
 	scene._show_page(0)
-	var nav: Dictionary = scene._page_button_rects(scene.get_viewport_rect().size)
-	var next_center: Vector2 = nav["next"].get_center()
-	scene._pointer_down(next_center)
-	scene._pointer_up(next_center)
-	_check(scene.level_page == 1, "NEXT moves to page 2 (%d)" % (scene.level_page + 1))
+	var page_viewport: Vector2 = scene.get_viewport_rect().size
+	var middle := page_viewport * 0.5
+	var from := Vector2(page_viewport.x * 0.62, middle.y)
+	var to := Vector2(page_viewport.x * 0.18, middle.y)
+	scene._pointer_down(from)
+	scene._pointer_move(from.lerp(to, 0.5))
+	_check(absf(scene.level_scroll - 0.22) < 0.03, "the pages ride along with the finger (%.2f)" % scene.level_scroll)
+	scene._pointer_up(to)
+	_check(scene.level_page == 1, "swiping left turns to page 2 (%d)" % (scene.level_page + 1))
+	_check(scene.level_scroll < 0.9, "the pages slide rather than jump (%.2f)" % scene.level_scroll)
 
 	var first_slot: Vector2 = scene.level_card_rect(0).get_center()
 	scene._pointer_down(first_slot)
@@ -427,10 +442,8 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_check(scene.screen == "game" and scene.level_index == LEVELS_ON_A_PAGE, "the first tile on page 2 opens level %d" % (LEVELS_ON_A_PAGE + 1))
 	scene.screen = "levels"
 
-	var prev_center: Vector2 = nav["prev"].get_center()
-	scene._pointer_down(prev_center)
-	scene._pointer_up(prev_center)
-	_check(scene.level_page == 0, "PREV returns to page 1")
+	_swipe_scene(scene, Vector2(page_viewport.x * 0.18, middle.y), Vector2(page_viewport.x * 0.62, middle.y))
+	_check(scene.level_page == 0, "swiping right returns to page 1 (%d)" % (scene.level_page + 1))
 
 	scene.screen = "worlds"
 	_tap_world_card(scene, 1)
@@ -468,18 +481,37 @@ func _apply_move(scene: Control, move: Dictionary) -> void:
 	var index := int(move["block_index"])
 	var sign := int(move["sign"])
 	if PuzzleRules.is_taxi(scene.current_blocks[index]):
-		_tap_taxi(scene, index, sign)
+		_swipe_taxi(scene, index, sign)
 	else:
 		_drag_block(scene, index, sign * int(move["distance"]))
 
-func _tap_taxi(scene: Control, index: int, sign: int) -> void:
+## Grabs a taxi and swipes along its lane: it is driven that way, as far as it can go.
+func _swipe_taxi(scene: Control, index: int, sign: int) -> void:
+	var block: Dictionary = scene.current_blocks[index]
+	var cell := _board_cell(scene)
+	var swipe := Vector2(float(sign) * cell, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(sign) * cell)
+	_swipe_block(scene, index, swipe)
+
+## Grabs a car and drags it by `offset` before letting go.
+func _swipe_block(scene: Control, index: int, offset: Vector2) -> void:
 	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
 	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
-	var block: Dictionary = scene.current_blocks[index]
-	var centre := _block_center(block, PuzzleRules.anchor(block), board, cell)
-	var nudge := Vector2(float(sign) * cell * 0.4, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(sign) * cell * 0.4)
-	scene._pointer_down(centre + nudge)
-	scene._pointer_up(centre + nudge)
+	var centre := _block_center(scene.current_blocks[index], PuzzleRules.anchor(scene.current_blocks[index]), board, cell)
+	scene._pointer_down(centre)
+	scene._pointer_move(centre + offset)
+	scene._pointer_up(centre + offset)
+
+func _board_cell(scene: Control) -> float:
+	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
+	return board.size.x / float(PuzzleRules.BOARD_SIZE)
+
+## A plain tap on a car: down and up in the same place, which moves nothing.
+func _tap_block(scene: Control, index: int) -> void:
+	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var centre := _block_center(scene.current_blocks[index], PuzzleRules.anchor(scene.current_blocks[index]), board, cell)
+	scene._pointer_down(centre)
+	scene._pointer_up(centre)
 
 ## A car standing on the square a delivered goal car left behind must still be grabbable.
 func _check_delivered_square(scene: Control) -> void:
@@ -580,12 +612,15 @@ func _check_world_swiping(scene: Control, worlds: Array) -> void:
 	_check(scene.world_card_rect(0).has_point(viewport * 0.5) and scene.world_card_rect(1) == Rect2(), "only the world on show has a tap target")
 
 	scene._pointer_down(Vector2(viewport.x * 0.8, middle))
+	scene._pointer_move(Vector2(viewport.x * 0.2, middle))
+	_check(scene.world_index == 0 and absf(scene.world_scroll - 0.6) < 0.02, "the pages ride along with the finger (%.2f)" % scene.world_scroll)
 	scene._pointer_up(Vector2(viewport.x * 0.2, middle))
 	_check(scene.world_index == 1, "swiping left turns to the next world (%d)" % (scene.world_index + 1))
+	_check(scene.world_scroll > 0.5 and scene.world_scroll < 1.0, "the pages settle on the world just swiped to instead of snapping (%.2f)" % scene.world_scroll)
 
 	scene._pointer_down(Vector2(viewport.x * 0.2, middle))
 	scene._pointer_up(Vector2(viewport.x * 0.8, middle))
-	_check(scene.world_index == 0, "swiping right turns back (%d)" % (scene.world_index + 1))
+	_check(scene.world_index == 0 and scene.world_scroll > 0.0 and scene.world_scroll <= 1.0, "swiping right turns back and slides the pages home (%.2f)" % scene.world_scroll)
 
 	scene._show_world(worlds.size() - 1)
 	scene._pointer_down(Vector2(viewport.x * 0.8, middle))
@@ -595,8 +630,49 @@ func _check_world_swiping(scene: Control, worlds: Array) -> void:
 	scene._pointer_down(Vector2(viewport.x * 0.5, middle))
 	scene._pointer_up(Vector2(viewport.x * 0.5 + 6.0, middle))
 	_check(scene.world_index == worlds.size() - 1, "a short drag does not turn the page")
+
+	# the dot leads the way the swipe is running, backwards for a world back
+	scene.screen = "worlds"
+	scene._show_world(1)
+	scene._pointer_down(Vector2(viewport.x * 0.2, middle))
+	scene._pointer_move(Vector2(viewport.x * 0.8, middle))
+	var back: Array = scene._world_dot_bleed(viewport)
+	scene._pointer_up(Vector2(viewport.x * 0.8, middle))
+	_check(back.size() == 2 and back[1].x < back[0].x, "heading back bleeds the dot leftwards")
+
+	scene._show_world(0)
+	scene._pointer_down(Vector2(viewport.x * 0.8, middle))
+	scene._pointer_move(Vector2(viewport.x * 0.2, middle))
+	var ahead: Array = scene._world_dot_bleed(viewport)
+	scene._pointer_up(Vector2(viewport.x * 0.2, middle))
+	_check(ahead.size() == 2 and ahead[1].x > ahead[0].x, "heading on bleeds the dot rightwards")
+
+	# the ends of the row give a sliver and no more, so a dead end says so early
 	scene.screen = "worlds"
 	scene._show_world(0)
+	scene._pointer_down(Vector2(viewport.x * 0.1, middle))
+	scene._pointer_move(Vector2(viewport.x * 0.9, middle))
+	_check(scene.world_scroll < 0.0 and scene.world_scroll >= -0.08, "the first world gives only a sliver when pulled past (%.2f)" % scene.world_scroll)
+	scene._pointer_up(Vector2(viewport.x * 0.9, middle))
+	_check(scene.world_index == 0, "pulling past the first world stays on it")
+
+	var last := float(worlds.size() - 1)
+	scene._show_world(worlds.size() - 1)
+	scene._pointer_down(Vector2(viewport.x * 0.9, middle))
+	scene._pointer_move(Vector2(viewport.x * 0.1, middle))
+	_check(scene.world_scroll > last and scene.world_scroll <= last + 0.08, "the last world gives only a sliver when pulled past (%.2f)" % scene.world_scroll)
+	scene._pointer_up(Vector2(viewport.x * 0.1, middle))
+	_check(scene.world_index == worlds.size() - 1, "pulling past the last world stays on it")
+
+	scene.screen = "worlds"
+	scene._show_world(0)
+
+## Drags across the screen: down at `from`, partway along on the way, then up at `to`, which
+## is what turns a page.
+func _swipe_scene(scene: Control, from: Vector2, to: Vector2) -> void:
+	scene._pointer_down(from)
+	scene._pointer_move(from.lerp(to, 0.5))
+	scene._pointer_up(to)
 
 func _tap_world_card(scene: Control, index: int) -> void:
 	scene._show_world(index)
