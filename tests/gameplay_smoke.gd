@@ -554,23 +554,23 @@ func _check_persistence(scene: Control, worlds: Array) -> void:
 	_check(scene.total_stars() > 0, "stars are totalled across worlds (%d)" % scene.total_stars())
 	# the switches in the settings are kept with the rest of the save
 	var was_music: bool = scene.music_on
-	var was_vfx: bool = scene.vfx_on
+	var was_sfx: bool = scene.sfx_on
 	scene.set_music_enabled(false)
-	scene.set_vfx_enabled(false)
+	scene.set_sfx_enabled(false)
 	var reloaded: Control = load("res://scenes/main.tscn").instantiate()
 	reloaded.progress_path = TEST_PROGRESS_PATH
 	root.add_child(reloaded)
 	_check(reloaded.total_stars() == scene.total_stars(), "stars survive a reload")
 	_check(reloaded.world_stars(0) > 0 and reloaded.world_stars(1) > 0 and reloaded.world_stars(2) > 0, "each world keeps its own stars")
-	_check(not reloaded.music_on and not reloaded.vfx_on, "the music and effects switches survive a reload")
+	_check(not reloaded.music_on and not reloaded.sfx_on, "the music and sfx switches survive a reload")
 	_check(reloaded.music_track < 0, "a save with the music off starts silent (%d)" % reloaded.music_track)
 	root.remove_child(reloaded)
 	reloaded.free()
 	scene.set_music_enabled(was_music)
-	scene.set_vfx_enabled(was_vfx)
+	scene.set_sfx_enabled(was_sfx)
 
 ## The music: one track per world, following the world on show, and the settings menu that
-## carries the switches for it and for the effects.
+## carries the switches for it and for the sound effects.
 func _check_music(scene: Control) -> void:
 	_check(scene.music_streams.size() == scene.MUSIC_TRACKS.size(), "every world has its own track (%d of %d)" % [scene.music_streams.size(), scene.MUSIC_TRACKS.size()])
 	scene.screen = "worlds"
@@ -588,7 +588,7 @@ func _check_music(scene: Control) -> void:
 	scene.open_settings()
 	_check(scene.settings_open, "the cog opens the settings")
 	var rows: Dictionary = scene._settings_rows(scene.get_viewport_rect().size)
-	_check(rows.has("music_switch") and rows.has("vfx_switch") and rows.has("done"), "the menu carries a switch for the music, one for the effects and a way out")
+	_check(rows.has("music_switch") and rows.has("sfx_switch") and rows.has("done"), "the menu carries a switch for the music, one for the sfx and a way out")
 	scene.close_settings()
 	_check(not scene.settings_open, "and it closes again")
 	scene.screen = "levels"

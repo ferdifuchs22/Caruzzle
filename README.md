@@ -462,13 +462,13 @@ A cog in the bottom-right corner of the world select and of the level select ope
 **settings** (`_settings_button_rect`, `_draw_settings_button`). The cog is drawn from its own
 points (`_draw_gear`) - a toothed wheel with the hole punched in the button's face colour -
 rather than stamped from a small pixel pattern, which at button size only ever reads as a
-circle. The menu is a card over the screen with a switch for the music and one for the effects
-(`_draw_toggle`), and a **DONE** button, drawn by `_draw_settings`. Tapping anywhere off the
-card closes it too. Both switches are kept in the same config file as the progress (`settings`
-section), so they survive a restart. The music switch fades the music out and remembers not to
-bring it back on a later world change; the effects switch is stored the same way for the
-effects to come - nothing reads it yet. The menu is reachable only from the two selection
-screens, never over a level being played (`settings_available`).
+circle. The menu is a card over the screen with a switch for the music and one for the sound
+effects, **SFX** (`_draw_toggle`), and a **DONE** button, drawn by `_draw_settings`. Tapping
+anywhere off the card closes it too. Both switches are kept in the same config file as the
+progress (`settings` section), so they survive a restart. The music switch fades the music out
+and remembers not to bring it back on a later world change; the SFX switch is stored the same
+way for the sound effects to come - nothing reads it yet. The menu is reachable only from the
+two selection screens, never over a level being played (`settings_available`).
 
 The headless test runs have no one to listen, and a playback started there outlives the run, so
 the music is only ever put on the player's stream in them (`headless_audio`) - everything that

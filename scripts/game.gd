@@ -324,7 +324,7 @@ const MUSIC_SILENT := -60.0
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := true
+var playtest_unlock_all := false
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
@@ -383,10 +383,10 @@ var music_player: AudioStreamPlayer
 var music_streams: Array = []
 var music_tween: Tween
 ## Which world's track is on the player, -1 for none, and whether the player wants music and
-## effects at all. Both are kept in the progress file.
+## sound effects at all. Both are kept in the progress file.
 var music_track := -1
 var music_on := true
-var vfx_on := true
+var sfx_on := true
 ## Whether the settings menu is up over the world select or the level select.
 var settings_open := false
 ## The world select is a sideways carousel: `world_scroll` is the world under the middle of
@@ -522,8 +522,8 @@ func set_music_enabled(value: bool) -> void:
 	_update_music()
 	_save_progress()
 
-func set_vfx_enabled(value: bool) -> void:
-	vfx_on = value
+func set_sfx_enabled(value: bool) -> void:
+	sfx_on = value
 	_save_progress()
 
 ## Whether the settings menu can be opened from where the player is: the world select and a
@@ -1369,7 +1369,7 @@ func _draw_gear(rect: Rect2, colour: Color, face: Color) -> void:
 	draw_circle(centre, outer * 0.30, face)
 
 ## The settings menu: a card over the screen with a switch for the music and one for the
-## effects, and a button to put it away again.
+## sound effects, and a button to put it away again.
 func _draw_settings(viewport: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport), Color("#06101a", 0.72))
 	var panel := _settings_panel_rect(viewport)
@@ -1381,12 +1381,13 @@ func _draw_settings(viewport: Vector2) -> void:
 	var title_pixel := _pixel_fit(title, panel.size.x * 0.075, panel.size.x * 0.7)
 	_draw_pixel_text_at_centre(title, panel.get_center().x, panel.position.y + panel.size.y * 0.09, title_pixel, Color("#f7f1e4"))
 
-	for key in ["music", "vfx"]:
+	# both labels are set at the size the longer one fits, so they read as a pair
+	var label_pixel := _pixel_fit("MUSIC", panel.size.y * 0.085, rows["music"].size.x * 0.46)
+	for key in ["music", "sfx"]:
 		var row: Rect2 = rows[key]
-		var label := "MUSIC" if key == "music" else "EFFECTS"
-		var label_pixel := _pixel_fit(label, row.size.y * 0.42, row.size.x * 0.46)
+		var label := "MUSIC" if key == "music" else "SFX"
 		_draw_pixel_text(label, row.position.x, row.get_center().y - float(GLYPH_HEIGHT) * label_pixel * 0.5, label_pixel, Color("#f7f1e4"))
-		_draw_toggle(rows[key + "_switch"], bool(music_on) if key == "music" else bool(vfx_on))
+		_draw_toggle(rows[key + "_switch"], bool(music_on) if key == "music" else bool(sfx_on))
 
 	var done: Rect2 = rows["done"]
 	_draw_road_button(done, Color("#38b764"), Color("#a7e86b"))
@@ -1414,12 +1415,12 @@ func _settings_rows(viewport: Vector2) -> Dictionary:
 	var left := panel.position.x + inset
 	var right := panel.end.x - inset
 	var music_y := panel.position.y + panel.size.y * 0.31
-	var vfx_y := panel.position.y + panel.size.y * 0.50
+	var sfx_y := panel.position.y + panel.size.y * 0.50
 	return {
 		"music": Rect2(Vector2(left, music_y), Vector2(right - left, switch.y)),
 		"music_switch": Rect2(Vector2(right - switch.x, music_y), switch),
-		"vfx": Rect2(Vector2(left, vfx_y), Vector2(right - left, switch.y)),
-		"vfx_switch": Rect2(Vector2(right - switch.x, vfx_y), switch),
+		"sfx": Rect2(Vector2(left, sfx_y), Vector2(right - left, switch.y)),
+		"sfx_switch": Rect2(Vector2(right - switch.x, sfx_y), switch),
 		"done": Rect2(Vector2(panel.get_center().x - panel.size.x * 0.2, panel.position.y + panel.size.y * 0.68), Vector2(panel.size.x * 0.4, panel.size.y * 0.13)),
 	}
 
@@ -3651,8 +3652,8 @@ func _handle_settings_tap(position: Vector2, viewport: Vector2) -> void:
 			set_music_enabled(not music_on)
 			queue_redraw()
 			return
-		if rows["vfx"].has_point(position) or rows["vfx_switch"].has_point(position):
-			set_vfx_enabled(not vfx_on)
+		if rows["sfx"].has_point(position) or rows["sfx_switch"].has_point(position):
+			set_sfx_enabled(not sfx_on)
 			queue_redraw()
 			return
 		if rows["done"].has_point(position):
@@ -3914,7 +3915,8 @@ func _load_progress() -> void:
 		for key in unlocked.keys():
 			world_unlocked[str(key)] = int(unlocked[key])
 	music_on = bool(config.get_value("settings", "music", true))
-	vfx_on = bool(config.get_value("settings", "vfx", true))
+	# saves written before the effects switch was called SFX keep their setting under "vfx"
+	sfx_on = bool(config.get_value("settings", "sfx", config.get_value("settings", "vfx", true)))
 
 ## Older saves stored a single flat level list, so a bare index belongs to world 1.
 func _migrate_key(key: Variant) -> String:
@@ -3938,7 +3940,7 @@ func _save_progress() -> void:
 		unlocked[str(key)] = int(world_unlocked[key])
 	config.set_value("progress", "unlocked", unlocked)
 	config.set_value("settings", "music", music_on)
-	config.set_value("settings", "vfx", vfx_on)
+	config.set_value("settings", "sfx", sfx_on)
 	var error := config.save(progress_path)
 	if error != OK:
 		push_error("Could not save level progress: %s" % error_string(error))
