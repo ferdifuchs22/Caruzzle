@@ -306,6 +306,20 @@ const LOCK_ICON := [
 	"###.###",
 	"#######",
 ]
+## The cog that opens the settings from the world select and the level select is drawn from
+## its own points by `_draw_gear`, so it needs no pattern here.
+## The music: one track per world, played over the world select, the level select and the
+## levels themselves, whichever world is on show.
+const MUSIC_TRACKS := [
+	"res://assets/audio/music/village.mp3",
+	"res://assets/audio/music/town.mp3",
+	"res://assets/audio/music/city.mp3",
+]
+## How loud the music plays, and how long it takes to fade in or out when the world changes or
+## the player turns it off and on. `MUSIC_SILENT` is far enough down to be inaudible.
+const MUSIC_VOLUME := -6.0
+const MUSIC_FADE := 0.7
+const MUSIC_SILENT := -60.0
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
@@ -364,6 +378,17 @@ var move_history: Array = []
 var data_error := ""
 var progress_path := "user://progress.cfg"
 var city_texture: Texture2D
+## The music: one player, swapping between the worlds' tracks as the world changes.
+var music_player: AudioStreamPlayer
+var music_streams: Array = []
+var music_tween: Tween
+## Which world's track is on the player, -1 for none, and whether the player wants music and
+## effects at all. Both are kept in the progress file.
+var music_track := -1
+var music_on := true
+var vfx_on := true
+## Whether the settings menu is up over the world select or the level select.
+var settings_open := false
 ## The world select is a sideways carousel: `world_scroll` is the world under the middle of
 ## the screen, counting fractionally while a swipe drags the pages along.
 var world_scroll := 0.0
@@ -403,9 +428,11 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	city_texture = load(CITY_MAP)
 	_load_vehicle_textures()
+	_load_music()
 	_load_progress()
 	_start_tap_pulse()
 	_start_world_traffic()
+	_update_music()
 	for w in range(worlds.size()):
 		var list: Array = worlds[w]["levels"]
 		for index in range(list.size()):
@@ -415,6 +442,103 @@ func _ready() -> void:
 				data_error += "\n" if not data_error.is_empty() else ""
 				data_error += message_text
 				push_error(message_text)
+	queue_redraw()
+
+## Lets the music go when the screen is torn down, so no playback is left holding a track open.
+func _exit_tree() -> void:
+	if music_tween != null and music_tween.is_valid():
+		music_tween.kill()
+	if music_player != null and is_instance_valid(music_player):
+		music_player.stop()
+		music_player.stream = null
+	music_streams.clear()
+
+# --- music and settings ------------------------------------------------------
+
+## The player the music plays through, and the three tracks loaded behind it with looping on,
+## so a world's music never stops part way through a level.
+func _load_music() -> void:
+	music_player = AudioStreamPlayer.new()
+	music_player.name = "Music"
+	music_player.bus = "Master"
+	music_player.volume_db = MUSIC_SILENT
+	add_child(music_player)
+	music_streams.clear()
+	for path in MUSIC_TRACKS:
+		var stream: AudioStream = load(path)
+		if stream == null:
+			push_error("Missing music track: %s" % path)
+			continue
+		if stream is AudioStreamMP3:
+			stream.loop = true
+		elif stream is AudioStreamOggVorbis:
+			stream.loop = true
+		music_streams.append(stream)
+
+## Which world's music belongs on the screen on show: the world select's current world, the
+## world whose levels are open, or the world being played.
+func current_track() -> int:
+	return clampi(world_index, 0, mini(MUSIC_TRACKS.size(), music_streams.size()) - 1)
+
+## Brings the music into line with the screen: the world on show's track while the player
+## wants music, and silence while they do not.
+func _update_music() -> void:
+	_set_music(current_track() if music_on else -1)
+
+## Puts a track on the player, fading one out and the next in so a world change never cuts
+## the music short. `track` below zero means silence.
+func _set_music(track: int) -> void:
+	if music_player == null:
+		music_track = track
+		return
+	if track == music_track and (music_player.playing or track < 0):
+		return
+	music_track = track
+	if music_tween != null and music_tween.is_valid():
+		music_tween.kill()
+	if track < 0 or track >= music_streams.size():
+		if not music_player.playing:
+			return
+		music_tween = create_tween()
+		music_tween.tween_property(music_player, "volume_db", MUSIC_SILENT, MUSIC_FADE)
+		music_tween.tween_callback(music_player.stop)
+		return
+	music_player.stop()
+	music_player.stream = music_streams[track]
+	music_player.volume_db = MUSIC_SILENT
+	if not headless_audio():
+		music_player.play()
+		music_tween = create_tween()
+		music_tween.tween_property(music_player, "volume_db", MUSIC_VOLUME, MUSIC_FADE)
+
+## The headless runs the tests are made from have nobody to listen, and a playback started
+## there is left open when the run exits, so the music is only ever put on the player's
+## stream in them - everything that decides what should be playing still runs.
+func headless_audio() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+func set_music_enabled(value: bool) -> void:
+	music_on = value
+	_update_music()
+	_save_progress()
+
+func set_vfx_enabled(value: bool) -> void:
+	vfx_on = value
+	_save_progress()
+
+## Whether the settings menu can be opened from where the player is: the world select and a
+## world's level select carry the cog, a level under way does not.
+func settings_available() -> bool:
+	return screen == "worlds" or screen == "levels"
+
+func open_settings() -> void:
+	if not settings_available():
+		return
+	settings_open = true
+	queue_redraw()
+
+func close_settings() -> void:
+	settings_open = false
 	queue_redraw()
 
 # --- world and level accessors ----------------------------------------------
@@ -641,6 +765,8 @@ func _draw() -> void:
 		_draw_level_select(viewport)
 	else:
 		_draw_game(viewport)
+	if settings_open:
+		_draw_settings(viewport)
 
 ## The world map is one screen per world, over a city that runs the whole width of the row.
 ## The pages ride along with the finger, so the world on show slides off as the next one
@@ -662,6 +788,7 @@ func _draw_world_select(viewport: Vector2) -> void:
 			continue
 		_draw_world_page(index, viewport, offset)
 	_draw_world_dots(viewport)
+	_draw_settings_button(viewport)
 	# while the pages sit still, the scenes either side are baked a frame at a time, so a
 	# swipe never has to wait for a city to be built mid-gesture
 	if world_settle_tween == null and not pointer_active:
@@ -1205,6 +1332,97 @@ func _draw_world_dots(viewport: Vector2) -> void:
 func _draw_level_dots(viewport: Vector2) -> void:
 	_draw_page_dots(viewport, page_count(), level_scroll, level_scroll_dir, viewport.y * 0.965, Color(CITY_INK, 0.3), CITY_INK)
 
+## The cog that opens the settings, in the page's bottom-right corner - clear of the title and
+## of the world's name, and of the page dots which mark the middle of the foot.
+func _settings_button_rect(viewport: Vector2) -> Rect2:
+	var margin := viewport.x * 0.045
+	var size := viewport.x * 0.10
+	return Rect2(Vector2(viewport.x - margin - size, viewport.y - margin - size), Vector2.ONE * size)
+
+## The cog that opens the settings, cut from the road's own materials so it sits with the rest
+## of the controls. It follows the world on show, so it is a dirt tile in the village and
+## asphalt in the city.
+func _draw_settings_button(viewport: Vector2) -> void:
+	var button := _settings_button_rect(viewport)
+	_draw_road_button(button)
+	_draw_gear(button, _play_ink(), _play_road())
+
+## A cog: a toothed wheel with a hole through the middle. It is built from its points rather
+## than stamped from a few pixels, so the teeth stay teeth at any button size - a hand-drawn
+## pattern this small only ever reads as a circle. The hole is punched in the face colour the
+## gear is drawn on, so it works on the village's dirt and the city's asphalt alike.
+func _draw_gear(rect: Rect2, colour: Color, face: Color) -> void:
+	var centre := rect.get_center()
+	var outer := minf(rect.size.x, rect.size.y) * 0.40
+	var root := outer * 0.74
+	var teeth := 8
+	# each tooth is a flat-topped lug standing on a round root
+	var points := PackedVector2Array()
+	var span := TAU / float(teeth)
+	for tooth in range(teeth):
+		var base := span * float(tooth)
+		points.append(centre + Vector2(cos(base), sin(base)) * root)
+		points.append(centre + Vector2(cos(base + span * 0.12), sin(base + span * 0.12)) * outer)
+		points.append(centre + Vector2(cos(base + span * 0.38), sin(base + span * 0.38)) * outer)
+		points.append(centre + Vector2(cos(base + span * 0.5), sin(base + span * 0.5)) * root)
+	draw_colored_polygon(points, colour)
+	draw_circle(centre, outer * 0.30, face)
+
+## The settings menu: a card over the screen with a switch for the music and one for the
+## effects, and a button to put it away again.
+func _draw_settings(viewport: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, viewport), Color("#06101a", 0.72))
+	var panel := _settings_panel_rect(viewport)
+	var radius := panel.size.x * 0.08
+	_draw_road_surface(panel, radius, maxf(3.0, panel.size.x * 0.012), Color("#101a26", 0.98), Color("#ffd9a8", 0.9))
+	var rows := _settings_rows(viewport)
+
+	var title := "SETTINGS"
+	var title_pixel := _pixel_fit(title, panel.size.x * 0.075, panel.size.x * 0.7)
+	_draw_pixel_text_at_centre(title, panel.get_center().x, panel.position.y + panel.size.y * 0.09, title_pixel, Color("#f7f1e4"))
+
+	for key in ["music", "vfx"]:
+		var row: Rect2 = rows[key]
+		var label := "MUSIC" if key == "music" else "EFFECTS"
+		var label_pixel := _pixel_fit(label, row.size.y * 0.42, row.size.x * 0.46)
+		_draw_pixel_text(label, row.position.x, row.get_center().y - float(GLYPH_HEIGHT) * label_pixel * 0.5, label_pixel, Color("#f7f1e4"))
+		_draw_toggle(rows[key + "_switch"], bool(music_on) if key == "music" else bool(vfx_on))
+
+	var done: Rect2 = rows["done"]
+	_draw_road_button(done, Color("#38b764"), Color("#a7e86b"))
+	_draw_pixel_text_in("DONE", done, Color("#10281a"))
+
+## A switch, drawn as a pill with the knob at the end the switch is set to: warm gold for on,
+## the quiet slate of the level screen's secondary buttons for off.
+func _draw_toggle(rect: Rect2, on: bool) -> void:
+	_draw_road_surface(rect, rect.size.y * 0.5, maxf(2.0, rect.size.y * 0.12),
+		Color("#f6c453") if on else Color("#2b3648"), Color("#ffd9a8") if on else Color("#5d6b82"))
+	var knob := rect.size.y * 0.72
+	var centre := Vector2(rect.end.x - rect.size.y * 0.5 if on else rect.position.x + rect.size.y * 0.5, rect.get_center().y)
+	draw_circle(centre, knob * 0.5, Color("#10281a") if on else Color("#97a6bd"))
+
+## Where the settings card stands and where its switches sit inside it.
+func _settings_panel_rect(viewport: Vector2) -> Rect2:
+	var width := minf(viewport.x * 0.8, viewport.y * 0.62)
+	var height := viewport.y * 0.40
+	return Rect2(Vector2((viewport.x - width) * 0.5, viewport.y * 0.30), Vector2(width, height))
+
+func _settings_rows(viewport: Vector2) -> Dictionary:
+	var panel := _settings_panel_rect(viewport)
+	var inset := panel.size.x * 0.10
+	var switch := Vector2(panel.size.x * 0.19, panel.size.y * 0.085)
+	var left := panel.position.x + inset
+	var right := panel.end.x - inset
+	var music_y := panel.position.y + panel.size.y * 0.31
+	var vfx_y := panel.position.y + panel.size.y * 0.50
+	return {
+		"music": Rect2(Vector2(left, music_y), Vector2(right - left, switch.y)),
+		"music_switch": Rect2(Vector2(right - switch.x, music_y), switch),
+		"vfx": Rect2(Vector2(left, vfx_y), Vector2(right - left, switch.y)),
+		"vfx_switch": Rect2(Vector2(right - switch.x, vfx_y), switch),
+		"done": Rect2(Vector2(panel.get_center().x - panel.size.x * 0.2, panel.position.y + panel.size.y * 0.68), Vector2(panel.size.x * 0.4, panel.size.y * 0.13)),
+	}
+
 ## A row of dots marking the page on show. The active dot bleeds into a capsule reaching
 ## for the dot being navigated to, and stays solid the whole way, so a swipe reads as one
 ## dot stretching into the next rather than two dots fading through grey.
@@ -1260,6 +1478,7 @@ func _show_world(index: int) -> void:
 	world_index = clampi(index, 0, maxi(0, worlds.size() - 1))
 	world_scroll = float(world_index)
 	_stop_world_settle()
+	_update_music()
 	queue_redraw()
 
 ## Drag the world pages along with the finger. The row's ends give only a sliver, so a swipe
@@ -1288,6 +1507,7 @@ func _end_world_swipe(position: Vector2) -> void:
 func _settle_world(target: float) -> void:
 	world_index = int(roundf(target))
 	_stop_world_settle()
+	_update_music()
 	if is_equal_approx(world_scroll, target):
 		world_scroll = target
 		queue_redraw()
@@ -1335,6 +1555,7 @@ func _draw_level_select(viewport: Vector2) -> void:
 	_draw_level_header(viewport)
 	if page_count() > 1:
 		_draw_level_dots(viewport)
+	_draw_settings_button(viewport)
 	# while the pages sit still, their neighbours are baked a frame at a time, so a swipe
 	# never has to wait for a city to be built mid-gesture
 	if level_settle_tween == null and not pointer_active:
@@ -2389,14 +2610,16 @@ func _draw_pixel_text_at_centre(value: String, centre_x: float, top: float, pixe
 	var width := _pixel_text_size(value, 1.0).x * pixel
 	_draw_pixel_text(value, centre_x - width * 0.5, top, pixel, colour)
 
-## A pixel-art icon centred in `rect`, scaled so the pattern covers `coverage` of it.
+## A pixel-art icon centred in `rect`, scaled so the pattern covers `coverage` of it. The cell
+## size is rounded down to whole pixels, so every icon stays crisp rather than having some of
+## its pixels a fraction wider than others.
 func _draw_pixel_icon(icon: Array, rect: Rect2, colour: Color, coverage := 0.54) -> void:
 	var rows := icon.size()
 	if rows == 0:
 		return
 	var columns := str(icon[0]).length()
-	var pixel := minf(rect.size.x * coverage / float(columns), rect.size.y * coverage / float(rows))
-	var origin := rect.get_center() - Vector2(float(columns), float(rows)) * pixel * 0.5
+	var pixel := maxf(1.0, floorf(minf(rect.size.x * coverage / float(columns), rect.size.y * coverage / float(rows))))
+	var origin := (rect.get_center() - Vector2(float(columns), float(rows)) * pixel * 0.5).round()
 	for row in range(rows):
 		var line := str(icon[row])
 		for column in range(line.length()):
@@ -3218,6 +3441,9 @@ func _pointer_down(position: Vector2) -> void:
 	pointer_origin = position
 	dragging_block = -1
 	drag_pending = false
+	if settings_open:
+		# the menu has the touch; nothing on the screen beneath it moves
+		return
 	if screen == "worlds":
 		# catch the pages where they are; a page turn already under way lands first, so a
 		# touch during it cannot drag the pages back the way they came
@@ -3247,6 +3473,8 @@ func _pointer_down(position: Vector2) -> void:
 	drag_delivered = delivered.duplicate()
 
 func _pointer_move(position: Vector2) -> void:
+	if settings_open:
+		return
 	if screen == "worlds":
 		if pointer_active:
 			_drag_world(position)
@@ -3360,6 +3588,13 @@ func _settle_exit() -> void:
 func _pointer_up(position: Vector2) -> void:
 	if not pointer_active:
 		return
+	if settings_open:
+		# a tap on the menu is all it takes; nothing was dragged
+		if pointer_origin.distance_to(position) < 14.0:
+			_handle_tap(position)
+		pointer_active = false
+		queue_redraw()
+		return
 	if dragging_block >= 0:
 		var cell_size := _board_rect(get_viewport_rect().size).size.x / BOARD_SIZE
 		if PuzzleRules.is_taxi(current_blocks[dragging_block]):
@@ -3407,8 +3642,32 @@ func _drive_taxi(index: int, sign: int) -> bool:
 	queue_redraw()
 	return true
 
+## Taps inside the settings card: the two switches, the button that puts it away, and
+## anywhere off the card, which closes it the way a menu should.
+func _handle_settings_tap(position: Vector2, viewport: Vector2) -> void:
+	var rows := _settings_rows(viewport)
+	if _settings_panel_rect(viewport).has_point(position):
+		if rows["music"].has_point(position) or rows["music_switch"].has_point(position):
+			set_music_enabled(not music_on)
+			queue_redraw()
+			return
+		if rows["vfx"].has_point(position) or rows["vfx_switch"].has_point(position):
+			set_vfx_enabled(not vfx_on)
+			queue_redraw()
+			return
+		if rows["done"].has_point(position):
+			close_settings()
+		return
+	close_settings()
+
 func _handle_tap(position: Vector2) -> void:
 	var viewport := get_viewport_rect().size
+	if settings_open:
+		_handle_settings_tap(position, viewport)
+		return
+	if settings_available() and _settings_button_rect(viewport).has_point(position):
+		open_settings()
+		return
 	if screen == "worlds":
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
 			level_index = 0
@@ -3654,6 +3913,8 @@ func _load_progress() -> void:
 	if unlocked is Dictionary:
 		for key in unlocked.keys():
 			world_unlocked[str(key)] = int(unlocked[key])
+	music_on = bool(config.get_value("settings", "music", true))
+	vfx_on = bool(config.get_value("settings", "vfx", true))
 
 ## Older saves stored a single flat level list, so a bare index belongs to world 1.
 func _migrate_key(key: Variant) -> String:
@@ -3676,6 +3937,8 @@ func _save_progress() -> void:
 	for key in world_unlocked.keys():
 		unlocked[str(key)] = int(world_unlocked[key])
 	config.set_value("progress", "unlocked", unlocked)
+	config.set_value("settings", "music", music_on)
+	config.set_value("settings", "vfx", vfx_on)
 	var error := config.save(progress_path)
 	if error != OK:
 		push_error("Could not save level progress: %s" % error_string(error))

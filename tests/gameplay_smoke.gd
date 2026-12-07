@@ -39,6 +39,7 @@ func _process(_delta: float) -> bool:
 
 	_check_star_thresholds(scene)
 	_check_world_rating(scene)
+	_check_music(scene)
 	_check_world_swiping(scene, worlds)
 	_check_world_gates(scene, worlds)
 	_check_level_map(scene)
@@ -551,13 +552,50 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 func _check_persistence(scene: Control, worlds: Array) -> void:
 	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "progress is written")
 	_check(scene.total_stars() > 0, "stars are totalled across worlds (%d)" % scene.total_stars())
+	# the switches in the settings are kept with the rest of the save
+	var was_music: bool = scene.music_on
+	var was_vfx: bool = scene.vfx_on
+	scene.set_music_enabled(false)
+	scene.set_vfx_enabled(false)
 	var reloaded: Control = load("res://scenes/main.tscn").instantiate()
 	reloaded.progress_path = TEST_PROGRESS_PATH
 	root.add_child(reloaded)
 	_check(reloaded.total_stars() == scene.total_stars(), "stars survive a reload")
 	_check(reloaded.world_stars(0) > 0 and reloaded.world_stars(1) > 0 and reloaded.world_stars(2) > 0, "each world keeps its own stars")
+	_check(not reloaded.music_on and not reloaded.vfx_on, "the music and effects switches survive a reload")
+	_check(reloaded.music_track < 0, "a save with the music off starts silent (%d)" % reloaded.music_track)
 	root.remove_child(reloaded)
 	reloaded.free()
+	scene.set_music_enabled(was_music)
+	scene.set_vfx_enabled(was_vfx)
+
+## The music: one track per world, following the world on show, and the settings menu that
+## carries the switches for it and for the effects.
+func _check_music(scene: Control) -> void:
+	_check(scene.music_streams.size() == scene.MUSIC_TRACKS.size(), "every world has its own track (%d of %d)" % [scene.music_streams.size(), scene.MUSIC_TRACKS.size()])
+	scene.screen = "worlds"
+	for index in range(mini(scene.music_streams.size(), scene.worlds.size())):
+		scene._show_world(index)
+		_check(scene.music_track == index, "world %d plays track %d (%d)" % [index + 1, index + 1, scene.music_track])
+	var was_on: bool = scene.music_on
+	scene.set_music_enabled(false)
+	_check(not scene.music_on and scene.music_track < 0, "turning the music off silences it")
+	scene.set_music_enabled(true)
+	_check(scene.music_on and scene.music_track == scene.current_track(), "turning it back on plays the world's track again")
+	scene.set_music_enabled(was_on)
+
+	_check(scene.settings_available(), "the settings open from the world select")
+	scene.open_settings()
+	_check(scene.settings_open, "the cog opens the settings")
+	var rows: Dictionary = scene._settings_rows(scene.get_viewport_rect().size)
+	_check(rows.has("music_switch") and rows.has("vfx_switch") and rows.has("done"), "the menu carries a switch for the music, one for the effects and a way out")
+	scene.close_settings()
+	_check(not scene.settings_open, "and it closes again")
+	scene.screen = "levels"
+	_check(scene.settings_available(), "the settings open from a world's level select")
+	scene.screen = "game"
+	_check(not scene.settings_available(), "and never over a level being played")
+	scene.screen = "worlds"
 
 ## The intro and the drive-off are animations; settle them so the board can be driven and
 ## the result can be checked without waiting on real time.

@@ -140,6 +140,7 @@ best score per level is stored per world, and the header totals them
 | `scripts/puzzle_rules.gd` | Shared movement and delivery rules (taxis, goal cars) used by the game and solver. |
 | `scripts/puzzle_solver.gd` | Rule-aware validation plus breadth-first search. |
 | `assets/sprites/vehicles/` | Top-down vehicle sprites (Civic, SUV, Bus, Taxi) from the MinZiin pack. |
+| `assets/audio/music/` | One looping track per world: `village.mp3`, `town.mp3`, `city.mp3`. |
 | `assets/sprites/branding/app_icon.png` | The app icon, named by `project.godot`'s `config/icon`. |
 | `tools/make_icon.gd` | Re-composes the app icon: the red Civic on its street. |
 | `tools/extract_vehicle_sprites.py` | Re-extracts the vehicle frames from the source pack. |
@@ -445,6 +446,33 @@ Copy one over the matching file in `assets/sprites/vehicles/` and it is picked u
 the next run. Keep the frame roughly 2:1 (cars) or 3-4:1 (buses) so it does not
 stretch badly; if a file is missing the game falls back to a plain coloured rectangle
 instead of failing.
+
+## Music and settings
+
+Each world has a track of its own, `assets/audio/music/village.mp3`, `town.mp3` and
+`city.mp3` (`MUSIC_TRACKS`), played looping through one `AudioStreamPlayer` the game makes for
+itself (`_load_music`). The track follows the world that is on show - the world select's
+current world, the world whose levels are open, the level being played - so the music never
+changes under the player as they move between the three screens of the same world
+(`current_track`, `_update_music`). A change fades the old track out and the new one in over
+`MUSIC_FADE` rather than cutting it (`_set_music`); asking for the track that is already
+playing does nothing, so opening a level or coming back to its list leaves the music running.
+
+A cog in the bottom-right corner of the world select and of the level select opens the
+**settings** (`_settings_button_rect`, `_draw_settings_button`). The cog is drawn from its own
+points (`_draw_gear`) - a toothed wheel with the hole punched in the button's face colour -
+rather than stamped from a small pixel pattern, which at button size only ever reads as a
+circle. The menu is a card over the screen with a switch for the music and one for the effects
+(`_draw_toggle`), and a **DONE** button, drawn by `_draw_settings`. Tapping anywhere off the
+card closes it too. Both switches are kept in the same config file as the progress (`settings`
+section), so they survive a restart. The music switch fades the music out and remembers not to
+bring it back on a later world change; the effects switch is stored the same way for the
+effects to come - nothing reads it yet. The menu is reachable only from the two selection
+screens, never over a level being played (`settings_available`).
+
+The headless test runs have no one to listen, and a playback started there outlives the run, so
+the music is only ever put on the player's stream in them (`headless_audio`) - everything that
+decides what should be playing still runs, which is what the smoke test checks.
 
 ## Controls
 
