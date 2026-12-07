@@ -315,6 +315,26 @@ const MUSIC_TRACKS := [
 	"res://assets/audio/music/town.mp3",
 	"res://assets/audio/music/city.mp3",
 ]
+## The short sounds the taps and swipes make. `select` is picking a world and leaving a level,
+## `swipe` turning a page, `press` opening the settings and working its buttons, `toggle` the
+## switches in the settings menu.
+const SFX_CLIPS := {
+	"select": "res://assets/audio/sfx/click1.ogg",
+	"swipe": "res://assets/audio/sfx/rollover6.ogg",
+	"press": "res://assets/audio/sfx/mouseclick1.ogg",
+	"toggle": "res://assets/audio/sfx/switch33.ogg",
+}
+## How many of the short sounds may be in the air at once, and how loud they play.
+const SFX_VOICES := 4
+const SFX_VOLUME := -4.0
+## The red Civic's own sounds: `start` as it drives onto the level list and `drive` as it pulls
+## away - over to a level the player picked, on to the next one, and out through the exit. They
+## are longer than the clicks, so they get players of their own rather than sharing the pool.
+const CAR_SFX := {
+	"start": "res://assets/audio/sfx/car_start.ogg",
+	"drive": "res://assets/audio/sfx/car_drive.ogg",
+}
+const CAR_SFX_VOLUME := -3.0
 ## How loud the music plays, and how long it takes to fade in or out when the world changes or
 ## the player turns it off and on. `MUSIC_SILENT` is far enough down to be inaudible.
 const MUSIC_VOLUME := -6.0
@@ -382,6 +402,15 @@ var city_texture: Texture2D
 var music_player: AudioStreamPlayer
 var music_streams: Array = []
 var music_tween: Tween
+## The short sounds, on a handful of players so a tap during another sound is still heard.
+var sfx_clips: Dictionary = {}
+var sfx_players: Array = []
+var sfx_next := 0
+## The car's own two sounds and the player each of them drives.
+var car_clips: Dictionary = {}
+var car_players: Dictionary = {}
+## Which of the car's sounds was asked for last, so the tests can follow it.
+var car_sfx_last := ""
 ## Which world's track is on the player, -1 for none, and whether the player wants music and
 ## sound effects at all. Both are kept in the progress file.
 var music_track := -1
@@ -429,6 +458,7 @@ func _ready() -> void:
 	city_texture = load(CITY_MAP)
 	_load_vehicle_textures()
 	_load_music()
+	_load_sfx()
 	_load_progress()
 	_start_tap_pulse()
 	_start_world_traffic()
@@ -444,7 +474,8 @@ func _ready() -> void:
 				push_error(message_text)
 	queue_redraw()
 
-## Lets the music go when the screen is torn down, so no playback is left holding a track open.
+## Lets the music and the short sounds go when the screen is torn down, so no playback is left
+## holding a track open.
 func _exit_tree() -> void:
 	if music_tween != null and music_tween.is_valid():
 		music_tween.kill()
@@ -452,6 +483,19 @@ func _exit_tree() -> void:
 		music_player.stop()
 		music_player.stream = null
 	music_streams.clear()
+	for player in sfx_players:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	sfx_players.clear()
+	sfx_clips.clear()
+	for player in car_players.values():
+		var car_player: AudioStreamPlayer = player
+		if is_instance_valid(car_player):
+			car_player.stop()
+			car_player.stream = null
+	car_players.clear()
+	car_clips.clear()
 
 # --- music and settings ------------------------------------------------------
 
@@ -512,10 +556,81 @@ func _set_music(track: int) -> void:
 		music_tween.tween_property(music_player, "volume_db", MUSIC_VOLUME, MUSIC_FADE)
 
 ## The headless runs the tests are made from have nobody to listen, and a playback started
-## there is left open when the run exits, so the music is only ever put on the player's
-## stream in them - everything that decides what should be playing still runs.
+## there is left open when the run exits, so the music and the short sounds are only ever put
+## on their players' streams in them - everything that decides what should be heard still runs.
 func headless_audio() -> bool:
 	return DisplayServer.get_name() == "headless"
+
+## The short sounds, loaded once and played on a small pool of players so a tap that lands
+## while another sound is still ringing is heard rather than swallowed.
+func _load_sfx() -> void:
+	sfx_clips.clear()
+	for key in SFX_CLIPS.keys():
+		var stream: AudioStream = load(str(SFX_CLIPS[key]))
+		if stream == null:
+			push_error("Missing sound effect: %s" % str(SFX_CLIPS[key]))
+			continue
+		sfx_clips[key] = stream
+	sfx_players.clear()
+	for voice in range(SFX_VOICES):
+		var player := AudioStreamPlayer.new()
+		player.name = "Sfx%d" % voice
+		player.bus = "Master"
+		player.volume_db = SFX_VOLUME
+		add_child(player)
+		sfx_players.append(player)
+	car_clips.clear()
+	car_players.clear()
+	for key in CAR_SFX.keys():
+		var stream: AudioStream = load(str(CAR_SFX[key]))
+		if stream == null:
+			push_error("Missing car sound: %s" % str(CAR_SFX[key]))
+			continue
+		car_clips[key] = stream
+		var car_player := AudioStreamPlayer.new()
+		car_player.name = "Car_%s" % key
+		car_player.bus = "Master"
+		car_player.volume_db = CAR_SFX_VOLUME
+		add_child(car_player)
+		car_players[key] = car_player
+
+## One of the car's own sounds - `start` as it drives onto the level list, `drive` as it pulls
+## away to a level or out through the exit. A sound already playing is left to play out rather
+## than being restarted, and anything else the car was saying is cut off first.
+func play_car_sfx(key: String) -> void:
+	if not sfx_on:
+		return
+	var player: AudioStreamPlayer = car_players.get(key)
+	var stream: AudioStream = car_clips.get(key)
+	if player == null or stream == null:
+		return
+	if player.playing:
+		return
+	for other in car_players.keys():
+		var playing: AudioStreamPlayer = car_players[other]
+		if playing.playing:
+			playing.stop()
+	player.stream = stream
+	player.volume_db = CAR_SFX_VOLUME
+	car_sfx_last = key
+	if not headless_audio():
+		player.play()
+
+## Plays one of the short sounds: `select` for picking a world or leaving a level, `swipe` for
+## turning a page, `press` for the settings and the level's own buttons, `toggle` for the
+## switches. Does nothing while the player has turned the sound effects off.
+func play_sfx(key: String) -> void:
+	if not sfx_on or sfx_clips.is_empty() or sfx_players.is_empty():
+		return
+	var stream: AudioStream = sfx_clips.get(key)
+	if stream == null:
+		return
+	var player: AudioStreamPlayer = sfx_players[sfx_next % sfx_players.size()]
+	sfx_next = (sfx_next + 1) % sfx_players.size()
+	player.stream = stream
+	player.volume_db = SFX_VOLUME
+	if not headless_audio():
+		player.play()
 
 func set_music_enabled(value: bool) -> void:
 	music_on = value
@@ -535,6 +650,7 @@ func open_settings() -> void:
 	if not settings_available():
 		return
 	settings_open = true
+	play_sfx("press")
 	queue_redraw()
 
 func close_settings() -> void:
@@ -643,6 +759,13 @@ func _set_level_page(page: int, animate := true) -> void:
 	var landed := page != level_page
 	level_page = clampi(page, 0, page_count() - 1)
 	_stop_level_settle()
+	if landed and animate:
+		# turning the pages of the street sounds the same as turning the worlds, and the car
+		# drives onto the page that comes in - unless its first level is still shut, in which
+		# case no car drives on and there is nothing to hear
+		play_sfx("swipe")
+		if _street_car_open():
+			play_car_sfx("drive")
 	if landed or not animate:
 		_start_street_car()
 	if not animate:
@@ -687,11 +810,18 @@ func _start_street_car() -> void:
 		street_car_tween.tween_method(_set_street_car, STREET_CAR_ENTRY, STREET_CAR_PARK, STREET_CAR_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	queue_redraw()
 
+## The car's engine as it drives onto the level list, for the moments the list is opened rather
+## than one of its pages turned - and only when the car really does drive on.
+func _announce_street_car() -> void:
+	if _street_car_open():
+		play_car_sfx("start")
+
 ## The car drives over to a level's stop, and the level opens when it gets there.
 func _drive_to_level(index: int) -> void:
 	if screen != "levels":
 		return
 	_stop_street_car()
+	play_car_sfx("drive")
 	street_car_level = index
 	street_car_goal = maxf(0.0, level_stop_progress(index - page_start()) - STREET_CAR_PULL_UP)
 	var run := clampf(STREET_CAR_DRIVE_SPEED * absf(street_car_goal - street_car), STREET_CAR_DRIVE_MIN, STREET_CAR_DRIVE_MAX)
@@ -1506,9 +1636,12 @@ func _end_world_swipe(position: Vector2) -> void:
 	_settle_world(target)
 
 func _settle_world(target: float) -> void:
+	var moved := int(roundf(target)) != world_index
 	world_index = int(roundf(target))
 	_stop_world_settle()
 	_update_music()
+	if moved:
+		play_sfx("swipe")
 	if is_equal_approx(world_scroll, target):
 		world_scroll = target
 		queue_redraw()
@@ -2773,6 +2906,8 @@ func _has_next_level() -> bool:
 
 func _win_primary() -> void:
 	if _has_next_level():
+		# the next level's red Civic drives in from the street
+		play_car_sfx("drive")
 		_start_level(level_index + 1)
 		return
 	var next := level_index + 1
@@ -2780,6 +2915,7 @@ func _win_primary() -> void:
 		_show_page(level_page_for(next))
 	screen = "levels"
 	_start_street_car()
+	_announce_street_car()
 	queue_redraw()
 
 func rule_hint() -> String:
@@ -3539,6 +3675,8 @@ func _start_exit(index: int) -> void:
 	var cell := board.size.x / float(BOARD_SIZE)
 	var block: Dictionary = current_blocks[index]
 	var horizontal := bool(block["horizontal"])
+	# the goal car has reached its finish line: it pulls away and out of the level
+	play_car_sfx("drive")
 	var room := viewport.x - board.end.x if horizontal else viewport.y - board.end.y
 	exit_slides[index] = {"travel": ceilf(room / cell) + float(int(block["length"])) + 2.0, "progress": 0.0}
 	var running: Tween = exit_tweens.get(index)
@@ -3606,6 +3744,7 @@ func _pointer_up(position: Vector2) -> void:
 		else:
 			_apply_drag(roundi(drag_offset / cell_size))
 			if drag_pending:
+				play_sfx("swipe")
 				move_history.append({"from": {dragging_block: int(drag_start_positions[dragging_block])}, "delivered": drag_delivered})
 		drag_pending = false
 		drag_offset = 0.0
@@ -3635,6 +3774,7 @@ func _drive_taxi(index: int, sign: int) -> bool:
 	var target := PuzzleRules.taxi_target(current_blocks, positions, index, sign, delivered)
 	if target == anchor:
 		return false
+	play_sfx("swipe")
 	move_history.append({"from": {index: anchor}, "delivered": delivered.duplicate()})
 	PuzzleRules.set_anchor(block, target)
 	_play_undo(positions, TAXI_TIME)
@@ -3649,14 +3789,23 @@ func _handle_settings_tap(position: Vector2, viewport: Vector2) -> void:
 	var rows := _settings_rows(viewport)
 	if _settings_panel_rect(viewport).has_point(position):
 		if rows["music"].has_point(position) or rows["music_switch"].has_point(position):
+			play_sfx("toggle")
 			set_music_enabled(not music_on)
 			queue_redraw()
 			return
 		if rows["sfx"].has_point(position) or rows["sfx_switch"].has_point(position):
-			set_sfx_enabled(not sfx_on)
+			# the click of the switch is heard whichever way it is thrown, so it is started
+			# before the effects go quiet and the switch is opened before it sounds again
+			if sfx_on:
+				play_sfx("toggle")
+				set_sfx_enabled(false)
+			else:
+				set_sfx_enabled(true)
+				play_sfx("toggle")
 			queue_redraw()
 			return
 		if rows["done"].has_point(position):
+			play_sfx("select")
 			close_settings()
 		return
 	close_settings()
@@ -3671,9 +3820,12 @@ func _handle_tap(position: Vector2) -> void:
 		return
 	if screen == "worlds":
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
+			play_sfx("select")
 			level_index = 0
-			_show_page(progress_page())
+			# onto the street before the page is set, so the car arrives with its engine
 			screen = "levels"
+			_show_page(progress_page())
+			_announce_street_car()
 			queue_redraw()
 		return
 
@@ -3684,6 +3836,7 @@ func _handle_tap(position: Vector2) -> void:
 				_drive_to_level(index)
 				return
 		if _back_button_rect(viewport).has_point(position):
+			play_sfx("press")
 			screen = "worlds"
 			queue_redraw()
 		return
@@ -3691,22 +3844,28 @@ func _handle_tap(position: Vector2) -> void:
 	var board := _board_rect(viewport)
 	var buttons := game_button_rects(viewport, board)
 	if buttons["close"].has_point(position):
+		play_sfx("select")
 		screen = "levels"
 		_start_street_car()
+		_announce_street_car()
 		queue_redraw()
 		return
 	if won:
 		var cell_size := board.size.x / BOARD_SIZE
 		var win_buttons := _win_button_rects(_win_panel_rect(board, cell_size), cell_size)
 		if win_buttons["primary"].has_point(position):
+			play_sfx("select")
 			_win_primary()
 		elif win_buttons["replay"].has_point(position):
+			play_sfx("press")
 			_start_level(level_index)
 		return
 	if buttons["undo"].has_point(position):
+		play_sfx("press")
 		_undo()
 		return
 	if buttons["reset"].has_point(position):
+		play_sfx("press")
 		_reset_level()
 		return
 
@@ -3800,6 +3959,9 @@ func _block_at_position(position: Vector2, board: Rect2) -> int:
 
 func _start_level(index: int, animate := true) -> void:
 	level_index = index
+	# the level screen is being left, so the street car does not announce itself as it is set
+	# to the page this level sits on
+	screen = "game"
 	_show_page(level_page_for(index))
 	current_blocks = level_list()[index]["blocks"].duplicate(true)
 	_assign_block_colors()
@@ -3807,7 +3969,6 @@ func _start_level(index: int, animate := true) -> void:
 	move_history.clear()
 	earned_stars = 0
 	drag_pending = false
-	screen = "game"
 	won = false
 	pointer_active = false
 	dragging_block = -1

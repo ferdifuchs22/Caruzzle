@@ -40,6 +40,7 @@ func _process(_delta: float) -> bool:
 	_check_star_thresholds(scene)
 	_check_world_rating(scene)
 	_check_music(scene)
+	_check_sfx(scene)
 	_check_world_swiping(scene, worlds)
 	_check_world_gates(scene, worlds)
 	_check_level_map(scene)
@@ -280,17 +281,21 @@ func _check_win_popup(scene: Control) -> void:
 	_check(scene.won and scene.earned_stars == 3, "a perfect run wins with three stars (%d)" % scene.earned_stars)
 
 	var replay_center: Vector2 = buttons["replay"].get_center()
+	scene.car_sfx_last = ""
 	scene._pointer_down(replay_center)
 	scene._pointer_up(replay_center)
 	_check(not scene.won and scene.moves_used() == 0, "replay restarts the level")
+	_check(_last_sfx(scene) == "mouseclick1.ogg", "REPLAY clicks (%s)" % _last_sfx(scene))
 
 	for move in solution:
 		_apply_move(scene, move)
 	_settle_animations(scene)
 	var next_center: Vector2 = buttons["primary"].get_center()
+	scene.car_sfx_last = ""
 	scene._pointer_down(next_center)
 	scene._pointer_up(next_center)
 	_check(scene.level_index == 1 and not scene.won, "the primary button opens level 2 (level %d)" % (scene.level_index + 1))
+	_check(_last_sfx(scene) == "click1.ogg", "NEXT clicks (%s)" % _last_sfx(scene))
 
 	scene.level_index = LEVELS_ON_A_PAGE - 1
 	scene.won = true
@@ -596,6 +601,152 @@ func _check_music(scene: Control) -> void:
 	scene.screen = "game"
 	_check(not scene.settings_available(), "and never over a level being played")
 	scene.screen = "worlds"
+
+## The short sounds: the right clip for each thing the player does, silence while the player
+## has the effects switched off, and nothing taken off the pool of players when muted.
+func _check_sfx(scene: Control) -> void:
+	var wanted := {"select": "click1.ogg", "swipe": "rollover6.ogg", "press": "mouseclick1.ogg", "toggle": "switch33.ogg"}
+	for key in wanted.keys():
+		_check(scene.sfx_clips.has(key), "the %s sound is loaded" % key)
+		scene.play_sfx(key)
+		_check(_last_sfx(scene) == str(wanted[key]), "%s plays %s (%s)" % [key, wanted[key], _last_sfx(scene)])
+
+	# the sound each screen makes
+	scene.screen = "worlds"
+	scene._show_world(0)
+	_tap_world_card(scene, 0)
+	_check(_last_sfx(scene) == "click1.ogg", "picking a world clicks (%s)" % _last_sfx(scene))
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene._settle_world(1.0)
+	_check(_last_sfx(scene) == "rollover6.ogg", "swiping to the next world rolls over (%s)" % _last_sfx(scene))
+	scene.screen = "levels"
+	scene._show_page(0)
+	scene._set_level_page(1)
+	_check(_last_sfx(scene) == "rollover6.ogg", "turning the pages of the street rolls over too (%s)" % _last_sfx(scene))
+	scene.open_settings()
+	_check(_last_sfx(scene) == "mouseclick1.ogg", "opening the settings clicks (%s)" % _last_sfx(scene))
+	var rows: Dictionary = scene._settings_rows(scene.get_viewport_rect().size)
+	scene._handle_settings_tap(rows["music_switch"].get_center(), scene.get_viewport_rect().size)
+	_check(_last_sfx(scene) == "switch33.ogg", "a switch in the settings throws with a click (%s)" % _last_sfx(scene))
+	scene.set_music_enabled(true)
+	scene._handle_settings_tap(rows["done"].get_center(), scene.get_viewport_rect().size)
+	_check(not scene.settings_open and _last_sfx(scene) == "click1.ogg", "DONE puts the settings away with a click (%s)" % _last_sfx(scene))
+	scene.close_settings()
+	scene.screen = "worlds"
+
+	# switched off, no clip is taken off the pool at all
+	var was_sfx: bool = scene.sfx_on
+	scene.set_sfx_enabled(false)
+	var voice: int = scene.sfx_next
+	scene.play_sfx("press")
+	_check(scene.sfx_next == voice, "with the effects off no clip is played")
+	scene.set_sfx_enabled(was_sfx)
+
+	# moving a car on the board swipes; a tap that moves nothing stays quiet
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
+	scene._start_level(0, false)
+	_settle_animations(scene)
+	var positions: Array = PuzzleRules.start_positions(scene.current_blocks)
+	var mover := -1
+	var way := 1
+	for slot in range(scene.current_blocks.size()):
+		for direction in [1, -1]:
+			if PuzzleRules.free_run(scene.current_blocks, positions, slot, direction, scene.delivered) > 0:
+				mover = slot
+				way = direction
+				break
+		if mover >= 0:
+			break
+	if _check(mover >= 0, "the first level has a car that can move"):
+		scene.play_sfx("select")
+		_drag_block(scene, mover, way)
+		_check(scene.moves_used() == 1 and _last_sfx(scene) == "rollover6.ogg", "moving a car swipes (%s)" % _last_sfx(scene))
+	scene.play_sfx("select")
+	_tap_block(scene, 0)
+	_check(_last_sfx(scene) == "click1.ogg", "a tap that moves no car makes no swipe (%s)" % _last_sfx(scene))
+
+	# driving a taxi down its lane is a move too
+	scene.screen = "worlds"
+	_tap_world_card(scene, 2)
+	scene._start_level(0, false)
+	_settle_animations(scene)
+	var taxi := _first_taxi(scene)
+	if _check(taxi >= 0, "the dual world has a taxi to drive"):
+		var taxi_positions: Array = PuzzleRules.start_positions(scene.current_blocks)
+		var taxi_way := 1
+		if PuzzleRules.free_run(scene.current_blocks, taxi_positions, taxi, 1, scene.delivered) == 0:
+			taxi_way = -1
+		scene.play_sfx("select")
+		_swipe_taxi(scene, taxi, taxi_way)
+		_check(_last_sfx(scene) == "rollover6.ogg", "driving a taxi swipes (%s)" % _last_sfx(scene))
+	scene.screen = "worlds"
+
+	# the car's own two sounds: onto the level list, and away to a level, on to the next one or
+	# out through the exit
+	_check(scene.car_clips.has("start") and scene.car_clips.has("drive") and scene.car_clips.size() == 2, "the car has its two driving sounds")
+	scene.screen = "worlds"
+	scene._show_world(0)
+	_tap_world_card(scene, 0)
+	_check(scene.car_sfx_last == "start", "the car drives onto the level list it opens (%s)" % scene.car_sfx_last)
+	scene._settle_street_car()
+	scene.screen = "levels"
+	scene.car_sfx_last = ""
+	scene._set_level_page(1)
+	_check(scene.car_sfx_last == "drive", "swiping to the next page drives the car on (%s)" % scene.car_sfx_last)
+	# a page whose first level is still shut has no car on it, so there is nothing to hear
+	var opened := int(scene.world_unlocked.get(str(scene.world()["id"]), 1))
+	scene.playtest_unlock_all = false
+	scene.world_unlocked[str(scene.world()["id"])] = 1
+	scene._set_level_page(3)
+	scene.car_sfx_last = ""
+	scene._set_level_page(4)
+	_check(scene.car_sfx_last == "", "but a page with no car on it is silent (%s)" % scene.car_sfx_last)
+	scene.playtest_unlock_all = true
+	scene.world_unlocked[str(scene.world()["id"])] = opened
+	scene._show_page(0)
+	scene._settle_street_car()
+	scene._drive_to_level(scene.page_start())
+	_check(scene.car_sfx_last == "drive", "picking a level sets the car driving (%s)" % scene.car_sfx_last)
+	scene._settle_street_car()
+	# no stop sound is wanted when the level opens and the car parks
+	scene.car_sfx_last = ""
+	scene._start_level(0, true)
+	scene._finish_entry()
+	_check(scene.car_sfx_last == "", "opening the level asks for no car sound, so the drive plays out (%s)" % scene.car_sfx_last)
+	var goal := -1
+	for index in range(scene.current_blocks.size()):
+		if bool(scene.current_blocks[index].get("target", false)):
+			goal = index
+			break
+	if _check(goal >= 0, "the level has a goal car to drive out"):
+		scene.car_sfx_last = ""
+		scene._start_exit(goal)
+		_check(scene.car_sfx_last == "drive", "and pulls away with a drive when it reaches the finish (%s)" % scene.car_sfx_last)
+		scene._settle_exit()
+	# NEXT on the win card sends the next level's car in
+	scene._start_level(0, false)
+	scene.car_sfx_last = ""
+	scene._win_primary()
+	_check(scene.car_sfx_last == "drive", "NEXT drives the next level's car in (%s)" % scene.car_sfx_last)
+	scene.screen = "levels"
+	scene.set_sfx_enabled(false)
+	scene.car_sfx_last = ""
+	scene.play_car_sfx("drive")
+	_check(scene.car_sfx_last == "", "with the effects off the car is silent too")
+	scene.set_sfx_enabled(was_sfx)
+	scene.screen = "worlds"
+
+## The clip on the player that was used last.
+func _last_sfx(scene: Control) -> String:
+	if scene.sfx_players.is_empty():
+		return ""
+	var index: int = (scene.sfx_next - 1 + scene.sfx_players.size()) % scene.sfx_players.size()
+	var player: AudioStreamPlayer = scene.sfx_players[index]
+	if player.stream == null:
+		return ""
+	return str(player.stream.resource_path).get_file()
 
 ## The intro and the drive-off are animations; settle them so the board can be driven and
 ## the result can be checked without waiting on real time.

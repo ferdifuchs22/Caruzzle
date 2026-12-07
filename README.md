@@ -141,6 +141,7 @@ best score per level is stored per world, and the header totals them
 | `scripts/puzzle_solver.gd` | Rule-aware validation plus breadth-first search. |
 | `assets/sprites/vehicles/` | Top-down vehicle sprites (Civic, SUV, Bus, Taxi) from the MinZiin pack. |
 | `assets/audio/music/` | One looping track per world: `village.mp3`, `town.mp3`, `city.mp3`. |
+| `assets/audio/sfx/` | The short sounds and the car's own: `click1.ogg`, `rollover6.ogg`, `mouseclick1.ogg`, `switch33.ogg`, `car_start.ogg`, `car_drive.ogg`. |
 | `assets/sprites/branding/app_icon.png` | The app icon, named by `project.godot`'s `config/icon`. |
 | `tools/make_icon.gd` | Re-composes the app icon: the red Civic on its street. |
 | `tools/extract_vehicle_sprites.py` | Re-extracts the vehicle frames from the source pack. |
@@ -447,7 +448,7 @@ the next run. Keep the frame roughly 2:1 (cars) or 3-4:1 (buses) so it does not
 stretch badly; if a file is missing the game falls back to a plain coloured rectangle
 instead of failing.
 
-## Music and settings
+## Music and sound effects
 
 Each world has a track of its own, `assets/audio/music/village.mp3`, `town.mp3` and
 `city.mp3` (`MUSIC_TRACKS`), played looping through one `AudioStreamPlayer` the game makes for
@@ -473,6 +474,37 @@ two selection screens, never over a level being played (`settings_available`).
 The headless test runs have no one to listen, and a playback started there outlives the run, so
 the music is only ever put on the player's stream in them (`headless_audio`) - everything that
 decides what should be playing still runs, which is what the smoke test checks.
+
+The short sounds are four one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played on a pool of
+`SFX_VOICES` players so a tap that lands while another sound is ringing is still heard
+(`_load_sfx`, `play_sfx`):
+
+| Sound | File | When |
+| --- | --- | --- |
+| `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**), and the **DONE** that puts the settings away |
+| `swipe` | `rollover6.ogg` | turning a page, on the world map or the level map, and moving a car on the board — dragging one along its lane or swiping a taxi |
+| `press` | `mouseclick1.ogg` | opening the settings, the back arrow on the level map, **UNDO**, **RESET**, and the win card's **REPLAY** |
+| `toggle` | `switch33.ogg` | throwing either switch in the settings menu |
+
+`play_sfx` does nothing while the SFX switch is off - and the switch's own click is started
+before the effects are muted going off, and the switch is opened before it sounds coming back on,
+so it is heard either way.
+
+The red Civic has two sounds of its own (`CAR_SFX`), longer than the clicks and so given their
+own players (`play_car_sfx`, `CAR_SFX_VOLUME`):
+
+| Sound | File | When |
+| --- | --- | --- |
+| `start` | `car_start.ogg` | the level list is opened and the car drives onto it - opening a world, or coming back from a level (`_announce_street_car`) |
+| `drive` | `car_drive.ogg` | the car pulls away: over to a level the player picked, onto the page a swipe brings in, on to the next level from the win card, and out through the exit once it reaches the finish line (`_drive_to_level`, `_set_level_page`, `_win_primary`, `_start_exit`) |
+
+Turning a page of the street also clicks (`swipe`), since turning the worlds does; the car drives
+onto the page with it - unless that page's first level is still shut, in which case no car drives
+on and the page turns silently. A drive is left to play out rather than being cut off - starting a
+level asks for no sound of its own, and a clip already playing is not restarted. What the car does
+say cuts off the other of the two, so `start` and `drive` never talk over each other. The clips
+were converted from the source `.m4a` files to Ogg Vorbis, which is what Godot imports. They are
+sound effects, so the SFX switch silences them too.
 
 ## Controls
 
