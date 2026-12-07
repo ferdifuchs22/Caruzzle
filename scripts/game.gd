@@ -330,7 +330,7 @@ const LOCK_ICON := [
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := true
+var playtest_unlock_all := false
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
