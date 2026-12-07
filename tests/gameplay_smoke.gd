@@ -38,6 +38,7 @@ func _process(_delta: float) -> bool:
 		_check(scene.vehicle_textures.get(key) is Texture2D, "vehicle sprite %s loads" % key)
 
 	_check_star_thresholds(scene)
+	_check_world_rating(scene)
 	_check_world_swiping(scene, worlds)
 	_check_world_gates(scene, worlds)
 	_check_level_map(scene)
@@ -373,6 +374,29 @@ func _check_star_thresholds(scene: Control) -> void:
 	_check(scene.stars_for(5, 7, 6) == 2, "one over par earns 2 stars")
 	_check(scene.stars_for(5, 7, 7) == 1, "the last allowed move earns 1 star")
 
+## A finished world is rated by its weakest level: one star while any is only worth one, two
+## while every one is worth more than one but not all are perfect, three when all are.
+func _check_world_rating(scene: Control) -> void:
+	var saved_stars: Dictionary = scene.level_stars.duplicate()
+	var count: int = scene.worlds[0]["levels"].size()
+	scene.level_stars.clear()
+	_check(scene.world_rating(0) == 0, "a world with nothing played has no rating")
+	for level in range(count):
+		scene.level_stars["downtown/%d" % level] = 3
+	scene.level_stars["downtown/0"] = 2
+	scene.level_stars["downtown/1"] = 1
+	_check(scene.world_rating(0) == 1, "a world with a one-star level is rated one")
+	scene.level_stars["downtown/1"] = 2
+	_check(scene.world_rating(0) == 2, "a world with a two-star level is rated two")
+	scene.level_stars["downtown/0"] = 3
+	scene.level_stars["downtown/1"] = 3
+	_check(scene.world_rating(0) == 3, "a world of perfect levels is rated three")
+	scene.level_stars.clear()
+	for level in range(count - 1):
+		scene.level_stars["downtown/%d" % level] = 3
+	_check(scene.world_rating(0) == 0, "a world one level short of finished has no rating")
+	scene.level_stars = saved_stars
+
 func _check_world_gates(scene: Control, worlds: Array) -> void:
 	for index in range(worlds.size()):
 		_check(scene.world_is_unlocked(index), "world %d is open with playtest enabled" % (index + 1))
@@ -420,6 +444,19 @@ func _check_level_map(scene: Control) -> void:
 			square = false
 	_check(square, "every run of the road is straight and every corner a right angle")
 
+	# a tablet has more tiles across than a phone, and the road has to fill them rather than
+	# leaving a strip of rooftops where it should run out of the page
+	var wide := Vector2(960.0, 1280.0)
+	var wide_finish: Vector2 = scene.level_road_point(wide, 1.0)
+	_check(wide_finish.x >= wide.x, "on a wider screen the road still leaves past the right edge (%.0f of %.0f)" % [wide_finish.x, wide.x])
+	for slot in range(scene.page_level_count()):
+		var spot: Vector2 = scene.level_stop_point(slot, 0, wide)
+		if not _check(spot.x > 0.0 and spot.x < wide.x and spot.y > 0.0 and spot.y < wide.y, "stop %d stays on a wider page (%.0f, %.0f)" % [slot + 1, spot.x, spot.y]):
+			break
+	var grid: Vector2i = scene._city_page_grid(wide)
+	var last_run: Rect2i = scene._city_roads(0, grid.x, grid.y)[scene.page_level_count() - 1]
+	_check(last_run.end.x >= grid.x, "the street itself runs to the right edge of a wide page (%d of %d tiles)" % [last_run.end.x, grid.x])
+
 	# the red car only drives onto a page whose first level is open
 	var world_id := str(scene.world()["id"])
 	var opened := int(scene.world_unlocked.get(world_id, 1))
@@ -464,6 +501,16 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_check(scene.level_list().size() == 50, "world 1 has 50 levels (%d)" % scene.level_list().size())
 	_check(scene.page_count() == 10, "50 levels paginate into 10 pages (%d)" % scene.page_count())
 	_check(scene.page_level_count() == LEVELS_ON_A_PAGE, "a full page shows %d levels" % scene.page_level_count())
+
+	# coming into a world lands on the page holding the furthest level opened, not page 1
+	var world_id := str(scene.world()["id"])
+	var opened := int(scene.world_unlocked.get(world_id, scene.STARTING_UNLOCKED))
+	scene.world_unlocked[world_id] = LEVELS_ON_A_PAGE * 3 + 2
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
+	_check(scene.level_page == 3, "opening a world turns to the page the player is up to (%d)" % (scene.level_page + 1))
+	_check(scene.progress_page() == scene.level_page, "and that page is the one holding their furthest level")
+	scene.world_unlocked[world_id] = opened
 
 	scene._show_page(0)
 	var page_viewport: Vector2 = scene.get_viewport_rect().size
@@ -698,6 +745,16 @@ func _check_world_swiping(scene: Control, worlds: Array) -> void:
 	_check(scene._world_street_point(frame, 4, 0.0).x < 0.0, "a car on a cross street comes in off the left edge")
 	_check(scene._world_street_rect(frame, 1).get_center().x != scene._world_street_rect(frame, 4).get_center().x, "a cross street is laid across the screen, not along it")
 	_check(scene._world_street_heading(1, 1) == Vector2.DOWN and scene._world_street_heading(1, -1) == Vector2.UP, "cars on a street face the way they are going")
+	# a car driving out of the scene fades as its body leaves, rather than blinking away
+	var page := Rect2(Vector2.ZERO, frame)
+	var car_box: Vector2 = scene._world_car_box("suv_white", true)
+	var inside := Vector2(frame.x * 0.5, frame.y * 0.5)
+	var halfway_out := Vector2(frame.x + car_box.x * 0.5, frame.y * 0.5)
+	var gone := Vector2(frame.x + car_box.x * 2.0, frame.y * 0.5)
+	_check(is_equal_approx(scene._world_car_alpha(page, inside, true, car_box), 1.0), "a car in the middle of the scene is drawn solid")
+	var edge: float = scene._world_car_alpha(page, halfway_out, true, car_box)
+	_check(edge > 0.1 and edge < 0.6, "a car half out of the edge is drawn half faded (%.2f)" % edge)
+	_check(is_zero_approx(scene._world_car_alpha(page, gone, true, car_box)), "a car well past the edge is gone altogether")
 	_check(scene._world_street_heading(4, 1) == Vector2.RIGHT and scene._world_street_heading(4, -1) == Vector2.LEFT, "and the same across the cross streets")
 	# the traffic keeps out of its own way: run a few crossings and make sure no car is ever
 	# left sitting inside another one. A graze at a junction is possible on a frame where two

@@ -51,7 +51,9 @@ from one set of rules.
 
 Traffic runs **along those streets, edge to edge** (`WORLD_TRAFFIC`, `_draw_world_traffic`):
 each car starts off one edge of the scene, drives the length of its street and leaves at the
-far edge (`WORLD_CROSS_OVERSHOOT`), then comes round again. Every street is one way
+far edge (`WORLD_CROSS_OVERSHOOT`), then comes round again. A car is drawn solid while its
+body is on the page and fades away as the body runs out of an edge (`_world_car_alpha`), so
+traffic dissolves into the edge of the scene instead of blinking out of the world. Every street is one way
 (`WORLD_STREET_DIRECTIONS`), so two cars never have to pass each other, and each keeps to its
 own side of the lane marking (`WORLD_STREET_LANE`). Every car is drawn at one scale
 (`WORLD_CAR_SCALE`), so a Civic, an SUV and a bus keep their own sizes to one another and the
@@ -95,8 +97,15 @@ there is more that way. The white dots at the foot of the screen mark where you 
 active dot bleeds out into a white capsule reaching for the dot being navigated to, leading
 whichever way the swipe runs (`_world_dot_bleed`, using `world_scroll_dir`), so a swipe
 reads as one dot stretching into the next and a swipe back stretches the dot it came from
-leftwards. Tapping the open world takes you into its level list; a locked world shows its
-padlock and the stars it needs instead.
+leftwards. Tapping the open world takes you into its level list, turned to the page holding the
+furthest level you have opened (`progress_page`, from `progress_levels` - the switch that
+books progress rather than the playtest unlock), so coming back to a world carries on where
+you left off; a locked world shows its padlock and the stars it needs instead.
+
+A world played right through carries its mark under its name: three stars, lit for the rating
+`world_rating` gives it - one while any level in the world is still only worth one star, two
+once every level is worth more than one but not all are perfect, and three once every level in
+it is perfect. An unfinished world shows no stars under its name at all.
 
 The bands are the same in all three worlds - 15 easy, 20 medium, 15 hard - so the difficulty
 climbs at the same rate wherever you play. Several of the opening TRAFFIC TOWN levels cannot be
@@ -226,9 +235,9 @@ The three controls are cut from the road's own materials (`_draw_road_button`): 
 the world's road colour inside a kerbed rounded outline, with their marks in `_play_ink` -
 white on the city's asphalt, dark brown on the village's pale dirt. Close sits in the
 page's top-left corner and shows a red pixel cross; the foot of the screen holds the other two,
-reset in its left corner spelling out **RESET** in the same pixel font and undo in its right
-corner showing a pixel return arrow (dimmed when there is nothing to take back), so they keep
-well clear of the board and of the exits along its edges. Icons are pixel art too
+reset in its left corner and undo in its right, both spelling out their name - **RESET** and
+**UNDO** - in the same pixel font, with undo dimmed when there is nothing to take back, so
+they keep well clear of the board and of the exits along its edges. Icons are pixel art too
 (`_draw_pixel_icon`), so the controls match the header.
 
 Finishing a level dims the screen and raises a card (`_draw_win_popup`): **LEVEL CLEAR**,
@@ -268,13 +277,18 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
 - the street is a four-tile-wide carriageway of the pack's asphalt tiles: plain asphalt
   (`CITY_ROAD_FILL`) with a marked lane down each side (`CITY_ROAD_DASH_H`, turned a
   quarter turn - baked once by `_city_dash_turned_image` - for the vertical runs), laid out
-  as corridors in tile units (`CITY_ROADS`). Lane paint stops at the corners
+  as corridors in tile units (`_city_roads`). Lane paint stops at the corners
   (`_city_road_cells` flags the junctions);
 - every page is a full S of straight runs with right-angled corners. Pages alternate
   between the S that falls from the top left and its mirror that climbs from the bottom
-  left (`CITY_ROADS` `down` / `up`), so the road leaves the right edge of one page and
+  left (`_city_roads` `down` / `up`), so the road leaves the right edge of one page and
   enters the left edge of the next at exactly the same rows, and every page mirrors the
-  one before it;
+  one before it. The S is generated from the page's own size rather than fixed in tiles:
+  its three horizontal runs stand at `CITY_STREET_BANDS` (a quarter, a half and three
+  quarters of the way down) and its arms turn at `CITY_STREET_INSET` across and
+  `CITY_STREET_MARGIN` short of the right edge, so a tablet - which has more tiles across
+  than a phone - gets a longer street that still runs out of both edges, instead of a strip
+  of rooftops where the road should have gone (`_city_page_grid`, `_city_street_grid`);
 - the ground is laid under everything (`_city_paint_ground`, `CITY_PAVE`): every gap beside
   the street is footway, the pack's plain slab filling in and the kerbed slabs sitting on
   every tile that borders the road, so the blacktop and its footway always read as one run.
@@ -303,7 +317,7 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   (`CITY_KERB_PROPS`) every `CITY_KERB_PROP_SPACING`, both on the pavement edge right beside
   the road. A kerb on the far side of a street is skipped, since a lantern there would stand
   in front of the blacktop;
-- the page's five levels sit as stops on the street (`CITY_ROAD_STOPS` /
+- the page's five levels sit as stops on the street (`_city_road_stops` /
   `level_stop_point`, drawn by `_draw_level_stops`): one pinned to each of its four corners
   and one on the last run, short of where the road leaves the page. Their order follows the
   road from one page into the next. Each is a rounded square in the road's own

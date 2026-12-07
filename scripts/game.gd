@@ -115,39 +115,19 @@ const CITY_ROAD_DASH_H := Rect2(80, 608, 16, 16)
 ## full S of straight runs with right-angled corners: one page falls from the top left to
 ## the bottom right, the next is its mirror climbing back up, so the road leaves the right
 ## edge of one page and enters the left edge of the next on exactly the same rows.
-const CITY_ROADS := {
-	"down": [
-		Rect2i(0, 10, 19, 4), Rect2i(15, 10, 4, 14), Rect2i(5, 20, 14, 4),
-		Rect2i(5, 20, 4, 14), Rect2i(5, 30, 18, 4),
-	],
-	"up": [
-		Rect2i(0, 30, 19, 4), Rect2i(15, 20, 4, 14), Rect2i(5, 20, 14, 4),
-		Rect2i(5, 10, 4, 14), Rect2i(5, 10, 18, 4),
-	],
-}
-## The same street as a centreline in tiles, used to space the level stops along it.
-const CITY_ROAD_PATHS := {
-	"down": [
-		Vector2(0.0, 12.0), Vector2(17.0, 12.0), Vector2(17.0, 22.0),
-		Vector2(7.0, 22.0), Vector2(7.0, 32.0), Vector2(23.0, 32.0),
-	],
-	"up": [
-		Vector2(0.0, 32.0), Vector2(17.0, 32.0), Vector2(17.0, 22.0),
-		Vector2(7.0, 22.0), Vector2(7.0, 12.0), Vector2(23.0, 12.0),
-	],
-}
-## Where the page's five level stops stand, in tiles: one on each of the street's four
-## corners, then one on the last run, short of where the road leaves the page.
-const CITY_ROAD_STOPS := {
-	"down": [
-		Vector2(17.0, 12.0), Vector2(17.0, 22.0), Vector2(7.0, 22.0), Vector2(7.0, 32.0),
-		Vector2(20.0, 32.0),
-	],
-	"up": [
-		Vector2(17.0, 32.0), Vector2(17.0, 22.0), Vector2(7.0, 22.0), Vector2(7.0, 12.0),
-		Vector2(20.0, 12.0),
-	],
-}
+## The runs are laid out for the page below and stretched to whatever page it is actually
+## drawn on (`_city_roads`), so a wider or taller screen widens the street with it instead of
+## leaving a strip of rooftops along the edge the road should run out of.
+const CITY_PAGE_TILES := Vector2i(23, 40)
+## Where the street's arms sit on the page: the three horizontal runs stand at these
+## fractions of its height, and the left arm turns this far across it.
+const CITY_STREET_BANDS := [0.25, 0.5, 0.75]
+const CITY_STREET_INSET := 0.22
+## Tiles of page left clear to the right of the street's right arm, so the road has somewhere
+## to turn before it runs out of the page.
+const CITY_STREET_MARGIN := 4
+## How wide the street's corridors are, in tiles.
+const CITY_STREET_WIDTH := 4
 ## The red Civic that cruises the level select's street, drawn at this many pixels per sprite
 ## pixel so it keeps the pack's own proportions. Its position along the road is a fraction of
 ## the page's whole road, 0 where the road runs in and 1 where it leaves.
@@ -330,7 +310,7 @@ const LOCK_ICON := [
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := false
+var playtest_unlock_all := true
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
@@ -478,17 +458,36 @@ func world_stars(index: int) -> int:
 			total += int(level_stars[key])
 	return total
 
+## How cleanly a world has been finished, 1 to 3, or 0 while any of its levels is still
+## unplayed: one star if any level is still only worth one, two if every level is worth more
+## than one but not all are perfect, and three once every level in it is worth three.
+func world_rating(index: int) -> int:
+	var prefix := str(worlds[index]["id"]) + "/"
+	var weakest := 3
+	for level in range(worlds[index]["levels"].size()):
+		var stars := clampi(int(level_stars.get(prefix + str(level), 0)), 0, 3)
+		if stars <= 0:
+			# not finished yet, so the world has nothing to show for itself
+			return 0
+		weakest = mini(weakest, stars)
+	return weakest
+
 func world_is_unlocked(index: int) -> bool:
 	if playtest_unlock_all:
 		return true
 	return total_stars() >= int(worlds[index].get("stars_required", 0))
 
-func unlocked_levels() -> int:
-	if playtest_unlock_all:
-		return level_list().size()
+## How far through this world the player has actually got, however the playtest switch is set:
+## the last level opened, plus one.
+func progress_levels() -> int:
 	var world_id := str(world()["id"])
 	var default_count := STARTING_UNLOCKED if world_index == 0 else 1
 	return clampi(int(world_unlocked.get(world_id, default_count)), 1, level_list().size())
+
+func unlocked_levels() -> int:
+	if playtest_unlock_all:
+		return level_list().size()
+	return progress_levels()
 
 func level_is_unlocked(index: int) -> bool:
 	return index < unlocked_levels()
@@ -505,6 +504,11 @@ func page_level_count(page := -1) -> int:
 
 func level_page_for(index: int) -> int:
 	return index / LEVELS_PER_PAGE
+
+## The page a player is up to: the one holding the furthest level they have opened, so coming
+## into a world carries on where they left off instead of back at its first page.
+func progress_page() -> int:
+	return clampi(level_page_for(maxi(0, progress_levels() - 1)), 0, page_count() - 1)
 
 func _show_page(page: int) -> void:
 	_set_level_page(clampi(page, 0, page_count() - 1), false)
@@ -835,20 +839,41 @@ func _world_street_line(tiles: int, index: int, count: int) -> int:
 	return clampi(centre - WORLD_STREET_TILES / 2, 0, maxi(tiles - WORLD_STREET_TILES, 0))
 
 ## The cars on the grid of streets, only those in the scene, at the place the traffic has
-## driven them to.
+## driven them to. A car driving out of the page fades as its body leaves, so traffic melts
+## away at the edge of the screen instead of blinking out of the world.
 func _draw_world_traffic(viewport: Vector2, offset: float, index: int) -> void:
 	var cars: Array = WORLD_TRAFFIC[index % WORLD_TRAFFIC.size()]
 	var runs: Array = world_car_runs[index % WORLD_TRAFFIC.size()] if index < world_car_runs.size() else []
+	var page := Rect2(Vector2(offset, 0.0), viewport)
 	var wall := _world_street_wall()
+	var reach := page.grow(wall)
 	for slot in range(cars.size()):
 		var car: Dictionary = cars[slot]
 		var street := int(car["street"])
 		var run := float(runs[slot]) if slot < runs.size() else float(car["phase"])
 		var at := _world_car_point(viewport, street, run) + Vector2(offset, 0.0)
 		# only the page the car belongs to, so a car at the seam does not run over the next one
-		if at.x < offset - wall or at.x > offset + viewport.x + wall or at.y < -wall or at.y > viewport.y + wall:
+		if not reach.has_point(at):
 			continue
-		_draw_world_car(at, _world_street_heading(street, _world_street_direction(street)), str(car["sprite"]), WORLD_CAR_SCALE)
+		var sideways := street >= WORLD_STREETS_ACROSS
+		var alpha := _world_car_alpha(page, at, sideways, _world_car_box(str(car["sprite"]), sideways))
+		if alpha <= 0.02:
+			continue
+		_draw_world_car(at, _world_street_heading(street, _world_street_direction(street)),
+			str(car["sprite"]), WORLD_CAR_SCALE, alpha)
+
+## How solidly a car is drawn: full while its body is on the page, easing away to nothing as
+## the body runs out of an edge, so a car leaving the scene dissolves rather than vanishing.
+func _world_car_alpha(page: Rect2, at: Vector2, sideways: bool, box: Vector2) -> float:
+	var span := (box.x if sideways else box.y) * 2.0
+	if span <= 0.0:
+		return 1.0
+	var visible := 0.0
+	if sideways:
+		visible = minf(at.x + box.x, page.end.x) - maxf(at.x - box.x, page.position.x)
+	else:
+		visible = minf(at.y + box.y, page.end.y) - maxf(at.y - box.y, page.position.y)
+	return clampf(visible / span, 0.0, 1.0)
 
 ## Where a car of the traffic stands, `run` being how far through its street it has got,
 ## measured from the edge it came in at - the foot or the right for a street running that way.
@@ -902,7 +927,7 @@ func _world_street_heading(street: int, direction: int) -> Vector2:
 ## every other car so a Civic, an SUV and a bus keep their own sizes to one another. The
 ## side-on sprite is mirrored leftwards rather than turned over, and up or down a street it
 ## switches to the plan-view sprite, exactly as the level select's own car does.
-func _draw_world_car(at: Vector2, heading: Vector2, sprite: String, scale: float) -> void:
+func _draw_world_car(at: Vector2, heading: Vector2, sprite: String, scale: float, alpha := 1.0) -> void:
 	if heading.length_squared() < 0.000001:
 		heading = Vector2.RIGHT
 	var sideways := absf(heading.x) >= absf(heading.y) * 1.6
@@ -917,7 +942,7 @@ func _draw_world_car(at: Vector2, heading: Vector2, sprite: String, scale: float
 	elif heading.y < 0.0:
 		angle = PI
 	draw_set_transform(at, angle, Vector2(flip, 1.0))
-	draw_texture_rect(texture, Rect2(-drawn * 0.5, drawn), false)
+	draw_texture_rect(texture, Rect2(-drawn * 0.5, drawn), false, Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 ## The traffic on each world's streets, in a loop. Different colours of Civic, SUV and bus, so
@@ -1102,6 +1127,12 @@ func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
 	var name_top := viewport.y * 0.785
 	_draw_pixel_text_at_centre(name, centre + name_pixel, name_top + name_pixel, name_pixel, _faded(Color("#0b1220", 0.68), fade))
 	_draw_pixel_text_at_centre(name, centre, name_top, name_pixel, _faded(Color("#ffffff"), fade))
+	# a world played right through carries the stars it earned under its name: one for
+	# finishing it at all, another once every level is worth more than one, and the third
+	# once every level in it is perfect
+	var rating := world_rating(index)
+	if rating > 0:
+		_draw_world_rating(centre, name_top + float(GLYPH_HEIGHT) * name_pixel + viewport.y * 0.022, rating, viewport.x * 0.032, fade)
 
 	if not world_is_unlocked(index):
 		# a world not opened yet says nothing about how far through it you are. The padlock
@@ -1128,6 +1159,20 @@ func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
 	var top := viewport.y * 0.5 - float(GLYPH_HEIGHT) * pixel * 0.5
 	_draw_pixel_text_at_centre("TAP TO PLAY", centre + pixel, top + pixel, pixel, _faded(Color("#0b1220", 0.68), fade))
 	_draw_pixel_text_at_centre("TAP TO PLAY", centre, top, pixel, _faded(Color("#ffffff"), fade))
+
+## The three stars a finished world is rated out of, under its name: lit for the stars it has
+## earned and left faint for the rest, in a row with a dark rim so they read over the rooftops.
+func _draw_world_rating(centre_x: float, top: float, earned: int, size: float, fade: float) -> void:
+	var gap := size * 0.28
+	var left := centre_x - (size * 3.0 + gap * 2.0) * 0.5
+	for index in range(3):
+		var star := Rect2(Vector2(left + float(index) * (size + gap), top), Vector2.ONE * size)
+		if index < earned:
+			_draw_pixel_icon(STAR_ICON, Rect2(star.position + Vector2.ONE * maxf(1.0, size * 0.08), star.size), _faded(Color("#0b1220", 0.7), fade), 1.0)
+			_draw_pixel_icon(STAR_ICON, star, _faded(STAR, fade), 1.0)
+			continue
+		_draw_pixel_icon(STAR_ICON, star, _faded(Color("#0b1220", 0.5), fade), 1.0)
+		_draw_pixel_icon(STAR_ICON, star, _faded(Color("#ffffff", 0.2), fade), 1.0)
 
 ## The prompt swells and settles on a loop. Stepped rather than smooth, in keeping with the
 ## pixel art, and it only repaints while the world select is on screen.
@@ -1372,13 +1417,14 @@ func _city_page_texture(viewport: Vector2, page: int) -> ImageTexture:
 ## Everything on a page that does not change while the pages slide.
 func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
 	var atlas := _city_atlas_image()
-	var road := _city_road_cells(_city_roads(page))
 	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
 	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var runs: Array = _city_roads(page, columns, rows)
+	var road := _city_road_cells(runs)
 	_city_paint_ground(image, atlas, road, columns, rows)
-	_city_paint_fronts(image, atlas, _city_building_layout(page, road, columns))
+	_city_paint_fronts(image, atlas, _city_building_layout(page, road, columns, runs))
 	_city_paint_furniture(image, atlas, page, road, columns)
-	_city_paint_street(image, atlas, page, road, columns)
+	_city_paint_street(image, atlas, page, road, columns, runs)
 
 ## The world select's own scenery: the grid of streets rather than the level select's
 ## winding S, so the world on show reads as a city block seen from above with its own
@@ -1780,9 +1826,91 @@ func _city_verge() -> int:
 func _city_road_key(page: int) -> String:
 	return "up" if page % 2 == 1 else "down"
 
-## The corridors the street runs along on this page, in tile units.
-func _city_roads(page: int) -> Array:
-	return CITY_ROADS[_city_road_key(page)]
+## How many tiles a page of `viewport` pixels is, across and down. A page is laid out in
+## tiles of CITY_TILE screen pixels whether it is a phone's or a tablet's, so a tablet simply
+## has more of them to fill.
+func _city_page_grid(viewport: Vector2) -> Vector2i:
+	return Vector2i(maxi(1, int(ceilf(viewport.x / float(CITY_TILE)))), maxi(1, int(ceilf(viewport.y / float(CITY_TILE)))))
+
+## Where the street's arms sit on a page `columns` tiles wide and `rows` tall, all in tiles:
+## how far across it the left and right arms turn, and the row each of the three horizontal
+## runs stands on. Stretching the page moves them with it, so the street always runs from one
+## edge of the page to the other.
+func _city_street_grid(columns: int, rows: int) -> Dictionary:
+	var widest := maxi(columns - CITY_STREET_WIDTH * 2 - CITY_STREET_MARGIN, 1)
+	var left := clampi(roundi(float(columns) * CITY_STREET_INSET), 1, widest)
+	var right := maxi(columns - CITY_STREET_MARGIN - CITY_STREET_WIDTH, left + CITY_STREET_WIDTH)
+	var bands: Array = []
+	for fraction: float in CITY_STREET_BANDS:
+		bands.append(clampi(roundi(float(rows) * fraction), 1, maxi(rows - CITY_STREET_WIDTH - 1, 1)))
+	return {"left": left, "right": right, "bands": bands}
+
+## The corridors the street runs along on this page, in tile units. The first page falls from
+## the left edge to the right, the next climbs back up, so the road leaves the right edge of
+## one page and enters the left edge of the next on exactly the same rows.
+func _city_roads(page: int, columns := CITY_PAGE_TILES.x, rows := CITY_PAGE_TILES.y) -> Array:
+	var grid := _city_street_grid(columns, rows)
+	var left: int = grid["left"]
+	var right: int = grid["right"]
+	var bands: Array = grid["bands"]
+	var top: int = bands[0]
+	var middle: int = bands[1]
+	var bottom: int = bands[2]
+	var across := right + CITY_STREET_WIDTH
+	if _city_road_key(page) == "up":
+		return [
+			Rect2i(0, bottom, across, CITY_STREET_WIDTH),
+			Rect2i(right, middle, CITY_STREET_WIDTH, bottom - middle + CITY_STREET_WIDTH),
+			Rect2i(left, middle, across - left, CITY_STREET_WIDTH),
+			Rect2i(left, top, CITY_STREET_WIDTH, middle - top + CITY_STREET_WIDTH),
+			Rect2i(left, top, columns - left, CITY_STREET_WIDTH),
+		]
+	return [
+		Rect2i(0, top, across, CITY_STREET_WIDTH),
+		Rect2i(right, top, CITY_STREET_WIDTH, middle - top + CITY_STREET_WIDTH),
+		Rect2i(left, middle, across - left, CITY_STREET_WIDTH),
+		Rect2i(left, middle, CITY_STREET_WIDTH, bottom - middle + CITY_STREET_WIDTH),
+		Rect2i(left, bottom, columns - left, CITY_STREET_WIDTH),
+	]
+
+## The same street as a centreline in tiles, used to space the level stops along it and to
+## drive the red Civic down it.
+func _city_road_path(page: int, columns := CITY_PAGE_TILES.x, rows := CITY_PAGE_TILES.y) -> Array:
+	var grid := _city_street_grid(columns, rows)
+	var left: int = grid["left"]
+	var right: int = grid["right"]
+	var bands: Array = grid["bands"]
+	var arm := CITY_STREET_WIDTH * 0.5
+	var top: float = float(bands[0]) + arm
+	var middle: float = float(bands[1]) + arm
+	var bottom: float = float(bands[2]) + arm
+	var arm_left := float(left) + arm
+	var arm_right := float(right) + arm
+	if _city_road_key(page) == "up":
+		return [Vector2(0.0, bottom), Vector2(arm_right, bottom), Vector2(arm_right, middle),
+			Vector2(arm_left, middle), Vector2(arm_left, top), Vector2(float(columns), top)]
+	return [Vector2(0.0, top), Vector2(arm_right, top), Vector2(arm_right, middle),
+		Vector2(arm_left, middle), Vector2(arm_left, bottom), Vector2(float(columns), bottom)]
+
+## Where the page's five level stops stand, in tiles: one on each of the street's four
+## corners, then one on the last run, short of where the road leaves the page.
+func _city_road_stops(page: int, columns := CITY_PAGE_TILES.x, rows := CITY_PAGE_TILES.y) -> Array:
+	var grid := _city_street_grid(columns, rows)
+	var left: int = grid["left"]
+	var right: int = grid["right"]
+	var bands: Array = grid["bands"]
+	var arm := CITY_STREET_WIDTH * 0.5
+	var top: float = float(bands[0]) + arm
+	var middle: float = float(bands[1]) + arm
+	var last: float = float(bands[2]) + arm
+	var arm_left := float(left) + arm
+	var arm_right := float(right) + arm
+	var short := float(left) + float(columns - left) * 0.83
+	if _city_road_key(page) == "up":
+		return [Vector2(arm_right, last), Vector2(arm_right, middle), Vector2(arm_left, middle),
+			Vector2(arm_left, top), Vector2(short, top)]
+	return [Vector2(arm_right, top), Vector2(arm_right, middle), Vector2(arm_left, middle),
+		Vector2(arm_left, last), Vector2(short, last)]
 
 ## Back to the world map on the left, then the world's name with the stars gathered in that
 ## world beside it, in the same pixel lettering as the level screen and the same gold star
@@ -1813,7 +1941,8 @@ func _draw_level_header(viewport: Vector2) -> void:
 ## that comes back in on the right where the page before left it and leaves again, so the
 ## road reads as one run from page to page.
 func level_road_points(viewport: Vector2, page := -1) -> PackedVector2Array:
-	var layout: Array = CITY_ROAD_PATHS[_city_road_key(level_page if page < 0 else page)]
+	var grid := _city_page_grid(viewport)
+	var layout: Array = _city_road_path(level_page if page < 0 else page, grid.x, grid.y)
 	var points := PackedVector2Array()
 	for point: Vector2 in layout:
 		points.append(point * float(CITY_TILE))
@@ -1936,8 +2065,10 @@ func _draw_level_stop_stars(rect: Rect2, earned: int) -> void:
 
 ## Where a level's stop stands on its page: pinned to that corner of the street, or to the
 ## spot on the last run that is short of the page's edge.
-func level_stop_point(slot: int, page := -1) -> Vector2:
-	var stops: Array = CITY_ROAD_STOPS[_city_road_key(level_page if page < 0 else page)]
+func level_stop_point(slot: int, page := -1, viewport := Vector2.ZERO) -> Vector2:
+	var frame := viewport if viewport != Vector2.ZERO else get_viewport_rect().size
+	var grid := _city_page_grid(frame)
+	var stops: Array = _city_road_stops(level_page if page < 0 else page, grid.x, grid.y)
 	var spot: Vector2 = stops[clampi(slot, 0, stops.size() - 1)]
 	return spot * float(CITY_TILE)
 
@@ -2295,7 +2426,7 @@ func _draw_controls(controls: Dictionary) -> void:
 	_draw_road_button(controls["close"])
 	_draw_pixel_icon(CLOSE_ICON, controls["close"], CLOSE_RED)
 	_draw_road_button(controls["undo"])
-	_draw_pixel_icon(UNDO_ICON, controls["undo"], Color(_play_ink(), 0.92 if not won and not move_history.is_empty() else 0.3), 0.62)
+	_draw_pixel_text_in("UNDO", controls["undo"], Color(_play_ink(), 0.92 if not won and not move_history.is_empty() else 0.3))
 	_draw_road_button(controls["reset"])
 	_draw_pixel_text_in("RESET", controls["reset"], _play_ink())
 
@@ -3281,7 +3412,7 @@ func _handle_tap(position: Vector2) -> void:
 	if screen == "worlds":
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
 			level_index = 0
-			_show_page(0)
+			_show_page(progress_page())
 			screen = "levels"
 			queue_redraw()
 		return
