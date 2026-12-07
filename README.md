@@ -14,9 +14,9 @@ easiest first, in every world.
 
 | World | Rule | Levels | Gate |
 | --- | --- | --- | --- |
-| **DOWNTOWN** | Classic: drag one car any distance along its axis. | 50 | none |
-| **TAXI RANK** | Adds a new car type: the taxi. Taxis cannot be dragged a cell at a time - grab one and swipe along its lane and it drives the whole way until something stops it. | 50 | 40 stars |
-| **TWO EXITS** | Taxis plus two goal cars, each with its own exit: the red Civic leaves through the right wall, the blue Civic - which starts vertical in the bottom exit column - leaves through the bottom wall. | 50 | 90 stars |
+| **BUSY VILLAGE** | Classic: drag one car any distance along its axis. | 50 | none |
+| **TRAFFIC TOWN** | Adds a new car type: the taxi. Taxis cannot be dragged a cell at a time - grab one and swipe along its lane and it drives the whole way until something stops it. | 50 | 40 stars |
+| **CROWDED CITY** | Taxis plus two goal cars, each with its own exit: the red Civic leaves through the right wall, the blue Civic - which starts vertical in the bottom exit column - leaves through the bottom wall. | 50 | 90 stars |
 
 The gates compare your **total** stars against the world's `stars_required`, and both
 the world gates and the per-level locks are enforced: `playtest_unlock_all` in
@@ -31,31 +31,60 @@ with its first level. The level select is a city map (see
 the street and one short of where it leaves the page - swiped between like the worlds, so a
 50-level world is ten pages with a row of dots marking the one on show.
 
-The world map is a sideways carousel of one screen per world over a city that runs the
-whole width of the row. The three backdrops in `assets/sprites/menu/` (`WORLD_BACKDROPS`,
-in file order: the timber-framed lane, the old-town street, the night-time tower blocks)
-are baked once into a single strip at screen resolution by `_world_panorama` - each cut
-to the screen's shape, joined edge to edge and cached until the viewport changes, or baked
-at half size when it would pass `WORLD_PANORAMA_BUDGET`. Panning one image at one scale
-means the backdrop never swims from a per-page rescale, and `WORLD_SEAM` puts a soft
-shadow over each join so two streets meet in shade rather than at a hard cut.
+The world map is a sideways carousel of one screen per world, and every screen is that
+world's own scenery - the village lane, the low-rise town or the city - painted from the
+same tiles and palette the level select uses (`_world_scene_texture`), so the two screens
+are cut from the same cloth. Each scene is baked once per world at one tile per
+`CITY_TILE_SOURCE` pixels, its full size, and the scenes either side are baked a frame at a
+time while the carousel sits still (`_prefetch_world_scenes`), so a swipe never waits for a
+city to be built mid-gesture. `WORLD_SEAM` puts a soft shadow over each join so two streets
+meet in shade rather than at a hard cut.
 
-`_draw_world_select` draws the strip at `-world_scroll`, the world under the middle of the
-screen, then the game's name at the top, then each page's writing, which cross-fades out
-by the halfway mark of a swipe (`_draw_world_page`) so two worlds never read at once.
+Every scene is laid out as a **grid of streets** (`_world_street_runs`, painted by
+`_city_paint_grid_page`): three running up the screen and four across it
+(`WORLD_STREETS_ACROSS`, `WORLD_STREETS_DOWN`), the first and last of each along the very
+edge and the rest spaced between, so every street reaches an edge and the blocks between are
+wide enough for the world's own buildings, trees, lanterns and meadow. The grid is painted
+by the same painters as the level select - ground, kerbed pavement, fronts, furniture and
+street - with the runs handed in place of the page's winding S, so both screens are built
+from one set of rules.
 
-The screen is kept bare: the only writing is the title, the world's name and standing along
-the bottom, and the way in. `_draw_block_title` sets CARUZZLE in fat 5x7 blocks - each lit
-cell grown by a third of a square so the letters read as solids - over a two-tone
-extrusion, so the letters stand up off the city in 3D. Under it, in small flat pixel
-letters, come the world's name and one line of progress for that world only - levels
-cleared (`world_cleared`) and stars gathered out of what the world holds. The middle
-carries either the padlock (`LOCK_ICON`) with the stars it wants under it for a world that
-has not been opened yet, or `TAP TO PLAY` swelling and settling on a loop
-(`_start_tap_pulse`, stepped into `TAP_PULSE_STEPS` so it stays chunky, and only
-repainting while the world select is up). The overall star total sits right under the game's
-name as a gold star and a count (`_draw_world_star_total`); the rule tagline is gone from
-this screen.
+Traffic runs **along those streets, edge to edge** (`WORLD_TRAFFIC`, `_draw_world_traffic`):
+each car starts off one edge of the scene, drives the length of its street and leaves at the
+far edge (`WORLD_CROSS_OVERSHOOT`), then comes round again. Every street is one way
+(`WORLD_STREET_DIRECTIONS`), so two cars never have to pass each other, and each keeps to its
+own side of the lane marking (`WORLD_STREET_LANE`). Every car is drawn at one scale
+(`WORLD_CAR_SCALE`), so a Civic, an SUV and a bus keep their own sizes to one another and the
+pixel art stays crisp; the side-on sprite is mirrored for a car going left and the plan-view
+sprite used up and down the streets, exactly as the level select's own car does.
+
+The cars are not on rails: each is driven on a frame at a time (`_advance_world_traffic`,
+`_world_car_pace`) and eases off for whatever is in its way. It brakes for the car in front,
+and gives way at a junction (`_world_junction_yield`) - the car already in the junction, or the
+one with less of its street left to cover before it, goes first, so two cars never sit nose to
+nose waiting for each other. Only a car that is still coming or is in the junction is waited
+for, so the traffic never stops for a car that has already gone by. The move is made in short slices
+(`WORLD_TRAFFIC_SLICE`) so a long frame cannot carry a car straight over the one ahead of it.
+
+`_draw_world_select` draws the scenes at their own offsets, then the game's name at the
+top, then each page's writing, which cross-fades out by the halfway mark of a swipe
+(`_draw_world_page`) so two worlds never read at once. A shade baked into one narrow ramp
+texture (`_draw_world_shade`) sits over the head and foot of the screen so the writing
+reads against any street without a hard band cutting across the scene.
+
+The screen is kept bare: the only writing is the title, the star total, the world's name and
+the way in. `_draw_block_title` sets CARUZZLE in fat 5x7 blocks - each lit cell grown by a
+third of a square so the letters read as solids - over a two-tone extrusion, so the letters
+stand up off the city in 3D. Under it sits the stars gathered across every world, a gold star
+and a count (`_draw_world_star_total`, drawn by the same `_draw_star_count` the level screen
+uses); the world's own name stands lower, in small flat pixel letters, with nothing under it -
+how far through a world you are is left to its level screen. The middle carries either the
+padlock (`LOCK_ICON`) with the stars it wants under it for a world that has not been opened
+yet, or `TAP TO PLAY` swelling and settling on a loop (`_start_tap_pulse`, stepped into
+`TAP_PULSE_STEPS` so it stays chunky, and only repainting while the world select is up). The
+padlock stands on a rounded plate of its own, dark with a warm rim, so it reads as a padlock
+rather than as part of the rooftops behind it, and the stars it wants are cut out of the scene
+by a dark rim of their own. The rule tagline is gone from this screen.
 
 Dragging takes the strip with the
 finger (`_drag_world`); letting go settles the nearest world over `WORLD_SWIPE_TIME`, and
@@ -70,7 +99,7 @@ leftwards. Tapping the open world takes you into its level list; a locked world 
 padlock and the stars it needs instead.
 
 The bands are the same in all three worlds - 15 easy, 20 medium, 15 hard - so the difficulty
-climbs at the same rate wherever you play. Several of the opening TAXI RANK levels cannot be
+climbs at the same rate wherever you play. Several of the opening TRAFFIC TOWN levels cannot be
 solved without driving at least one taxi, so the new mechanic matters immediately.
 
 A bay a goal car has driven out of stays ordinary road: another car may slide onto the
@@ -117,7 +146,7 @@ The level screen is dressed from the world's own map (`_play_grass`, `_play_road
 same green the level select lays under its streets for every world. The board itself is a
 rounded plaza in the world's road material - the village plays on its dirt lane, the exact
 `#ffcd75` of the pack's dirt tile with that tile's rose kerb (`#b13e53`) and teal shade
-(`#257179`), while TAXI RANK and TWO EXITS keep the asphalt plaza. The undo and reset
+(`#257179`), while TRAFFIC TOWN and CROWDED CITY keep the asphalt plaza. The undo and reset
 buttons and the result panel are cut from the same material, so the whole screen sits in
 one palette. The goal cars' lanes are drawn as
 full-width bands that run from one edge of the screen to the other, so the roads read
@@ -196,9 +225,10 @@ is blocky rather than a smooth font.
 The three controls are cut from the road's own materials (`_draw_road_button`): a face in
 the world's road colour inside a kerbed rounded outline, with their marks in `_play_ink` -
 white on the city's asphalt, dark brown on the village's pale dirt. Close sits in the
-page's top-left corner and shows a red pixel cross, undo below the middle of the board a
-pixel return arrow (dimmed when there is nothing to take back), and reset below the board's left
-edge spells out **RESET** in the same pixel font. Icons are pixel art too
+page's top-left corner and shows a red pixel cross; the foot of the screen holds the other two,
+reset in its left corner spelling out **RESET** in the same pixel font and undo in its right
+corner showing a pixel return arrow (dimmed when there is nothing to take back), so they keep
+well clear of the board and of the exits along its edges. Icons are pixel art too
 (`_draw_pixel_icon`), so the controls match the header.
 
 Finishing a level dims the screen and raises a card (`_draw_win_popup`): **LEVEL CLEAR**,
@@ -298,8 +328,9 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   a cap (`STREET_CAR_DRIVE_MIN`/`STREET_CAR_DRIVE_MAX`), so a hop to the nearest stop still
   reads as a small journey rather than a flick. It is drawn over the baked page but under the
   stops;
-- the header carries a back button, the world's name and its star total, all in the
-  pixel lettering;
+- the header carries a back button, then the world's name with the gold star and the count of
+  the stars gathered in that world beside it - the same `_draw_star_count` badge the world
+  select tallies every world with, so the two screens count stars the same way;
 - the pages of the street are swiped between exactly like the worlds, and there are no
   arrow buttons: `_draw_level_select` draws every page within a screen of `level_scroll`
   (the page under the middle of the screen, fractional while dragging) at its own offset,
@@ -318,7 +349,7 @@ Each world's map has a look of its own, picked by world id in `CITY_WORLD_THEMES
 carries lane paint, how many tiles of footway ring the road before meadow takes over, how
 deep fronts may stack, and whether the kerb gets bins and hydrants):
 
-- **DOWNTOWN** is a village (`village`). The carriageway becomes a dirt lane
+- **BUSY VILLAGE** is a village (`village`). The carriageway becomes a dirt lane
   (`_city_paint_lane`) laid from the pack's dirt-and-grass set: plain yellow fill
   (`CITY_VILLAGE_ROAD_FILL`) with `CITY_VILLAGE_ROAD`'s nine edge pieces picking their
   grass border from whichever sides of the lane are open to the field, so the lane melts
@@ -327,13 +358,13 @@ deep fronts may stack, and whether the kerb gets bins and hydrants):
   (`CITY_FIELD`) everywhere the lane is not, buildings are small houses only
   (`CITY_VILLAGE_BUILDINGS`, one deep rather than `CITY_MAX_DEPTH` so they never pile up),
   and the bins and hydrants are left out - village lamps and trees still line the way.
-- **TAXI RANK** is the low-rise town (`lowrise`): the towers are gone and only the
+- **TRAFFIC TOWN** is the low-rise town (`lowrise`): the towers are gone and only the
   two-storey fronts are built (`CITY_LOW_BUILDINGS`, weighted towards the warm red and plum
   roofs and away from the blue ones), one front deep like the village so the rows stay
   sparse; the street is bare asphalt with no lane paint, since one lane needs no dividing
   line; and the footway is only `verge` = 2 tiles wide around the road, with grass
   (`CITY_FIELD`) beyond it, so the page is no longer paved wall to wall.
-- **TWO EXITS** keeps the city - asphalt with lane paint, kerbed pavement, two fronts deep -
+- **CROWDED CITY** keeps the city - asphalt with lane paint, kerbed pavement, two fronts deep -
   but builds predominantly in blue (`CITY_BLUE_BUILDINGS`: the teal and glass fronts, with
   the red tower as the odd accent).
 
@@ -348,8 +379,8 @@ which reads the pack from `Documents\Sprites\Caruzzle\Cars`:
 | Pattern | Used for |
 | --- | --- |
 | `civic_red_h.png` / `civic_red_v.png` | the red target car (Civic) |
-| `civic_blue_h.png` / `civic_blue_v.png` | the blue second goal car in TWO EXITS |
-| `taxi_yellow_h.png` / `taxi_yellow_v.png` | the drivable taxis in TAXI RANK and TWO EXITS |
+| `civic_blue_h.png` / `civic_blue_v.png` | the blue second goal car in CROWDED CITY |
+| `taxi_yellow_h.png` / `taxi_yellow_v.png` | the drivable taxis in TRAFFIC TOWN and CROWDED CITY |
 | `suv_<colour>_h.png` / `suv_<colour>_v.png` | 2-cell blockers (SUV) |
 | `bus_<colour>_h.png` / `bus_<colour>_v.png` | 3- and 4-cell blockers (Bus) |
 
@@ -404,7 +435,7 @@ instead of failing.
 ## Controls
 
 A level opens with its goal cars driving in along the street that leads into their places - the
-red Civic in from the left along its exit row, the blue Civic of TWO EXITS down its column
+red Civic in from the left along its exit row, the blue Civic of CROWDED CITY down its column
 (`_play_entry`); nothing can be dragged until they have arrived. Each one starts clear of the
 grid, its nose on the wall of the level, so the level reads as newly arrived at from the one
 before it: a car coming down a column waits in full on the street above, while one coming in
@@ -425,7 +456,7 @@ when you release the vehicle, so a drag that ends where it started costs nothing
 it drives off that way, gliding down its lane (`TAXI_TIME`) as far as it can before something
 blocks it. That costs one move, and a swipe across its lane drives it nowhere.
 
-In **TWO EXITS** a car is delivered once it reaches its own exit: the red Civic when
+In **CROWDED CITY** a car is delivered once it reaches its own exit: the red Civic when
 it reaches the right edge of the exit row, the blue Civic when it reaches the bottom
 wall in the bottom exit column (the second-to-last column, whose lane comes in over
 the top wall, crosses the red lane and finishes at the chequered line on the bottom
@@ -433,12 +464,13 @@ edge). Delivered cars leave the board and the level ends when both are gone.
 
 The move counter in the header shows `used/limit`. Once the limit is spent the counter
 turns orange and you can no longer drag anything, so you have to undo or reset. The
-undo and reset buttons sit under the board; undo puts the model straight back where it
+undo and reset buttons sit in the two bottom corners of the screen, below the board and clear
+of its exits; undo puts the model straight back where it
 was but eases the cars across to their old cells over `UNDO_TIME` instead of snapping,
 and reset does the same for every move at once - as if undo were tapped until the board
 was back at its opening position - only quicker (`RESET_TIME`). The **X** in the top-left corner leaves the level and goes back to the level
 list. Each goal car drives on down its lane and off the screen the moment it reaches its
-exit (`_start_exit`, `EXIT_TIME`), independently of the other: in TWO EXITS the blue car
+exit (`_start_exit`, `EXIT_TIME`), independently of the other: in CROWDED CITY the blue car
 can be seen leaving while the red one is still boxed in. The result popup waits for the
 last of them to go, so it never replays a car that has already left. The popup's
 **NEXT** button goes straight to the next puzzle and its **REPLAY** button starts the

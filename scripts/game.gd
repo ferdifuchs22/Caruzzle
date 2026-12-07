@@ -12,7 +12,6 @@ const PANEL := Color("#1b2935")
 const PANEL_LIGHT := Color("#253847")
 const CELL := Color("#192732")
 const TEXT := Color("#f3f5ef")
-const MUTED := Color("#a6b6bd")
 const ACCENT := Color("#53ddbf")
 const VEHICLE_DIR := "res://assets/sprites/vehicles"
 ## Road surface: sampled from the Caruzzle road kit so the board matches the vehicles.
@@ -57,12 +56,41 @@ const RESERVED_COLORS := ["red", "blue", "yellow"]
 ## The level select is a tile map built from the Caruzzle city icon pack. Everything sits
 ## on a 16-pixel tile grid scaled 2x: the pavement is tiled, the street is the pack's own
 ## asphalt tiles, and the city around it is the pack's buildings, shops and trees.
-## One backdrop per world, shown full screen on the world select.
-const WORLD_BACKDROPS := [
-	"res://assets/sprites/menu/world_1.png",
-	"res://assets/sprites/menu/world_2.png",
-	"res://assets/sprites/menu/world_3.png",
-]
+## The world select's scenery is a grid of streets - three running up the screen and four
+## across it - with the world's own buildings and meadow in the blocks between them, and
+## traffic going along every one of them, in at one edge and out at the other.
+const WORLD_STREETS_ACROSS := 3
+const WORLD_STREETS_DOWN := 4
+## How wide the streets are, in the pack's tiles.
+const WORLD_STREET_TILES := 4
+## How far across its street a car keeps, as a fraction of the street's width either side of
+## the lane marking, so the traffic sits in the lane it is going down rather than straddling
+## the middle of the road.
+const WORLD_STREET_LANE := 0.18
+## The scale every car of the traffic is drawn at, so none is shrunk to fit and the pixel art
+## stays crisp. A bus is wider than a lane, so this is the largest whole scale that fits.
+const WORLD_CAR_SCALE := 1.0
+## How much clear street a car leaves between itself and the car it is following.
+const WORLD_CAR_GAP := 3.0
+## How far short of another car the traffic starts braking: a good way short when the car has
+## to give way at a junction, so it slows and pulls up at the crossing; only a car's length or
+## so when it has the right of way and merely has to keep clear.
+## How far short of another car, or of a junction it has to give way at, the traffic starts
+## braking, so a car slows and pulls up short rather than stopping dead on top of the car in
+## front of it.
+const WORLD_CAR_GIVE_WAY := 46.0
+## The longest piece of a crossing the traffic is moved by at a time, so no car is ever caught
+## out by a long frame and driven straight over the car in front of it.
+const WORLD_TRAFFIC_SLICE := 0.002
+## Which way the traffic on each street runs, the three streets up the screen first and then
+## the four across it: `1` comes in at the top or left edge, `-1` at the foot or right one.
+const WORLD_STREET_DIRECTIONS := [1, -1, 1, 1, -1, 1, -1]
+## How long a car takes to cross the scene, and how far past each edge it starts and ends so
+## it is seen coming in and going out rather than appearing on the edge.
+const WORLD_CROSS_TIME := 16.0
+const WORLD_CROSS_OVERSHOOT := 0.14
+## How many rows the shade at the top and foot of the world select is made of.
+const WORLD_SHADE_STEPS := 128
 const CITY_MAP := "res://assets/sprites/city/city_icons.png"
 const CITY_ART_SCALE := 2
 const CITY_TILE := 16 * CITY_ART_SCALE
@@ -356,7 +384,6 @@ var move_history: Array = []
 var data_error := ""
 var progress_path := "user://progress.cfg"
 var city_texture: Texture2D
-var world_backdrops: Array[Texture2D] = []
 ## The world select is a sideways carousel: `world_scroll` is the world under the middle of
 ## the screen, counting fractionally while a swipe drags the pages along.
 var world_scroll := 0.0
@@ -364,9 +391,6 @@ var world_scroll := 0.0
 var world_scroll_dir := 1.0
 var world_drag_start := 0.0
 var world_settle_tween: Tween
-## The three backdrops stitched into one strip, and the size it was baked at.
-var world_panorama: ImageTexture
-var world_panorama_size := Vector2i.ZERO
 ## How far the call to play has swollen, 0 to 1, stepped for the pixel art.
 var tap_pulse := 0.0
 var tap_pulse_step := -1
@@ -379,16 +403,29 @@ var street_car_tween: Tween
 ## the car arrives the level opens.
 var street_car_level := -1
 var street_car_goal := STREET_CAR_PARK
+## How far round the world select's traffic clock has come, 0 to 1 of one crossing, and where
+## each car of each world has got to along its own street. Each car keeps its own speed and
+## starting place, so the streets are never empty all at once and no two cars fall into step.
+var world_traffic := 0.0
+var world_traffic_clock := 0.0
+var world_car_runs: Array = []
+var world_traffic_tween: Tween
+## Each world's scene baked once, and the size it was baked at.
+var world_scenes: Dictionary = {}
+var world_scene_size := Vector2i.ZERO
+## The shade at the top and foot of the world select, and the rows it is made of.
+var world_shade: ImageTexture
+## Which world's map is being painted, when it is not the one on show.
+var paint_world := -1
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	city_texture = load(CITY_MAP)
-	for path in WORLD_BACKDROPS:
-		world_backdrops.append(load(path) as Texture2D)
 	_load_vehicle_textures()
 	_load_progress()
 	_start_tap_pulse()
+	_start_world_traffic()
 	for w in range(worlds.size()):
 		var list: Array = worlds[w]["levels"]
 		for index in range(list.size()):
@@ -439,15 +476,6 @@ func world_stars(index: int) -> int:
 	for key in level_stars.keys():
 		if str(key).begins_with(prefix):
 			total += int(level_stars[key])
-	return total
-
-## How many of a world's levels have been cleared at least once.
-func world_cleared(index: int) -> int:
-	var total := 0
-	var prefix := str(worlds[index]["id"]) + "/"
-	for key in cleared_levels.keys():
-		if str(key).begins_with(prefix):
-			total += 1
 	return total
 
 func world_is_unlocked(index: int) -> bool:
@@ -617,8 +645,7 @@ func _draw() -> void:
 func _draw_world_select(viewport: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
 	_draw_world_backdrop(viewport)
-	draw_rect(Rect2(Vector2.ZERO, Vector2(viewport.x, viewport.y * 0.22)), Color("#08111b", 0.55))
-	draw_rect(Rect2(Vector2(0.0, viewport.y * 0.58), Vector2(viewport.x, viewport.y * 0.42)), Color("#08111b", 0.6))
+	_draw_world_shade(viewport)
 	# the game's name, the only writing at the top
 	var title := "CARUZZLE"
 	var title_units := float(title.length() * (GLYPH_WIDTH + TITLE_SPACING) - TITLE_SPACING)
@@ -631,21 +658,81 @@ func _draw_world_select(viewport: Vector2) -> void:
 			continue
 		_draw_world_page(index, viewport, offset)
 	_draw_world_dots(viewport)
+	# while the pages sit still, the scenes either side are baked a frame at a time, so a
+	# swipe never has to wait for a city to be built mid-gesture
+	if world_settle_tween == null and not pointer_active:
+		_prefetch_world_scenes.call_deferred()
+
+## Bakes the next world's scene that has none yet, nearest the world on show first.
+func _prefetch_world_scenes() -> void:
+	if screen != "worlds":
+		return
+	var viewport := get_viewport_rect().size
+	for offset in [1, -1, 2, -2]:
+		var index: int = world_index + int(offset)
+		if index < 0 or index >= worlds.size():
+			continue
+		if world_scenes.has(str(worlds[index].get("id", ""))):
+			continue
+		_world_scene_texture(index, viewport)
+		queue_redraw()
+		return
+
+## A soft shade at the top and foot of the screen, so the game's name and the world's own
+## writing read against the street without a hard band cutting across the scenery. It is one
+## vertical ramp baked into a texture, stretched over the screen, so it costs two draws.
+func _draw_world_shade(viewport: Vector2) -> void:
+	var shade := _world_shade_texture()
+	if shade == null:
+		return
+	var depth := viewport.y * 0.30
+	draw_texture_rect_region(shade, Rect2(0.0, 0.0, viewport.x, depth), Rect2(0, 0, 1, WORLD_SHADE_STEPS))
+	var foot := viewport.y * 0.58
+	draw_texture_rect_region(shade, Rect2(0.0, foot, viewport.x, viewport.y - foot), Rect2(0, WORLD_SHADE_STEPS, 1, WORLD_SHADE_STEPS))
+
+## The shade ramp: `WORLD_SHADE_STEPS` rows fading in at the top of the image and out again
+## at the bottom, in the same ink as the level select's own night.
+func _world_shade_texture() -> ImageTexture:
+	if world_shade != null:
+		return world_shade
+	var image := Image.create_empty(1, WORLD_SHADE_STEPS * 2, false, Image.FORMAT_RGBA8)
+	var ink := Color("#08111b")
+	for step in range(WORLD_SHADE_STEPS):
+		var down := 1.0 - float(step) / float(WORLD_SHADE_STEPS)
+		image.set_pixel(0, step, Color(ink, 0.58 * down * down))
+		var up := float(step) / float(WORLD_SHADE_STEPS)
+		image.set_pixel(0, WORLD_SHADE_STEPS + step, Color(ink, 0.86 * up))
+	world_shade = ImageTexture.create_from_image(image)
+	return world_shade
 
 ## The stars gathered across every world: a gold star and its count, under the game's name.
 func _draw_world_star_total(viewport: Vector2) -> void:
-	var text := str(total_stars())
 	var pixel := viewport.x * 0.008
+	var size := star_count_size(str(total_stars()), pixel)
+	var centre_y := viewport.y * 0.132 + size.y * 0.5
+	_draw_star_count(viewport.x * 0.5 - size.x * 0.5, centre_y, str(total_stars()), pixel, Color("#ffffff"), Color("#0b1220", 0.68))
+
+## How much room a gold star and its count take side by side at `pixel`.
+func star_count_size(text: String, pixel: float) -> Vector2:
 	var units := _pixel_text_size(text, 1.0)
-	var gap := pixel * 1.6
+	return Vector2(units.y * pixel + pixel * 1.6 + units.x * pixel, units.y * pixel)
+
+## A gold star with a count beside it, the badge both the world select and a world's level
+## screen use: drawn from `left`, with the star centred on `centre_y`. The star keeps a shadow
+## of its own so it still reads on light ground, and the count's shadow is left out when it is
+## passed a clear colour.
+func _draw_star_count(left: float, centre_y: float, text: String, pixel: float, ink: Color, shadow: Color) -> void:
+	var units := _pixel_text_size(text, 1.0)
 	var icon_size := units.y * pixel
-	var width := icon_size + gap + units.x * pixel
-	var left := viewport.x * 0.5 - width * 0.5
-	var top := viewport.y * 0.132
-	_draw_pixel_icon(STAR_ICON, Rect2(Vector2(left, top), Vector2.ONE * icon_size), STAR, 1.0)
+	var gap := pixel * 1.6
+	var icon := Rect2(Vector2(left, centre_y - icon_size * 0.5), Vector2.ONE * icon_size)
+	_draw_pixel_icon(STAR_ICON, Rect2(icon.position + Vector2.ONE * maxf(1.0, pixel * 0.5), icon.size), shadow, 1.0)
+	_draw_pixel_icon(STAR_ICON, icon, STAR, 1.0)
 	var text_left := left + icon_size + gap
-	_draw_pixel_text(text, text_left + pixel, top + pixel, pixel, Color("#0b1220", 0.68))
-	_draw_pixel_text(text, text_left, top, pixel, Color("#ffffff"))
+	var top := centre_y - units.y * pixel * 0.5
+	if shadow.a > 0.0:
+		_draw_pixel_text(text, text_left + pixel, top + pixel, pixel, shadow)
+	_draw_pixel_text(text, text_left, top, pixel, ink)
 
 ## The title in fat pixel blocks with a bevelled edge: a dark extrusion, then a lighter one
 ## a step nearer, then the white face, so the letters stand up off the city.
@@ -673,66 +760,333 @@ func _draw_block_text(value: String, left: float, top: float, pixel: float, colo
 				var corner := Vector2(origin + float(column) * pixel, top + float(row) * pixel) - Vector2(grow, grow)
 				draw_rect(Rect2(corner, Vector2.ONE * (pixel + grow * 2.0)), colour)
 
-## The stitched city, slid across the screen so a swipe carries the whole street past
-## instead of swapping one picture for another.
+## The three scenes slid across the screen so a swipe carries the whole street past instead
+## of swapping one picture for another. Each is the world's own city - the village lane, the
+## low-rise town or the city - painted from the same tiles the level select uses, laid out as
+## a grid of streets with its buildings and meadow in the blocks between, and the traffic
+## going along those streets for good.
 func _draw_world_backdrop(viewport: Vector2) -> void:
-	var panorama := _world_panorama(viewport)
-	if panorama == null:
-		return
-	var texture_size := Vector2(panorama.get_size())
-	var size := texture_size * (viewport.y / maxf(1.0, texture_size.y))
-	var scene_width := size.x / float(worlds.size())
-	var left := -world_scroll * scene_width
-	draw_texture_rect(panorama, Rect2(Vector2(left, 0.0), size), false)
-	_draw_world_seams(viewport, left, scene_width)
+	for index in range(worlds.size()):
+		var offset := (float(index) - world_scroll) * viewport.x
+		if absf(offset) >= viewport.x:
+			continue
+		var scene := _world_scene_texture(index, viewport)
+		if scene == null:
+			continue
+		draw_texture_rect(scene, Rect2(Vector2(offset, 0.0), viewport), false)
+		_draw_world_traffic(viewport, offset, index)
+	_draw_world_seams(viewport)
 
 ## A soft shadow over each join, so two streets meet in shade rather than at a hard cut.
-func _draw_world_seams(viewport: Vector2, left: float, scene_width: float) -> void:
-	var band := scene_width * WORLD_SEAM
+func _draw_world_seams(viewport: Vector2) -> void:
+	var band := viewport.x * WORLD_SEAM
 	for index in range(1, worlds.size()):
-		var centre := left + scene_width * float(index)
+		var centre := (float(index) - world_scroll) * viewport.x
+		if absf(centre) >= viewport.x + band:
+			continue
 		for step in range(8):
 			var span := band * (1.0 - float(step) / 8.0)
-			draw_rect(Rect2(centre - span * 0.5, 0.0, span, viewport.y), Color("#070b14", 0.06))
+			draw_rect(Rect2(centre - span * 0.5, 0.0, span, viewport.y), Color("#070b14", 0.05))
 
-## The three scenes cut to the screen's shape and joined edge to edge at screen resolution,
-## so the backdrop pans at one scale with whole pixels and never swims as it moves.
-func _world_panorama(viewport: Vector2) -> ImageTexture:
-	if world_backdrops.is_empty() or viewport.x < 1.0 or viewport.y < 1.0:
-		return null
-	var scene_width := int(round(viewport.x))
-	var height := int(round(viewport.y))
-	# very large screens get the strip at half size rather than eating the texture budget
-	while height > 320 and float(scene_width * worlds.size() * height) * 4.0 > WORLD_PANORAMA_BUDGET:
-		scene_width /= 2
-		height /= 2
-	var size := Vector2i(scene_width * worlds.size(), height)
-	if world_panorama != null and world_panorama_size == size:
-		return world_panorama
-	var aspect := viewport.x / viewport.y
-	var strip := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for index in range(worlds.size()):
-		var source := _world_crop(index, aspect)
-		if source == null:
+## One world's scene: the level select's own city for that world's look, ground, kerbs,
+## fronts, furniture and streets, laid out as a grid of streets and baked once at full size so
+## the world select and the level select are cut from the same cloth.
+func _world_scene_texture(index: int, viewport: Vector2) -> ImageTexture:
+	var size := world_scene_size_for(viewport)
+	if world_scene_size != size:
+		world_scenes.clear()
+		world_scene_size = size
+	var key := str(worlds[index].get("id", ""))
+	var cached: ImageTexture = world_scenes.get(key)
+	if cached != null:
+		return cached
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	paint_world = index
+	_city_paint_grid_page(image, size)
+	paint_world = -1
+	var texture := ImageTexture.create_from_image(image)
+	world_scenes[key] = texture
+	return texture
+
+## The size a world's scenery is baked at: the whole screen at one tile per CITY_TILE_SOURCE
+## pixels, so a street is a street's width wide and the blocks between are wide enough to
+## stand the world's buildings in.
+func world_scene_size_for(viewport: Vector2) -> Vector2i:
+	return Vector2i(int(ceilf(viewport.x)), int(ceilf(viewport.y)))
+
+## The three streets running up the screen and the four running across it, in tile units.
+## The first and last of each run along the very edge of the scene and the rest are spaced
+## between them, so every street reaches an edge and the traffic drives in off one edge and
+## out of the other, and the blocks between are wide enough to build on. Verticals first.
+func _world_street_runs(size: Vector2i) -> Array:
+	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var runs: Array = []
+	for index in range(WORLD_STREETS_ACROSS):
+		runs.append(Rect2i(_world_street_line(columns, index, WORLD_STREETS_ACROSS), 0, WORLD_STREET_TILES, rows))
+	for index in range(WORLD_STREETS_DOWN):
+		runs.append(Rect2i(0, _world_street_line(rows, index, WORLD_STREETS_DOWN), columns, WORLD_STREET_TILES))
+	return runs
+
+## Where one street of a row of `count` falls across `tiles` tiles: the first at the left (or
+## top) edge, the last at the right (or bottom) one, the rest evenly between.
+func _world_street_line(tiles: int, index: int, count: int) -> int:
+	var centre := int(roundf(float(tiles - 1) * float(index) / float(maxi(count - 1, 1))))
+	return clampi(centre - WORLD_STREET_TILES / 2, 0, maxi(tiles - WORLD_STREET_TILES, 0))
+
+## The cars on the grid of streets, only those in the scene, at the place the traffic has
+## driven them to.
+func _draw_world_traffic(viewport: Vector2, offset: float, index: int) -> void:
+	var cars: Array = WORLD_TRAFFIC[index % WORLD_TRAFFIC.size()]
+	var runs: Array = world_car_runs[index % WORLD_TRAFFIC.size()] if index < world_car_runs.size() else []
+	var wall := _world_street_wall()
+	for slot in range(cars.size()):
+		var car: Dictionary = cars[slot]
+		var street := int(car["street"])
+		var run := float(runs[slot]) if slot < runs.size() else float(car["phase"])
+		var at := _world_car_point(viewport, street, run) + Vector2(offset, 0.0)
+		# only the page the car belongs to, so a car at the seam does not run over the next one
+		if at.x < offset - wall or at.x > offset + viewport.x + wall or at.y < -wall or at.y > viewport.y + wall:
 			continue
-		source.resize(scene_width, height, Image.INTERPOLATE_NEAREST)
-		strip.blit_rect(source, Rect2i(0, 0, scene_width, height), Vector2i(index * scene_width, 0))
-	world_panorama = ImageTexture.create_from_image(strip)
-	world_panorama_size = size
-	return world_panorama
+		_draw_world_car(at, _world_street_heading(street, _world_street_direction(street)), str(car["sprite"]), WORLD_CAR_SCALE)
 
-## One backdrop cut to the screen's shape, centred, in its own pixels.
-func _world_crop(index: int, aspect: float) -> Image:
-	if index >= world_backdrops.size():
-		return null
-	var image: Image = world_backdrops[index].get_image()
-	if image == null:
-		return null
-	image.convert(Image.FORMAT_RGBA8)
-	var crop_width := mini(image.get_width(), maxi(1, int(round(float(image.get_height()) * aspect))))
-	if crop_width == image.get_width():
-		return image
-	return image.get_region(Rect2i((image.get_width() - crop_width) / 2, 0, crop_width, image.get_height()))
+## Where a car of the traffic stands, `run` being how far through its street it has got,
+## measured from the edge it came in at - the foot or the right for a street running that way.
+func _world_car_point(viewport: Vector2, street: int, run: float) -> Vector2:
+	return _world_street_point(viewport, street, run if _world_street_direction(street) > 0 else 1.0 - run)
+
+## A car's box on screen, as half its width and height: the sprite of the way it is travelling
+## is already laid out in the direction it goes, so its own size is the car's.
+func _world_car_box(sprite: String, sideways: bool) -> Vector2:
+	var texture: Texture2D = vehicle_textures.get("%s_%s" % [sprite, "h" if sideways else "v"])
+	if texture == null:
+		return Vector2.ONE * WORLD_CAR_SCALE * 12.0
+	return Vector2(texture.get_size()) * WORLD_CAR_SCALE * 0.5
+
+## A street's width on screen.
+func _world_street_wall() -> float:
+	return float(WORLD_STREET_TILES) * float(CITY_TILE_SOURCE)
+
+## Where a car sits on a street at `progress` of its run: `0` at the edge it comes in at, `1`
+## at the far edge, with `WORLD_CROSS_OVERSHOOT` of the screen beyond each so it is seen
+## arriving and leaving rather than appearing on the edge. It keeps to the right of the lane
+## marking, as the traffic on the street's one way does.
+func _world_street_point(viewport: Vector2, street: int, progress: float) -> Vector2:
+	var rect := _world_street_rect(viewport, street)
+	var run := lerpf(-WORLD_CROSS_OVERSHOOT, 1.0 + WORLD_CROSS_OVERSHOOT, progress)
+	var lane := _world_street_wall() * WORLD_STREET_LANE * float(_world_street_direction(street))
+	if street < WORLD_STREETS_ACROSS:
+		return Vector2(rect.get_center().x - lane, run * viewport.y)
+	return Vector2(run * viewport.x, rect.get_center().y + lane)
+
+## A street of the grid in screen pixels. The scenery is baked a tile to CITY_TILE_SOURCE
+## pixels and drawn at its own size, so the street lands on the same pixels of the screen.
+func _world_street_rect(viewport: Vector2, street: int) -> Rect2:
+	var runs := _world_street_runs(world_scene_size_for(viewport))
+	var run: Rect2i = runs[street % runs.size()]
+	return Rect2(Vector2(run.position) * float(CITY_TILE_SOURCE), Vector2(run.size) * float(CITY_TILE_SOURCE))
+
+## The way the traffic on a street runs. Each of the grid's streets is one way, so two cars
+## never have to pass each other on a street this narrow.
+func _world_street_direction(street: int) -> int:
+	return int(WORLD_STREET_DIRECTIONS[street % WORLD_STREET_DIRECTIONS.size()])
+
+## The way a car on a street is pointing: down the screen on a street running down it, but up
+## when that one comes in at the foot, and likewise left or right across the cross streets.
+func _world_street_heading(street: int, direction: int) -> Vector2:
+	if street < WORLD_STREETS_ACROSS:
+		return Vector2.DOWN if direction > 0 else Vector2.UP
+	return Vector2.RIGHT if direction > 0 else Vector2.LEFT
+
+## One car of the traffic, its nose pointing the way it is going, drawn at the same scale as
+## every other car so a Civic, an SUV and a bus keep their own sizes to one another. The
+## side-on sprite is mirrored leftwards rather than turned over, and up or down a street it
+## switches to the plan-view sprite, exactly as the level select's own car does.
+func _draw_world_car(at: Vector2, heading: Vector2, sprite: String, scale: float) -> void:
+	if heading.length_squared() < 0.000001:
+		heading = Vector2.RIGHT
+	var sideways := absf(heading.x) >= absf(heading.y) * 1.6
+	var texture: Texture2D = vehicle_textures.get("%s_%s" % [sprite, "h" if sideways else "v"])
+	if texture == null:
+		return
+	var drawn := Vector2(texture.get_size()) * scale
+	var angle := 0.0
+	var flip := 1.0
+	if sideways:
+		flip = -1.0 if heading.x < 0.0 else 1.0
+	elif heading.y < 0.0:
+		angle = PI
+	draw_set_transform(at, angle, Vector2(flip, 1.0))
+	draw_texture_rect(texture, Rect2(-drawn * 0.5, drawn), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## The traffic on each world's streets, in a loop. Different colours of Civic, SUV and bus, so
+## a glance shows several cars going about the grid rather than one shuttle. `street` counts
+## the three streets up the screen before the four across it, and cars sharing a street go the
+## same way and at the same speed so they keep their distance from each other.
+const WORLD_TRAFFIC := [
+	[
+		{"sprite": "civic_blue", "street": 1, "speed": 1, "phase": 0.0},
+		{"sprite": "suv_green", "street": 1, "speed": 1, "phase": 0.52},
+		{"sprite": "bus_white", "street": 0, "speed": 1, "phase": 0.15},
+		{"sprite": "suv_brown", "street": 2, "speed": 2, "phase": 0.34},
+		{"sprite": "civic_red", "street": 3, "speed": 1, "phase": 0.2},
+		{"sprite": "suv_magenta", "street": 4, "speed": 1, "phase": 0.72},
+		{"sprite": "civic_blue", "street": 6, "speed": 2, "phase": 0.6},
+		{"sprite": "suv_white", "street": 5, "speed": 1, "phase": 0.88},
+	],
+	[
+		{"sprite": "taxi_yellow", "street": 1, "speed": 1, "phase": 0.0},
+		{"sprite": "suv_green", "street": 1, "speed": 1, "phase": 0.46},
+		{"sprite": "taxi_yellow", "street": 0, "speed": 2, "phase": 0.2},
+		{"sprite": "bus_brown", "street": 2, "speed": 1, "phase": 0.62},
+		{"sprite": "civic_blue", "street": 3, "speed": 2, "phase": 0.32},
+		{"sprite": "suv_white", "street": 4, "speed": 1, "phase": 0.12},
+		{"sprite": "taxi_yellow", "street": 6, "speed": 1, "phase": 0.74},
+		{"sprite": "civic_blue", "street": 5, "speed": 2, "phase": 0.88},
+	],
+	[
+		{"sprite": "taxi_yellow", "street": 1, "speed": 1, "phase": 0.06},
+		{"sprite": "suv_magenta", "street": 1, "speed": 1, "phase": 0.58},
+		{"sprite": "bus_green", "street": 0, "speed": 2, "phase": 0.42},
+		{"sprite": "civic_blue", "street": 2, "speed": 1, "phase": 0.24},
+		{"sprite": "suv_green", "street": 3, "speed": 1, "phase": 0.66},
+		{"sprite": "taxi_yellow", "street": 4, "speed": 2, "phase": 0.16},
+		{"sprite": "suv_white", "street": 5, "speed": 1, "phase": 0.8},
+		{"sprite": "civic_red", "street": 6, "speed": 2, "phase": 0.5},
+	],
+]
+
+## The traffic clock: a car at speed 1 crosses the scene in WORLD_CROSS_TIME. The clock loops
+## for as long as the game is open, and the cars themselves are driven on a frame at a time
+## from it (`_advance_world_traffic`) so one can brake for another.
+func _start_world_traffic() -> void:
+	if world_traffic_tween != null and world_traffic_tween.is_valid():
+		return
+	world_car_runs.clear()
+	for cars: Array in WORLD_TRAFFIC:
+		var runs: Array = []
+		for car: Dictionary in cars:
+			runs.append(float(car["phase"]))
+		world_car_runs.append(runs)
+	world_traffic_clock = 0.0
+	world_traffic_tween = create_tween().set_loops()
+	world_traffic_tween.tween_method(_set_world_traffic, 0.0, 1.0, WORLD_CROSS_TIME)
+
+func _set_world_traffic(value: float) -> void:
+	# however much of a crossing has gone by since the last frame is how far the cars move on,
+	# rather than where the clock says they should be, so a car held at a junction picks up
+	# from where it stopped instead of jumping on once the way is clear. The move is made in
+	# short slices, so a frame the game spent baking a city cannot jump a car over another one.
+	var step := value - world_traffic_clock
+	if step < 0.0:
+		step += 1.0
+	world_traffic_clock = value
+	world_traffic = value
+	if is_inside_tree():
+		var left := minf(step, 0.1)
+		while left > 0.0:
+			var slice := minf(left, WORLD_TRAFFIC_SLICE)
+			_advance_world_traffic(slice)
+			left -= slice
+	if screen == "worlds":
+		queue_redraw()
+
+## Moves every car on every world's streets on by `step` of a crossing, each at the pace
+## `_world_car_pace` allows, so a car eases off for a car crossing in front of it instead of
+## driving over it.
+func _advance_world_traffic(step: float) -> void:
+	if world_car_runs.is_empty() or step <= 0.0:
+		return
+	var viewport := get_viewport_rect().size
+	for index in range(WORLD_TRAFFIC.size()):
+		var cars: Array = WORLD_TRAFFIC[index]
+		var runs: Array = world_car_runs[index]
+		for slot in range(cars.size()):
+			var car: Dictionary = cars[slot]
+			var pace := _world_car_pace(viewport, index, slot)
+			if pace <= 0.0:
+				continue
+			runs[slot] = fposmod(float(runs[slot]) + step * float(car["speed"]) * pace, 1.0)
+
+## How much of its own speed the car at `slot` may drive at on this frame, from 1 when the
+## street ahead is clear down to a crawl as it closes on a car in front or on a junction it has
+## to give way at. Giving way is judged junction by junction rather than car by car: the car
+## already in a junction, or the one with less of its street still to cover before it, goes
+## first, so the traffic never ends up nose to nose with both waiting for the other.
+func _world_car_pace(viewport: Vector2, index: int, slot: int) -> float:
+	var cars: Array = WORLD_TRAFFIC[index]
+	var runs: Array = world_car_runs[index]
+	var car: Dictionary = cars[slot]
+	var street := int(car["street"])
+	var sideways := street >= WORLD_STREETS_ACROSS
+	var inward := float(_world_street_direction(street))
+	var here := _world_car_point(viewport, street, float(runs[slot]))
+	var box := _world_car_box(str(car["sprite"]), sideways)
+	var along := here.x if sideways else here.y
+	var half := box.x if sideways else box.y
+	var wall := _world_street_wall()
+	var pace := 1.0
+	for other in range(cars.size()):
+		if other == slot:
+			continue
+		var mate: Dictionary = cars[other]
+		if int(mate["street"]) != street:
+			continue
+		var mate_box := _world_car_box(str(mate["sprite"]), sideways)
+		var at := _world_car_point(viewport, street, float(runs[other]))
+		var ahead := ((at.x if sideways else at.y) - along) * inward
+		if ahead <= 0.0:
+			continue
+		var room := ahead - half - (mate_box.x if sideways else mate_box.y) - WORLD_CAR_GAP
+		pace = minf(pace, clampf(room / WORLD_CAR_GIVE_WAY, 0.0, 1.0))
+	for crossing in range(WORLD_STREETS_DOWN if not sideways else WORLD_STREETS_ACROSS):
+		var other_street := WORLD_STREETS_ACROSS + crossing if not sideways else crossing
+		var junction := _world_street_rect(viewport, other_street).get_center()
+		var to_junction := ((junction.y if not sideways else junction.x) - along) * inward
+		if to_junction < -wall:
+			# the junction is behind us
+			continue
+		var to_stop := to_junction - wall * 0.5 - half - WORLD_CAR_GAP
+		if to_stop <= 0.0:
+			# already in the junction: carry on and clear it
+			continue
+		if not _world_junction_yield(viewport, index, slot, street, other_street, to_stop):
+			continue
+		pace = minf(pace, clampf(to_stop / WORLD_CAR_GIVE_WAY, 0.0, 1.0))
+	return pace
+
+## Whether the car at `slot` gives way at the junction of its own street with `other_street`:
+## it does if a car on that street is in the junction now, or is nearer to it than we are.
+func _world_junction_yield(viewport: Vector2, index: int, slot: int, street: int, other_street: int, to_stop: float) -> bool:
+	var cars: Array = WORLD_TRAFFIC[index]
+	var runs: Array = world_car_runs[index]
+	var ours := _world_street_rect(viewport, street).get_center()
+	var wall := _world_street_wall()
+	for other in range(cars.size()):
+		if other == slot:
+			continue
+		var mate: Dictionary = cars[other]
+		if int(mate["street"]) != other_street:
+			continue
+		var mate_sideways := other_street >= WORLD_STREETS_ACROSS
+		var mate_box := _world_car_box(str(mate["sprite"]), mate_sideways)
+		var at := _world_car_point(viewport, other_street, float(runs[other]))
+		var theirs_along := at.x if mate_sideways else at.y
+		var their_junction := ours.x if mate_sideways else ours.y
+		var theirs := (their_junction - theirs_along) * float(_world_street_direction(other_street))
+		var mate_half := mate_box.x if mate_sideways else mate_box.y
+		if absf(theirs) < mate_half + wall * 0.5:
+			# in the junction already
+			return true
+		if theirs <= 0.0:
+			# out of it and away, so nothing to wait for
+			continue
+		var their_stop := theirs - wall * 0.5 - mate_half - WORLD_CAR_GAP
+		if their_stop < to_stop or (is_equal_approx(their_stop, to_stop) and other < slot):
+			# less of their street to cover than we have, so they go first
+			return true
+	return false
 
 ## One world's screen, drawn `offset` pixels across from the middle of the viewport: its
 ## name and how far through it you are along the bottom, and the way in - or the padlock and
@@ -750,19 +1104,24 @@ func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
 	_draw_pixel_text_at_centre(name, centre, name_top, name_pixel, _faded(Color("#ffffff"), fade))
 
 	if not world_is_unlocked(index):
-		# a world not opened yet says nothing about how far through it you are
-		var lock := Rect2(Vector2(centre, viewport.y * 0.485) - Vector2.ONE * viewport.x * 0.08, Vector2.ONE * viewport.x * 0.16)
-		_draw_pixel_icon(LOCK_ICON, lock, _faded(Color("#dce7f2"), fade), 0.82)
+		# a world not opened yet says nothing about how far through it you are. The padlock
+		# stands on a plate of its own, so it reads as a padlock rather than as part of the
+		# rooftops behind it
+		var plate := Rect2(Vector2(centre, viewport.y * 0.48) - Vector2.ONE * viewport.x * 0.105, Vector2.ONE * viewport.x * 0.21)
+		_draw_road_surface(plate, plate.size.x * 0.22, maxf(2.0, viewport.x * 0.005), _faded(Color("#0b1220", 0.74), fade), _faded(Color("#ffd9a8", 0.8), fade))
+		var lock := Rect2(plate.get_center() - Vector2.ONE * viewport.x * 0.07, Vector2.ONE * viewport.x * 0.14)
+		_draw_pixel_icon(LOCK_ICON, Rect2(lock.position + Vector2.ONE * viewport.x * 0.006, lock.size), _faded(Color("#0b1220", 0.85), fade), 0.8)
+		_draw_pixel_icon(LOCK_ICON, lock, _faded(Color("#f7f1e4"), fade), 0.8)
 		var need := "NEED %d STARS" % int(worlds[index]["stars_required"])
-		_draw_pixel_text_at_centre(need, centre, viewport.y * 0.545, viewport.x * 0.0062, _faded(Color("#ffd0a8"), fade))
+		var need_pixel := viewport.x * 0.0068
+		var need_top := viewport.y * 0.552
+		# a dark rim all the way round, because the writing stands over rooftops and windows
+		var rim := maxf(1.6, need_pixel * 0.7)
+		for edge in [Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0), Vector2(-0.7, -0.7), Vector2(0.7, 0.7), Vector2(-0.7, 0.7), Vector2(0.7, -0.7)]:
+			var step: Vector2 = edge
+			_draw_pixel_text_at_centre(need, centre + step.x * rim, need_top + step.y * rim, need_pixel, _faded(Color("#0b1220", 0.82), fade))
+		_draw_pixel_text_at_centre(need, centre, need_top, need_pixel, _faded(Color("#ffe0b4"), fade))
 		return
-
-	var count: int = worlds[index]["levels"].size()
-	var standing := "%d/%d LEVELS   %d/%d STARS" % [world_cleared(index), count, world_stars(index), count * 3]
-	var standing_pixel := viewport.x * 0.0055
-	var standing_top := viewport.y * 0.85
-	_draw_pixel_text_at_centre(standing, centre + standing_pixel, standing_top + standing_pixel, standing_pixel, _faded(Color("#0b1220", 0.68), fade))
-	_draw_pixel_text_at_centre(standing, centre, standing_top, standing_pixel, _faded(MUTED, fade))
 
 	# the call to play breathes, so the screen never sits there looking asleep
 	var pixel := viewport.x * 0.0082 * (1.0 + TAP_PULSE_SCALE * tap_pulse)
@@ -1021,6 +1380,20 @@ func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
 	_city_paint_furniture(image, atlas, page, road, columns)
 	_city_paint_street(image, atlas, page, road, columns)
 
+## The world select's own scenery: the grid of streets rather than the level select's
+## winding S, so the world on show reads as a city block seen from above with its own
+## buildings and meadow between the roads.
+func _city_paint_grid_page(image: Image, size: Vector2i) -> void:
+	var atlas := _city_atlas_image()
+	var runs := _world_street_runs(size)
+	var road := _city_road_cells(runs)
+	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	_city_paint_ground(image, atlas, road, columns, rows)
+	_city_paint_fronts(image, atlas, _city_building_layout(0, road, columns, runs))
+	_city_paint_furniture(image, atlas, 0, road, columns)
+	_city_paint_street(image, atlas, 0, road, columns, runs)
+
 ## The ground under everything: meadow for the village, and for the city the pavement, kerbed
 ## wherever it borders the road, with meadow beyond the theme's verge.
 func _city_paint_ground(image: Image, atlas: Image, road: Dictionary, columns: int, rows: int) -> void:
@@ -1074,7 +1447,7 @@ func _city_paint_furniture(image: Image, atlas: Image, page: int, road: Dictiona
 		_city_blit_sprite(image, atlas, item["sprite"], item["spot"])
 
 ## The street itself: the village lane, or the city's asphalt with its lane paint.
-func _city_paint_street(image: Image, atlas: Image, page: int, road: Dictionary, columns: int) -> void:
+func _city_paint_street(image: Image, atlas: Image, page: int, road: Dictionary, columns: int, runs: Array = []) -> void:
 	if _city_theme() == "village":
 		_city_paint_lane(image, atlas, road, columns)
 		return
@@ -1084,7 +1457,8 @@ func _city_paint_street(image: Image, atlas: Image, page: int, road: Dictionary,
 		# a single lane: bare asphalt, no markings to divide it
 		return
 	var turned := _city_dash_turned_image(atlas)
-	for run: Rect2i in _city_roads(page):
+	var roads: Array = runs if not runs.is_empty() else _city_roads(page)
+	for run: Rect2i in roads:
 		if run.size.x >= run.size.y:
 			for row in range(run.position.y + 1, run.end.y - 1):
 				for col in range(run.position.x, run.end.x):
@@ -1198,7 +1572,7 @@ func _city_reach(road: Dictionary, reach: int, columns: int, rows: int) -> Dicti
 ## Which front is tried at a spot comes from how far that spot is from the page's edge and
 ## which row it stands on, so the fronts cut off by the right edge of one page are the same
 ## fronts that carry on at the left edge of the next.
-func _city_building_layout(page: int, road: Dictionary, columns: int) -> Dictionary:
+func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Array = []) -> Dictionary:
 	var blocked := {}
 	for cell: Vector2i in road.keys():
 		for dy in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
@@ -1207,7 +1581,7 @@ func _city_building_layout(page: int, road: Dictionary, columns: int) -> Diction
 	var last_base := 0
 	for cell: Vector2i in road.keys():
 		last_base = maxi(last_base, cell.y)
-	var trees := _city_tree_spots(blocked, columns, page)
+	var trees := _city_tree_spots(blocked, columns, page, runs)
 	for spot: Vector2i in trees:
 		blocked[spot] = true
 		blocked[spot - Vector2i(0, 1)] = true
@@ -1260,10 +1634,11 @@ func _city_repeats_above(placed: Array, name: String, base: Vector2i, size: Vect
 
 ## The trees planted along the vertical stretches: one line on each side of a vertical run,
 ## a slab back from the kerb and every other row.
-func _city_tree_spots(blocked: Dictionary, columns: int, page: int) -> Array:
+func _city_tree_spots(blocked: Dictionary, columns: int, page: int, runs: Array = []) -> Array:
 	var spots: Array = []
 	var seen := {}
-	for rect: Rect2i in _city_roads(page):
+	var roads: Array = runs if not runs.is_empty() else _city_roads(page)
+	for rect: Rect2i in roads:
 		if rect.size.y <= rect.size.x:
 			continue
 		for side in range(2):
@@ -1349,12 +1724,11 @@ const ENTRY_SPEED := 0.16
 const TAXI_TIME := 0.25
 ## How far a finger has to travel along a taxi's lane, in cells, before the taxi pulls away.
 const TAXI_SWIPE := 0.35
-## The world backs are joined into one wide strip at screen resolution, so the world select
-## pans across a single continuous city instead of swapping three separately scaled images.
-## `WORLD_SEAM` shades the joins; `WORLD_OVERSHOOT` is how far the ends of the row give.
+## The world select is three scenes side by side, slid across as the pages turn rather than
+## swapping one picture for another. `WORLD_SEAM` shades the joins; `WORLD_OVERSHOOT` is how
+## far the ends of the row give.
 const WORLD_SEAM := 0.16
 const WORLD_OVERSHOOT := 0.07
-const WORLD_PANORAMA_BUDGET := 16.0 * 1024.0 * 1024.0
 ## How long the world select takes to settle onto the world a swipe was heading for.
 const WORLD_SWIPE_TIME := 0.32
 
@@ -1379,7 +1753,10 @@ func _city_building_tiles(name: String) -> Vector2i:
 
 ## The look this world's map is built in.
 func _city_theme() -> String:
-	return str(CITY_WORLD_THEMES.get(str(world().get("id", "")), "city"))
+	var index := paint_world if paint_world >= 0 else world_index
+	if index < 0 or index >= worlds.size():
+		return "city"
+	return str(CITY_WORLD_THEMES.get(str(worlds[index].get("id", "")), "city"))
 
 ## The look this world's map is built in: the village, the low-rise town or the city.
 func _city_look() -> Dictionary:
@@ -1407,24 +1784,29 @@ func _city_road_key(page: int) -> String:
 func _city_roads(page: int) -> Array:
 	return CITY_ROADS[_city_road_key(page)]
 
-## Back to the world map on the left, the world's name in the middle and its stars on the
-## right, in the same pixel lettering as the level screen.
+## Back to the world map on the left, then the world's name with the stars gathered in that
+## world beside it, in the same pixel lettering as the level screen and the same gold star
+## badge the world select counts every world with.
 func _draw_level_header(viewport: Vector2) -> void:
 	var button := _back_button_rect(viewport)
 	_draw_road_button(button)
 	_draw_pixel_icon(UNDO_ICON, button, Color("#ffffff", 0.9), 0.62)
 
 	var centre_y := button.get_center().y
-	var stars := "%d/%d" % [world_stars(world_index), level_list().size() * 3]
-	var star_pixel := _pixel_fit(stars, viewport.x * 0.024, viewport.x * 0.3)
-	var star_width := _pixel_text_size(stars, star_pixel).x
-	_draw_pixel_text(stars, viewport.x * 0.955 - star_width, centre_y - float(GLYPH_HEIGHT) * star_pixel * 0.5, star_pixel, CITY_STAR)
+	var left := button.end.x + viewport.x * 0.035
+	var right := viewport.x * 0.955
+	var star_pixel := viewport.x * 0.008
+	var count := str(world_stars(world_index))
+	var star_size := star_count_size(count, star_pixel)
+	var gap := viewport.x * 0.022
 
 	var title := str(world().get("name", "")).to_upper()
-	var left := button.end.x + viewport.x * 0.035
-	var right := viewport.x * 0.955 - star_width - viewport.x * 0.035
-	var title_pixel := _pixel_fit(title, viewport.x * 0.03, right - left)
-	_draw_pixel_text_at_centre(title, (left + right) * 0.5, centre_y - float(GLYPH_HEIGHT) * title_pixel * 0.5, title_pixel, CITY_INK)
+	var title_pixel := _pixel_fit(title, viewport.x * 0.03, right - left - star_size.x - gap)
+	var title_width := _pixel_text_size(title, title_pixel).x
+	var width := title_width + gap + star_size.x
+	var start := (left + right) * 0.5 - width * 0.5
+	_draw_pixel_text(title, start, centre_y - float(GLYPH_HEIGHT) * title_pixel * 0.5, title_pixel, CITY_INK)
+	_draw_star_count(start + title_width + gap, centre_y, count, star_pixel, CITY_INK, Color("#ffffff", 0.55))
 
 ## The street for this page, as a right-angled centreline in screen pixels. The first
 ## page runs in from the left edge and out of the right edge in an S; every page after
@@ -1895,17 +2277,18 @@ func move_counter_text() -> String:
 	var limit := move_limit()
 	return str(moves_used()) if limit <= 0 else "%d/%d" % [moves_used(), limit]
 
-## The controls: close in the page's top-left corner, undo and reset under the board.
+## The controls: close in the page's top-left corner, undo and reset in the foot's two corners
+## so they keep well clear of the board and of the exits along its edges.
 func game_button_rects(viewport: Vector2, board: Rect2) -> Dictionary:
 	var cell_size := board.size.x / float(BOARD_SIZE)
 	var size := Vector2.ONE * cell_size
-	var top := board.end.y + cell_size * 0.42
 	var close_size := cell_size * 0.7
 	var margin := clampf(cell_size * 0.3, 12.0, minf(board.position.x, viewport.x * 0.035))
+	var foot := viewport.y - size.y - maxf(margin, viewport.y * 0.02)
 	return {
 		"close": Rect2(Vector2(margin, margin), Vector2.ONE * close_size),
-		"undo": Rect2(Vector2(board.get_center().x - size.x * 0.5, top), size),
-		"reset": Rect2(Vector2(board.position.x, top), size),
+		"undo": Rect2(Vector2(viewport.x - margin - size.x, foot), size),
+		"reset": Rect2(Vector2(margin, foot), size),
 	}
 
 func _draw_controls(controls: Dictionary) -> void:

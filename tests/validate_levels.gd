@@ -20,8 +20,8 @@ func _initialize() -> void:
 	_check(str(worlds[0]["rule"]) == "classic", "world 1 uses the classic rule")
 	_check(str(worlds[1]["rule"]) == "taxi", "world 2 uses the taxi rule")
 	_check(str(worlds[2]["rule"]) == "dual", "world 3 uses the dual-goal rule")
-	_check(worlds[1]["levels"].size() == 50, "TAXI RANK has 50 levels (%d)" % worlds[1]["levels"].size())
-	_check(worlds[2]["levels"].size() == 50, "TWO EXITS has 50 levels (%d)" % worlds[2]["levels"].size())
+	_check(worlds[1]["levels"].size() == 50, "TRAFFIC TOWN has 50 levels (%d)" % worlds[1]["levels"].size())
+	_check(worlds[2]["levels"].size() == 50, "CROWDED CITY has 50 levels (%d)" % worlds[2]["levels"].size())
 
 	var min_par := 5
 	var taxi_opening := 10

@@ -224,6 +224,8 @@ func _check_controls(scene: Control) -> void:
 	_check(undo.position.y > board.end.y and reset.position.y > board.end.y, "both controls sit below the board")
 	_check(not undo.intersects(reset), "the controls do not overlap")
 	_check(reset.get_center().x < undo.get_center().x, "reset sits to the left of undo")
+	_check(reset.get_center().x < viewport.x * 0.25 and undo.get_center().x > viewport.x * 0.75, "the two controls sit in the screen's left and right corners")
+	_check(undo.position.y > viewport.y * 0.8 and reset.position.y > viewport.y * 0.8, "the two controls sit along the foot of the screen")
 	_check(not close.intersects(board) and close.get_center().x < viewport.x * 0.5 and close.get_center().y < viewport.y * 0.5, "close sits in the page's top-left corner")
 	_check(not close.intersects(undo) and not close.intersects(reset), "close does not overlap the other controls")
 
@@ -661,6 +663,52 @@ func _check_undo_animation(scene: Control) -> void:
 
 func _check_world_swiping(scene: Control, worlds: Array) -> void:
 	scene.screen = "worlds"
+	# every world's scenery is baked on demand, and each is the world's own look
+	for index in range(worlds.size()):
+		scene._show_world(index)
+		var scene_texture: ImageTexture = scene._world_scene_texture(index, scene.get_viewport_rect().size)
+		if not _check(scene_texture != null, "world %d has a scene of its own" % (index + 1)):
+			return
+	_check(scene.world_scenes.size() == worlds.size(), "each world's scene is baked once (%d)" % scene.world_scenes.size())
+	var frame: Vector2 = scene.get_viewport_rect().size
+	var runs: Array = scene._world_street_runs(scene.world_scene_size_for(frame))
+	if not _check(runs.size() == 7, "the scenery is a grid of seven streets, three up and four across (%d)" % runs.size()):
+		return
+	var to_edges := true
+	var columns := 0
+	var rows := 0
+	for index in range(runs.size()):
+		var run: Rect2i = runs[index]
+		if run.size.y > run.size.x:
+			rows = maxi(rows, run.size.y)
+		else:
+			columns = maxi(columns, run.size.x)
+	for index in range(runs.size()):
+		var run: Rect2i = runs[index]
+		if run.size.y > run.size.x:
+			to_edges = to_edges and run.position.y == 0 and run.size.y >= rows
+		else:
+			to_edges = to_edges and run.position.x == 0 and run.size.x >= columns
+	_check(to_edges, "every street runs from one edge of the scenery to the other")
+	var entering: Vector2 = scene._world_street_point(frame, 1, 0.0)
+	var halfway: Vector2 = scene._world_street_point(frame, 1, 0.5)
+	var leaving: Vector2 = scene._world_street_point(frame, 1, 1.0)
+	_check(entering.y < 0.0 and is_equal_approx(halfway.y, frame.y * 0.5) and leaving.y > frame.y, "a car comes in off the top edge, crosses the scene and leaves by the foot")
+	_check(absf(halfway.x - frame.x * 0.5) < frame.x * 0.15, "the middle street runs down the middle of the screen (%.0f of %.0f)" % [halfway.x, frame.x])
+	_check(scene._world_street_point(frame, 4, 0.0).x < 0.0, "a car on a cross street comes in off the left edge")
+	_check(scene._world_street_rect(frame, 1).get_center().x != scene._world_street_rect(frame, 4).get_center().x, "a cross street is laid across the screen, not along it")
+	_check(scene._world_street_heading(1, 1) == Vector2.DOWN and scene._world_street_heading(1, -1) == Vector2.UP, "cars on a street face the way they are going")
+	_check(scene._world_street_heading(4, 1) == Vector2.RIGHT and scene._world_street_heading(4, -1) == Vector2.LEFT, "and the same across the cross streets")
+	# the traffic keeps out of its own way: run a few crossings and make sure no car is ever
+	# left sitting inside another one. A graze at a junction is possible on a frame where two
+	# cars arrive together, a car driving through another one is not
+	var streak := 0
+	var worst := 0
+	for step in range(2000):
+		scene._advance_world_traffic(0.002)
+		streak = streak + 1 if _world_car_clashes(scene, frame) > 0 else 0
+		worst = maxi(worst, streak)
+	_check(worst <= 4, "no two cars ever stay in the same square of street (%d frames at worst)" % worst)
 	scene._show_world(0)
 	var viewport: Vector2 = scene.get_viewport_rect().size
 	var middle := viewport.y * 0.5
@@ -783,6 +831,32 @@ func _changed_indices(before: Array, after: Array) -> Array:
 		if int(before[index]) != int(after[index]):
 			out.append(index)
 	return out
+
+## How many pairs of cars on crossing streets are standing in the same square of street.
+func _world_car_clashes(scene: Control, viewport: Vector2) -> int:
+	var clashes := 0
+	for index in range(scene.WORLD_TRAFFIC.size()):
+		var cars: Array = scene.WORLD_TRAFFIC[index]
+		var runs: Array = scene.world_car_runs[index]
+		for a in range(cars.size()):
+			for b in range(a + 1, cars.size()):
+				var first: Dictionary = cars[a]
+				var second: Dictionary = cars[b]
+				var first_across: bool = int(first["street"]) >= scene.WORLD_STREETS_ACROSS
+				var second_across: bool = int(second["street"]) >= scene.WORLD_STREETS_ACROSS
+				if first_across == second_across:
+					continue
+				var here: Vector2 = scene._world_car_point(viewport, int(first["street"]), float(runs[a]))
+				var there: Vector2 = scene._world_car_point(viewport, int(second["street"]), float(runs[b]))
+				if not _on_screen(here, viewport) or not _on_screen(there, viewport):
+					continue
+				var box: Vector2 = scene._world_car_box(str(first["sprite"]), first_across) + scene._world_car_box(str(second["sprite"]), second_across)
+				if absf(here.x - there.x) < box.x and absf(here.y - there.y) < box.y:
+					clashes += 1
+	return clashes
+
+func _on_screen(at: Vector2, viewport: Vector2) -> bool:
+	return at.x >= 0.0 and at.y >= 0.0 and at.x <= viewport.x and at.y <= viewport.y
 
 func _check(condition: bool, label: String) -> bool:
 	if condition:

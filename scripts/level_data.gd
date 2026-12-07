@@ -10,7 +10,7 @@ static func get_worlds() -> Array:
 	return [
 		{
 			"id": "downtown",
-			"name": "DOWNTOWN",
+			"name": "BUSY VILLAGE",
 			"rule": "classic",
 			"stars_required": 0,
 			"levels": [
@@ -921,7 +921,7 @@ static func get_worlds() -> Array:
 		},
 		{
 			"id": "taxi",
-			"name": "TAXI RANK",
+			"name": "TRAFFIC TOWN",
 			"rule": "taxi",
 			"stars_required": 40,
 			"levels": [
@@ -1800,7 +1800,7 @@ static func get_worlds() -> Array:
 		},
 		{
 			"id": "dual",
-			"name": "TWO EXITS",
+			"name": "CROWDED CITY",
 			"rule": "dual",
 			"stars_required": 90,
 			"levels": [
