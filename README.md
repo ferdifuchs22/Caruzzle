@@ -130,15 +130,89 @@ The move limit is `par` plus a 20% allowance (at least 2, at most 6 extra drags)
 best score per level is stored per world, and the header totals them
 (`27 / 450 STARS`).
 
+## Level creator
+
+The world map carries a **CREATE** pill in its bottom-left corner (`creator_button_rect`),
+the settings cog's mirror on the other side of the page dots. It sits on every world's page,
+locked ones included, because building a puzzle has nothing to do with how far the player has
+got. It opens the **level creator** (`screen == "creator"`, `_draw_creator`), where custom
+levels are built and saved on the device.
+
+The three buttons under the name plate pick the **ruleset** - **VILLAGE**, **TOWN** or
+**CITY**, the rules of worlds 1, 2 and 3 (`_set_creator_ruleset`). A world's rules come with
+the world, so a ruleset whose world is still locked is only offered as a padlock
+(`_creator_ruleset_open`, `world_is_unlocked`): tapping it says how many stars it wants, and
+opening the creator from a locked world's page starts under the last ruleset that is open
+(`_creator_starting_ruleset`). The ruleset is a world, so choosing one changes three things
+at once: the rule the draft is checked under (classic, taxi, or two exits), the **look** of
+the screen - the board, ground, roads and goal lanes are drawn from that world's materials,
+since the theme follows `world_index` - and the **music**, which crossfades to that world's
+track (`_update_music`). The goal cars come with the ruleset too (`_creator_sync_goals`): the
+red Civic is always on the exit row, CROWDED CITY adds the blue Civic vertical in the bottom
+exit column, and switching a ruleset off takes away the goal car or the taxis that do not
+belong to it (a taxi in the village becomes an ordinary car).
+
+The level's **name** stands on the name plate beside the back arrow (`_creator_name`: the
+automatic `CUSTOM n`, or the name the player gave it). Tapping the plate opens the name field
+(`_begin_creator_rename`): a `LineEdit` laid over the plate and given the keyboard's focus,
+which brings up the on-screen keyboard on a phone (`virtual_keyboard_enabled`,
+`virtual_keyboard_show_on_focus`). The name is taken on submit, or when the field is tapped
+away (`_finish_creator_rename`): it is upper-cased as the pixel font draws it, cut to
+`CREATOR_NAME_LENGTH` (10) characters, and limited to the letters that font can draw
+(`_creator_name_from`). An empty name - or one with nothing drawable in it - is refused and
+the draft keeps the name it had. Renaming a draft that belongs to a saved level and saving
+again renames the saved level too.
+
+The board is the editor. With the piece brush - length **2**, **3** or **4**, lying **H** or
+**V**, or the **TAXI** (always two squares, and only where taxis are allowed) - tapping an
+empty square sets a car down over it (`_creator_anchor_for`, `_creator_tap_board`); a square
+with no room for the car is refused with a message in the status line. Tapping a car selects
+it (ringed in white and teal) and loads it for **ROTATE**, which turns it a quarter on the
+square it stands on when it still fits, and **DELETE**, which takes it off the board. Any car
+can also be dragged along its own lane, snapping to the nearest cell it fits in. The goal
+cars are the ruleset's, not the player's: they can be slid along their lane but never turned,
+deleted, or pushed into their exit - a goal car has to start at least one square short of it
+(`_creator_move_block`). **CLEAR** goes back to a clean sheet - the goal cars, on their
+starting squares, and nothing else - ready to be saved as a new level.
+
+Every draft is checked before it can be saved (`creator_check`) the same way a world's levels
+are checked: `PuzzleSolver.validate` for the layout and a breadth-first search for a
+solution. The search is capped at `CREATOR_SEARCH_STATES` positions so a draft too tangled to
+prove cannot hold the editor up; a search that runs out of budget comes back `limited` and is
+reported as such, rather than as having no solution. **SAVE** (`creator_save`) only keeps a
+level with a proven solution, storing the search's par with it, and refuses a dead end or an
+unproven board with a message in the status line and nothing written. **PLAY** tries the
+draft out on the level screen; a layout that breaks the ruleset is refused, while a sound one
+without a proven solution can still be played, just without a par.
+
+Saved levels live in `user://custom_levels.json` (`custom_levels_path`,
+`_load_custom_levels`, `_save_custom_levels`) as `{"levels": [{"id", "name", "ruleset", "par",
+"blocks"}]}`, the blocks in the same shape as `scripts/level_data.gd`; a draft loaded from the
+list is updated in place when saved again, a new one becomes the next `CUSTOM n`. **SAVED**
+opens the saved-levels card (`_draw_creator_saved`): up to `CREATOR_SAVED_PER_PAGE` levels a
+page, each with its name, world and par, and **PLAY**, **LOAD** and **DEL** beside it, with
+**PREV** / **NEXT** for the pages and **DONE** (or a tap off the card) to put it away. **LOAD**
+puts the saved level into the editor under its own ruleset; **PLAY** loads it and starts the
+test run straight away. A saved level built under a world that is still locked - something
+only an old or hand-made file can hold - can be neither loaded nor played until its world is
+open, and the line above the card's page buttons says so (`creator_saved_message`).
+
+A custom level's test run is the same board, entry, undo, reset and win flow as a world's
+level (`_begin_level` is shared), but kept out of the player's progress: `custom_play` marks
+it, `par_of` reads its own par, no stars are banked and nothing is unlocked
+(`_complete_level`). The world the ruleset belongs to lends it its rules, look and music, and
+the win card's primary button is **CREATE**, returning to the editor on the draft it came
+from - as does the **X**.
+
 ## Project layout
 
 | Path | Purpose |
 | --- | --- |
 | `scenes/main.tscn` | Single scene; the whole UI is drawn by `game.gd`. |
-| `scripts/game.gd` | World map, level grid, board rendering, input, progress. |
+| `scripts/game.gd` | World map, level grid, level creator, board rendering, input, progress. |
 | `scripts/level_data.gd` | The three worlds and their levels. Add new levels here. |
 | `scripts/puzzle_rules.gd` | Shared movement and delivery rules (taxis, goal cars) used by the game and solver. |
-| `scripts/puzzle_solver.gd` | Rule-aware validation plus breadth-first search. |
+| `scripts/puzzle_solver.gd` | Rule-aware validation plus breadth-first search, with an optional position cap for the level creator. |
 | `assets/sprites/vehicles/` | Top-down vehicle sprites (Civic, SUV, Bus, Taxi) from the MinZiin pack. |
 | `assets/audio/music/` | One looping track per world: `village.mp3`, `town.mp3`, `city.mp3`. |
 | `assets/audio/sfx/` | The short sounds and the car's own: `click1.ogg`, `rollover6.ogg`, `mouseclick1.ogg`, `switch33.ogg`, `car_start.ogg`, `car_drive.ogg`. |
@@ -481,9 +555,9 @@ The short sounds are four one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played
 
 | Sound | File | When |
 | --- | --- | --- |
-| `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**), and the **DONE** that puts the settings away |
-| `swipe` | `rollover6.ogg` | turning a page, on the world map or the level map, and moving a car on the board — dragging one along its lane or swiping a taxi |
-| `press` | `mouseclick1.ogg` | opening the settings, the back arrow on the level map, **UNDO**, **RESET**, and the win card's **REPLAY** |
+| `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**/**CREATE**), the **DONE** that puts the settings away, the creator's rulesets, **SAVE** and a loaded level |
+| `swipe` | `rollover6.ogg` | turning a page, on the world map or the level map, moving a car on the board — dragging one along its lane or swiping a taxi — and placing, turning or dragging a car in the level creator |
+| `press` | `mouseclick1.ogg` | opening the settings, the back arrow on the level map, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece buttons, **DELETE**, **CLEAR**, **SAVED** and its card's controls |
 | `toggle` | `switch33.ogg` | throwing either switch in the settings menu |
 
 `play_sfx` does nothing while the SFX switch is off - and the switch's own click is started
@@ -637,7 +711,7 @@ $godot = "C:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe
 # as art, layout or UI work
 & $godot --headless --path . --script res://tests/validate_levels.gd -- --quick
 
-# Gameplay: level selection, drag input, win detection
+# Gameplay: level selection, drag input, win detection, the level creator and custom levels
 & $godot --headless --path . --script res://tests/gameplay_smoke.gd
 ```
 

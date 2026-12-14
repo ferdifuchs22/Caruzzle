@@ -5,6 +5,7 @@ const PuzzleRules = preload("res://scripts/puzzle_rules.gd")
 const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 
 const TEST_PROGRESS_PATH := "user://smoke_test_progress.cfg"
+const TEST_CUSTOM_PATH := "user://smoke_test_custom_levels.json"
 const LEVELS_ON_A_PAGE := 5
 
 var failures := 0
@@ -15,6 +16,7 @@ func _process(_delta: float) -> bool:
 
 	var scene: Control = load("res://scenes/main.tscn").instantiate()
 	scene.progress_path = TEST_PROGRESS_PATH
+	scene.custom_levels_path = TEST_CUSTOM_PATH
 	root.add_child(scene)
 
 	var viewport: Vector2 = scene.get_viewport_rect().size
@@ -57,6 +59,7 @@ func _process(_delta: float) -> bool:
 	_check_level_intro(scene)
 	_check_delivered_square(scene)
 	_check_colour_separation(scene, worlds)
+	_check_creator(scene, worlds)
 	_check_persistence(scene, worlds)
 	_remove_test_progress()
 
@@ -564,6 +567,7 @@ func _check_persistence(scene: Control, worlds: Array) -> void:
 	scene.set_sfx_enabled(false)
 	var reloaded: Control = load("res://scenes/main.tscn").instantiate()
 	reloaded.progress_path = TEST_PROGRESS_PATH
+	reloaded.custom_levels_path = TEST_CUSTOM_PATH
 	root.add_child(reloaded)
 	_check(reloaded.total_stars() == scene.total_stars(), "stars survive a reload")
 	_check(reloaded.world_stars(0) > 0 and reloaded.world_stars(1) > 0 and reloaded.world_stars(2) > 0, "each world keeps its own stars")
@@ -1112,5 +1116,342 @@ func _check(condition: bool, label: String) -> bool:
 	return false
 
 func _remove_test_progress() -> void:
-	if FileAccess.file_exists(TEST_PROGRESS_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PROGRESS_PATH))
+	for path in [TEST_PROGRESS_PATH, TEST_CUSTOM_PATH]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## The level creator: the CREATE pill on the world map, the rulesets that dress the board and
+## the music in their own world, building a puzzle with the palette and the board, the solver
+## check that keeps only solvable drafts, and saving, listing, loading, playing and reloading
+## custom levels.
+func _check_creator(scene: Control, worlds: Array) -> void:
+	scene.screen = "worlds"
+	scene._show_world(0)
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var pill: Rect2 = scene.creator_button_rect(viewport)
+	_check(Rect2(Vector2.ZERO, viewport).encloses(pill), "the world map carries a creator button")
+	_tap_rect(scene, pill)
+	if not _check(scene.screen == "creator", "CREATE opens the level creator"):
+		return
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "the creator opens under the world on show (%s)" % scene.rule())
+	_check(scene._city_theme() == "village", "a village ruleset dresses the creator in the village (%s)" % scene._city_theme())
+	_check(scene.music_track == 0, "and keeps the village's music (%d)" % scene.music_track)
+	var red := _creator_goal(scene, true)
+	var blue := _creator_goal(scene, false)
+	if _check(red >= 0 and blue < 0, "a classic draft carries the red Civic alone"):
+		_check(int(scene.current_blocks[red]["row"]) == PuzzleRules.EXIT_ROW and int(scene.current_blocks[red]["col"]) == 0, "the red Civic starts on the exit row")
+
+	# a world's ruleset comes with the world: with the playtest switch off and no stars, TOWN
+	# and CITY are locked, and opening the creator from a locked world's page starts under the
+	# last ruleset that is open
+	var was_playtest: bool = scene.playtest_unlock_all
+	var was_stars: Dictionary = scene.level_stars.duplicate()
+	scene.playtest_unlock_all = false
+	scene.level_stars.clear()
+	_check(not scene._creator_ruleset_open(1) and not scene._creator_ruleset_open(2), "the TOWN and CITY rulesets are locked until their worlds are")
+	var rects: Dictionary = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule1"])
+	_check(scene.creator_ruleset == 0 and scene.creator_message_bad, "a locked ruleset cannot be picked (%s)" % scene.creator_message)
+	_check(scene._city_theme() == "village" and scene.music_track == 0, "and the look and music stay with the open world")
+	for index in range(14):
+		scene.level_stars["downtown/%d" % index] = 3
+	_check(scene.world_is_unlocked(1) and not scene.world_is_unlocked(2), "forty stars open TOWN and leave CITY locked")
+	_tap_rect(scene, rects["rule1"])
+	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "an unlocked ruleset can be picked (%s)" % scene.rule())
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule2"])
+	_check(scene.creator_ruleset == 1 and scene.creator_message_bad, "CITY still refuses while it is locked (%s)" % scene.creator_message)
+	_tap_rect(scene, rects["rule0"])
+	_check(scene.creator_ruleset == 0, "and VILLAGE stays open")
+	_tap_rect(scene, rects["back"])
+	scene._show_world(2)
+	_check(scene.screen == "worlds" and not scene.world_is_unlocked(2), "CITY is still locked on the map")
+	_tap_rect(scene, scene.creator_button_rect(viewport))
+	_check(scene.screen == "creator" and scene.creator_ruleset == 1, "CREATE on a locked world opens the creator under the last unlocked ruleset (%d)" % scene.creator_ruleset)
+	_check(scene._city_theme() == "lowrise" and scene.music_track == 1, "with that world's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
+	# open the rest of the game up again for the checks that follow
+	scene.playtest_unlock_all = was_playtest
+	scene.level_stars = was_stars
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule0"])
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "and the unlocked rulesets are all on offer again (%s)" % scene.rule())
+
+	# the ruleset buttons change the rules, the look and the music together
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule1"])
+	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "the TOWN ruleset puts the taxi rules in hand (%s)" % scene.rule())
+	_check(scene._city_theme() == "lowrise" and scene.music_track == 1, "and brings the town's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
+	_check(scene._creator_palette_keys().has("taxi"), "the taxi piece is on the palette in a taxi world")
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule2"])
+	_check(scene.creator_ruleset == 2 and scene.rule() == "dual", "the CITY ruleset puts the two-exit rules in hand (%s)" % scene.rule())
+	_check(scene._city_theme() == "city" and scene.music_track == 2, "and brings the city's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
+	red = _creator_goal(scene, true)
+	blue = _creator_goal(scene, false)
+	if _check(red >= 0 and blue >= 0, "a dual draft carries both goal cars"):
+		_check(int(scene.current_blocks[blue]["col"]) == PuzzleRules.BOTTOM_EXIT_COL and not bool(scene.current_blocks[blue]["horizontal"]), "the blue Civic stands vertical in the bottom exit column")
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule0"])
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic" and scene.music_track == 0, "back to the VILLAGE ruleset, look and music")
+	_check(_creator_goal(scene, false) < 0, "and the blue Civic is taken off the board again")
+
+	# the brush: a car laid across the board, turned on the spot, then taken off again
+	rects = scene._creator_rects(viewport)
+	var board: Rect2 = rects["board"]
+	_tap_rect(scene, rects["len2"])
+	_tap_rect(scene, rects["horiz"])
+	var before: int = scene.current_blocks.size()
+	_creator_tap_cell(scene, board, 4, 0)
+	if _check(scene.current_blocks.size() == before + 1, "tapping a square sets the brush's car down"):
+		var placed: Dictionary = scene.current_blocks[scene.current_blocks.size() - 1]
+		_check(int(placed["length"]) == 2 and bool(placed["horizontal"]) and int(placed["row"]) == 4 and int(placed["col"]) == 0, "a horizontal two-square car lands where it was tapped")
+		_check(scene.creator_selected == scene.current_blocks.size() - 1, "the new car is selected for turning or deleting")
+	# ROTATE turns the selected car about its top-left square and back again
+	_tap_rect(scene, rects["rotate"])
+	_check(scene.current_blocks.size() == before + 1 and not bool(scene.current_blocks[before]["horizontal"]) and int(scene.current_blocks[before]["row"]) == 4, "ROTATE turns the selected car on the spot")
+	_tap_rect(scene, rects["rotate"])
+	_check(bool(scene.current_blocks[before]["horizontal"]) and int(scene.current_blocks[before]["col"]) == 0, "and turns it back again")
+	_tap_rect(scene, rects["delete"])
+	_check(scene.current_blocks.size() == before, "DELETE takes the selected car off the board")
+
+	# a long car cannot be laid where the squares around the tap cannot hold it
+	_tap_rect(scene, rects["len4"])
+	_creator_tap_cell(scene, board, 4, 0)
+	_check(scene.current_blocks.size() == before + 1 and int(scene.current_blocks[before]["length"]) == 4, "a four-square car answers the length button")
+	_creator_tap_cell(scene, board, 4, 5)
+	_check(scene.current_blocks.size() == before + 1 and scene.creator_message_bad, "a square with no room around it refuses a car (%s)" % scene.creator_message)
+	_tap_rect(scene, rects["delete"])
+	_check(scene.current_blocks.size() == before, "and the four-square car can be deleted again")
+
+	# a vertical car is dragged up its column one square at a time
+	_tap_rect(scene, rects["vert"])
+	_tap_rect(scene, rects["len2"])
+	_creator_tap_cell(scene, board, 4, 3)
+	var dragged := _creator_last_block(scene)
+	if _check(dragged >= 0 and not bool(scene.current_blocks[dragged]["horizontal"]), "a vertical two-square car is placed"):
+		var anchor_before := PuzzleRules.anchor(scene.current_blocks[dragged])
+		_creator_drag_block(scene, board, dragged, Vector2(0.0, -1.0))
+		_check(PuzzleRules.anchor(scene.current_blocks[dragged]) == anchor_before - 1, "dragging a car up its column moves it a square (%d -> %d)" % [anchor_before, PuzzleRules.anchor(scene.current_blocks[dragged])])
+		_check(scene.creator_selected == dragged, "the dragged car stays selected")
+	_tap_rect(scene, rects["delete"])
+	_check(scene.current_blocks.size() == before, "and it can be deleted again")
+
+	# the goal cars belong to the ruleset: they can be slid along their lane but not turned,
+	# deleted, or parked in their exit
+	red = _creator_goal(scene, true)
+	_creator_tap_cell(scene, board, PuzzleRules.EXIT_ROW, 0)
+	_check(scene.creator_selected == red, "tapping a goal car selects it (%d)" % scene.creator_selected)
+	_tap_rect(scene, rects["rotate"])
+	_check(bool(scene.current_blocks[red]["horizontal"]) and scene.creator_message_bad, "a goal car cannot be rotated (%s)" % scene.creator_message)
+	_tap_rect(scene, rects["delete"])
+	_check(scene.current_blocks.size() == before and scene.creator_message_bad, "a goal car cannot be deleted (%s)" % scene.creator_message)
+	_creator_drag_block(scene, board, red, Vector2(5.0, 0.0))
+	_check(PuzzleRules.anchor(scene.current_blocks[red]) == PuzzleRules.BOARD_SIZE - int(scene.current_blocks[red]["length"]) - 1, "a goal car is dragged only as far as the last square before its exit (%d)" % PuzzleRules.anchor(scene.current_blocks[red]))
+	_check(not PuzzleRules.is_delivered(scene.current_blocks[red], PuzzleRules.anchor(scene.current_blocks[red])), "so it never starts already gone")
+
+	# a clean sheet: the goals back on their starting squares and nothing else
+	_tap_rect(scene, rects["clear"])
+	_check(scene.current_blocks.size() == 1, "CLEAR leaves just the goal cars (%d)" % scene.current_blocks.size())
+	_check(PuzzleRules.anchor(scene.current_blocks[_creator_goal(scene, true)]) == 0, "with the red Civic back at the start of its row")
+
+	# the name plate: the level's name stands on the header, and tapping it opens the name
+	# field - which holds the keyboard's focus, so the on-screen keyboard comes up on a phone
+	rects = scene._creator_rects(viewport)
+	_check(scene._creator_name() == "CUSTOM 1", "a new draft carries the next custom name (%s)" % scene._creator_name())
+	_tap_rect(scene, rects["name"])
+	_check(scene.creator_renaming and scene.name_field != null and scene.name_field.visible, "tapping the name opens the name field")
+	_check(scene.name_field.has_focus(), "and gives the keyboard the focus")
+	_check(scene.name_field.max_length == 10 and scene.CREATOR_NAME_LENGTH == 10, "which takes ten characters at most (%d)" % scene.name_field.max_length)
+	_check(scene.name_field.virtual_keyboard_enabled and scene.name_field.virtual_keyboard_show_on_focus, "and asks for the on-screen keyboard")
+	_check(scene.name_field.text == "CUSTOM 1", "the field starts with the name the level has (%s)" % scene.name_field.text)
+	# a name typed in is taken, in the upper case the pixel font draws
+	scene.name_field.text = "my level"
+	scene.name_field.text_submitted.emit(scene.name_field.text)
+	_check(not scene.creator_renaming and not scene.name_field.visible, "submitting the name closes the name field")
+	_check(scene._creator_name() == "MY LEVEL", "the typed name becomes the level's (%s)" % scene._creator_name())
+	# an empty name is refused and the draft keeps the name it had
+	_tap_rect(scene, rects["name"])
+	scene.name_field.text = "   "
+	scene._finish_creator_rename()
+	_check(scene._creator_name() == "MY LEVEL" and scene.creator_message_bad, "an empty name is refused (%s)" % scene.creator_message)
+	_check(not scene.creator_renaming and not scene.name_field.visible, "and the name field closes")
+	# a name longer than ten characters is cut to ten
+	_tap_rect(scene, rects["name"])
+	scene.name_field.text = "ABCDEFGHIJK"
+	scene._finish_creator_rename()
+	_check(scene._creator_name() == "ABCDEFGHIJ" and scene._creator_name().length() == 10, "a name is cut to ten characters (%s)" % scene._creator_name())
+	# a tap off the name field takes the name as well and closes it
+	_tap_rect(scene, rects["name"])
+	scene.name_field.text = "tight fit"
+	_creator_tap_cell(scene, board, 5, 5)
+	_check(not scene.creator_renaming and scene._creator_name() == "TIGHT FIT", "a tap off the name field takes the name (%s)" % scene._creator_name())
+	_check(scene.current_blocks.size() == 1, "and places no car while the name was being typed (%d)" % scene.current_blocks.size())
+
+	# a tiny classic level: the red Civic and a vertical car beside its lane
+	_tap_rect(scene, rects["vert"])
+	_tap_rect(scene, rects["len2"])
+	_creator_tap_cell(scene, board, 1, 3)
+	if not _check(scene.current_blocks.size() == 2, "the draft has the red Civic and one blocker"):
+		return
+	var check: Dictionary = scene.creator_check()
+	_check(bool(check["valid"]) and bool(check["solvable"]) and int(check["par"]) == 2, "the solver finds the draft's two-move solution (%s, par %d)" % [str(check["solvable"]), int(check["par"])])
+	var saved: Dictionary = scene.creator_save()
+	_check(bool(saved["saved"]) and scene.custom_levels.size() == 1, "SAVE keeps a solvable draft (%s)" % str(saved))
+	_check(str(scene.custom_levels[0]["name"]) == "TIGHT FIT" and int(scene.custom_levels[0]["par"]) == 2, "the saved level carries the renamed name at par 2 (%s, %d)" % [str(scene.custom_levels[0]["name"]), int(scene.custom_levels[0]["par"])])
+	_check(FileAccess.file_exists(TEST_CUSTOM_PATH), "and it is written to the custom levels file")
+
+	# a level with no way out is refused rather than saved: a wall of cars fills column 2,
+	# which is the only way past the red Civic's lane
+	_tap_rect(scene, rects["vert"])
+	_tap_rect(scene, rects["len2"])
+	_creator_tap_cell(scene, board, 0, 2)
+	_creator_tap_cell(scene, board, 2, 2)
+	_creator_tap_cell(scene, board, 4, 2)
+	check = scene.creator_check()
+	_check(bool(check["valid"]) and not bool(check["solvable"]) and not bool(check["limited"]), "a drafted dead end is reported as unsolvable (%s)" % str(check))
+	var refused: Dictionary = scene.creator_save()
+	_check(not bool(refused["saved"]) and scene.custom_levels.size() == 1 and scene.creator_message_bad, "and SAVE refuses it (%s)" % scene.creator_message)
+	_check(int(scene.custom_levels[0]["par"]) == 2, "leaving the level that was saved alone (%d)" % int(scene.custom_levels[0]["par"]))
+	# taking the wall away again: each car tapped, then deleted
+	for row in [0, 2, 4]:
+		_creator_tap_cell(scene, board, row, 2)
+		_tap_rect(scene, rects["delete"])
+	check = scene.creator_check()
+	_check(scene.current_blocks.size() == 2 and bool(check["solvable"]), "taking the wall off makes it solvable again")
+
+	# a taxi world wants a taxi, and the taxi piece supplies one
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["rule1"])
+	check = scene.creator_check()
+	_check(not bool(check["valid"]) and str(check["error"]).contains("taxi"), "a taxi world refuses a draft without a taxi (%s)" % str(check["error"]))
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["horiz"])
+	_tap_rect(scene, rects["taxi"])
+	_creator_tap_cell(scene, board, 0, 0)
+	var taxi := _creator_last_block(scene)
+	if _check(taxi >= 0 and PuzzleRules.is_taxi(scene.current_blocks[taxi]), "the taxi piece sets a taxi down"):
+		_check(int(scene.current_blocks[taxi]["length"]) == 2, "a taxi is always two squares long (%d)" % int(scene.current_blocks[taxi]["length"]))
+	check = scene.creator_check()
+	_check(bool(check["valid"]) and bool(check["solvable"]), "with a taxi in it the draft checks out under the town rules (%s, %s)" % [str(check["valid"]), str(check["solvable"])])
+	saved = scene.creator_save()
+	_check(bool(saved["saved"]) and scene.custom_levels.size() == 1, "saving the edited draft updates the same level (%d saved)" % scene.custom_levels.size())
+	_check(int(scene.custom_levels[0]["ruleset"]) == 1 and int(scene.custom_levels[0]["par"]) == 2, "now under the town ruleset at par 2 (%d, %d)" % [int(scene.custom_levels[0]["ruleset"]), int(scene.custom_levels[0]["par"])])
+	# renaming the draft renames the saved level it belongs to
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["name"])
+	scene.name_field.text = "cab stand"
+	scene._finish_creator_rename()
+	_check(scene._creator_name() == "CAB STAND", "a saved level can be renamed in the editor (%s)" % scene._creator_name())
+	saved = scene.creator_save()
+	_check(bool(saved["saved"]) and str(scene.custom_levels[0]["name"]) == "CAB STAND", "and SAVE writes the new name (%s)" % str(scene.custom_levels[0].get("name", "")))
+
+	# the saved level survives being read back from the file
+	scene.custom_levels.clear()
+	scene._load_custom_levels()
+	_check(scene.custom_levels.size() == 1 and int(scene.custom_levels[0]["par"]) == 2, "the saved level is read back from its file (%d)" % scene.custom_levels.size())
+	_check(str(scene.custom_levels[0]["name"]) == "CAB STAND", "with the name it was given (%s)" % str(scene.custom_levels[0]["name"]))
+	var reloaded: Control = load("res://scenes/main.tscn").instantiate()
+	reloaded.progress_path = TEST_PROGRESS_PATH
+	reloaded.custom_levels_path = TEST_CUSTOM_PATH
+	root.add_child(reloaded)
+	_check(reloaded.custom_levels.size() == 1 and str(reloaded.custom_levels[0]["name"]) == "CAB STAND", "and loads with the game, name and all (%d)" % reloaded.custom_levels.size())
+	root.remove_child(reloaded)
+	reloaded.free()
+
+	# the saved-levels card lists it, loads it into the editor and deletes it
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["saved"])
+	_check(scene.creator_saved_open, "SAVED opens the saved-levels card")
+	var layout: Dictionary = scene._creator_saved_rows(viewport)
+	var rows: Array = layout["rows"]
+	if _check(rows.size() > 0 and int((rows[0] as Dictionary)["index"]) == 0, "the card shows the saved level on its first row"):
+		# a saved level whose world is still locked can be neither loaded nor played
+		var was_playtest_card: bool = scene.playtest_unlock_all
+		var was_stars_card: Dictionary = scene.level_stars.duplicate()
+		scene.playtest_unlock_all = false
+		scene.level_stars.clear()
+		_tap_rect(scene, (rows[0] as Dictionary)["load"])
+		_check(scene.creator_saved_open and scene.creator_saved_message.contains("LOCKED"), "a saved level in a locked world cannot be loaded (%s)" % scene.creator_saved_message)
+		_tap_rect(scene, (rows[0] as Dictionary)["play"])
+		_check(scene.screen == "creator" and scene.creator_saved_message.contains("LOCKED"), "nor played (%s)" % scene.creator_saved_message)
+		scene.playtest_unlock_all = was_playtest_card
+		scene.level_stars = was_stars_card
+		scene.creator_saved_message = ""
+		# play it straight from the card
+		var stars_before: Dictionary = scene.level_stars.duplicate()
+		var unlocked_before: Dictionary = scene.world_unlocked.duplicate()
+		var level: Dictionary = (scene.custom_levels[0] as Dictionary).duplicate(true)
+		_tap_rect(scene, (rows[0] as Dictionary)["play"])
+		if _check(scene.screen == "game" and scene.custom_play, "PLAY on a saved level opens it for a test run"):
+			_check(scene.world_index == 1 and scene.rule() == "taxi", "the test run plays under its own ruleset (%d, %s)" % [scene.world_index, scene.rule()])
+			_check(scene.current_blocks.size() == level["blocks"].size(), "with the saved blocks on the board")
+			var solution: Array = PuzzleSolver.solve(level, "taxi")["solution"]
+			for move in solution:
+				_apply_move(scene, move)
+			_settle_animations(scene)
+			_check(scene.won, "playing the solution wins the custom level")
+			_check(scene.win_primary_label() == "CREATE", "the win card leads back to the creator (%s)" % scene.win_primary_label())
+			_check(scene.level_stars == stars_before and scene.world_unlocked == unlocked_before, "a test run banks no stars and unlocks nothing")
+			scene._win_primary()
+			_check(scene.screen == "creator" and not scene.custom_play, "CREATE goes back to the editor")
+			_check(scene.current_blocks.size() == level["blocks"].size(), "with the draft still on the board")
+	scene.creator_saved_open = true
+	scene._creator_clamp_saved_page()
+	layout = scene._creator_saved_rows(viewport)
+	rows = layout["rows"]
+	if _check(scene.custom_levels.size() == 1, "one saved level is left"):
+		_tap_rect(scene, (rows[0] as Dictionary)["load"])
+		_check(not scene.creator_saved_open and scene.creator_editing_id == int(scene.custom_levels[0]["id"]), "LOAD puts the saved level into the editor")
+		_check(scene.current_blocks.size() == (scene.custom_levels[0]["blocks"] as Array).size(), "with its blocks on the board")
+		scene.creator_saved_open = true
+		scene._creator_clamp_saved_page()
+		layout = scene._creator_saved_rows(viewport)
+		rows = layout["rows"]
+		_tap_rect(scene, (rows[0] as Dictionary)["delete"])
+		_check(scene.custom_levels.is_empty(), "DEL removes the saved level")
+		_check(scene.creator_editing_id < 0, "and lets go of the draft that belonged to it")
+		_tap_rect(scene, layout["done"])
+		_check(not scene.creator_saved_open, "DONE puts the saved-levels card away")
+
+	# the back arrow returns to the world map, on the world whose ruleset was in use
+	rects = scene._creator_rects(viewport)
+	_tap_rect(scene, rects["back"])
+	_check(scene.screen == "worlds" and scene.world_index == 1, "the back arrow returns to the world map (%s, world %d)" % [scene.screen, scene.world_index + 1])
+	scene._show_world(0)
+	_check(scene.music_track == 0, "and the map carries on with its own world's music (%d)" % scene.music_track)
+
+## The index of the goal car that lies across (`true`) or down (`false`) the board.
+func _creator_goal(scene: Control, horizontal: bool) -> int:
+	for index in range(scene.current_blocks.size()):
+		var block: Dictionary = scene.current_blocks[index]
+		if bool(block.get("target", false)) and bool(block["horizontal"]) == horizontal:
+			return index
+	return -1
+
+## The index of the car last put on the board with the brush.
+func _creator_last_block(scene: Control) -> int:
+	return scene.creator_selected if scene.creator_selected >= 0 and scene.creator_selected < scene.current_blocks.size() else -1
+
+## A tap on a rect, through the scene's own pointer handling.
+func _tap_rect(scene: Control, rect: Rect2) -> void:
+	var centre := rect.get_center()
+	scene._pointer_down(centre)
+	scene._pointer_up(centre)
+
+## A tap on one square of the creator's board.
+func _creator_tap_cell(scene: Control, board: Rect2, row: int, col: int) -> void:
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var centre := board.position + Vector2(float(col) + 0.5, float(row) + 0.5) * cell
+	scene._pointer_down(centre)
+	scene._pointer_up(centre)
+
+## Drags the car at `index` across the creator's board by `cells` squares, through the
+## scene's own pointer handling.
+func _creator_drag_block(scene: Control, board: Rect2, index: int, cells: Vector2) -> void:
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	var block: Dictionary = scene.current_blocks[index]
+	var middle := Vector2(float(block["col"]) + float(block["length"]) * 0.5 if bool(block["horizontal"]) else float(block["col"]) + 0.5, float(block["row"]) + 0.5 if bool(block["horizontal"]) else float(block["row"]) + float(block["length"]) * 0.5)
+	var from := board.position + middle * cell
+	scene._pointer_down(from)
+	scene._pointer_move(from + cells * cell)
+	scene._pointer_up(from + cells * cell)

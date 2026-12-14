@@ -340,11 +340,20 @@ const CAR_SFX_VOLUME := -3.0
 const MUSIC_VOLUME := -6.0
 const MUSIC_FADE := 0.7
 const MUSIC_SILENT := -60.0
+## How many positions the level creator may look at when it checks a draft for a solution.
+## A draft needs a proven solution before it can be saved, and the search has to answer while
+## the player waits, so a board too tangled to prove inside this budget is reported rather
+## than left searching.
+const CREATOR_SEARCH_STATES := 25000
+## How many saved custom levels the saved-levels card shows on a page.
+const CREATOR_SAVED_PER_PAGE := 4
+## How long a custom level's name may be.
+const CREATOR_NAME_LENGTH := 10
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := true
+var playtest_unlock_all := false
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
@@ -451,6 +460,42 @@ var world_scene_size := Vector2i.ZERO
 var world_shade: ImageTexture
 ## Which world's map is being painted, when it is not the one on show.
 var paint_world := -1
+## The level creator. `creator_ruleset` is the world whose rules the draft is built under, and
+## since the world's own look and music follow `world_index`, choosing a ruleset dresses the
+## screen and the speakers in that world too. `creator_blocks` is the draft itself: it is put
+## on `current_blocks` while the creator is up so the board is drawn and dragged with the
+## level's own machinery, and keeps whatever is on it while a test run is played.
+var creator_ruleset := 0
+var creator_blocks: Array = []
+var creator_length := 2
+var creator_horizontal := true
+var creator_taxi := false
+var creator_selected := -1
+var creator_message := ""
+var creator_message_bad := false
+## The name the player has given the draft, or "" to keep the automatic one. While the name is
+## being edited `creator_renaming` is true and the keyboard types into `name_field`, which is
+## laid over the name plate in the header.
+var creator_name := ""
+var creator_renaming := false
+var name_field: LineEdit
+## The saved level the draft belongs to, or -1 for a draft that has not been saved yet.
+var creator_editing_id := -1
+var creator_saved_open := false
+var creator_saved_page := 0
+## What the saved-levels card has to say for itself - that a level's world is still locked, say.
+var creator_saved_message := ""
+## The custom levels the player has saved, each `{"id", "name", "ruleset", "par", "blocks"}`,
+## in the JSON file at `custom_levels_path`.
+var custom_levels: Array = []
+var custom_levels_path := "user://custom_levels.json"
+## A test run of a custom level: the creator's own blocks are on the board rather than one of
+## the worlds' levels, so nothing is scored or banked and leaving goes back to the draft.
+var custom_play := false
+var custom_par := 0
+var custom_name := "CUSTOM"
+## The blocks the custom level started with, so RESET and REPLAY can put it back.
+var custom_blocks_start: Array = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -460,6 +505,8 @@ func _ready() -> void:
 	_load_music()
 	_load_sfx()
 	_load_progress()
+	_load_custom_levels()
+	_build_creator_name_field()
 	_start_tap_pulse()
 	_start_world_traffic()
 	_update_music()
@@ -669,6 +716,8 @@ func level_list() -> Array:
 	return world()["levels"]
 
 func current_level_data() -> Dictionary:
+	if custom_play:
+		return {"name": custom_name, "par": custom_par, "blocks": current_blocks}
 	return level_list()[level_index]
 
 func level_key(index: int) -> String:
@@ -893,6 +942,8 @@ func _draw() -> void:
 		_draw_world_select(viewport)
 	elif screen == "levels":
 		_draw_level_select(viewport)
+	elif screen == "creator":
+		_draw_creator(viewport)
 	else:
 		_draw_game(viewport)
 	if settings_open:
@@ -918,6 +969,7 @@ func _draw_world_select(viewport: Vector2) -> void:
 			continue
 		_draw_world_page(index, viewport, offset)
 	_draw_world_dots(viewport)
+	_draw_creator_button(viewport)
 	_draw_settings_button(viewport)
 	# while the pages sit still, the scenes either side are baked a frame at a time, so a
 	# swipe never has to wait for a city to be built mid-gesture
@@ -1468,6 +1520,20 @@ func _settings_button_rect(viewport: Vector2) -> Rect2:
 	var margin := viewport.x * 0.045
 	var size := viewport.x * 0.10
 	return Rect2(Vector2(viewport.x - margin - size, viewport.y - margin - size), Vector2.ONE * size)
+
+## The way into the level creator: a pill in the bottom-left corner of the world select, the
+## cog's mirror on the other side of the page dots, at the same height and cut from the same
+## road materials. It is on every world's page, including the ones still locked, because
+## building a level has nothing to do with how far the player has got.
+func creator_button_rect(viewport: Vector2) -> Rect2:
+	var margin := viewport.x * 0.045
+	var cog := _settings_button_rect(viewport)
+	return Rect2(Vector2(margin, cog.position.y), Vector2(viewport.x * 0.30, cog.size.y))
+
+func _draw_creator_button(viewport: Vector2) -> void:
+	var button := creator_button_rect(viewport)
+	_draw_road_button(button)
+	_draw_pixel_text_in("CREATE", button, _play_ink())
 
 ## The cog that opens the settings, cut from the road's own materials so it sits with the rest
 ## of the controls. It follows the world on show, so it is a dirt tile in the village and
@@ -2788,9 +2854,12 @@ func _draw_controls(controls: Dictionary) -> void:
 	_draw_pixel_text_in("RESET", controls["reset"], _play_ink())
 
 ## Every control is cut from the road's own materials: an asphalt face inside a
-## kerbed outline with rounded corners.
+## kerbed outline with rounded corners. A button wider than it is tall - the level creator's
+## pill buttons and its name plate - keeps its corners and its kerb in proportion to its
+## height, so the kerb does not eat the face from the two long sides.
 func _draw_road_button(rect: Rect2, fill := Color(0, 0, 0, 0), rim := Color(0, 0, 0, 0)) -> void:
-	_draw_road_surface(rect, rect.size.x * 0.18, maxf(2.0, rect.size.x * 0.055), fill, rim)
+	var short := minf(rect.size.x, rect.size.y)
+	_draw_road_surface(rect, minf(rect.size.x * 0.18, short * 0.5), maxf(2.0, minf(rect.size.x * 0.055, short * 0.12)), fill, rim)
 
 ## A face cut from the world's road materials unless it is given colours of its own.
 func _draw_road_surface(rect: Rect2, radius: float, edge: float, fill: Color = Color(0, 0, 0, 0), rim: Color = Color(0, 0, 0, 0)) -> void:
@@ -2887,7 +2956,7 @@ func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned_stars else Color("#ffffff", 0.16), 0.96)
 	cursor += star_size + cell_size * 0.22
 
-	var run := "%d MOVES   PAR %d" % [moves_used(), par_of(level_index)]
+	var run := "%d MOVES   PAR %d" % [moves_used(), par_of(level_index)] if par_of(level_index) > 0 else "%d MOVES" % moves_used()
 	_draw_pixel_text_at_centre(run, inner.get_center().x, cursor, _pixel_fit(run, cell_size * 0.05, inner.size.x), Color("#ffffff", 0.82))
 
 	_draw_road_button(buttons["replay"], WIN_QUIET_FACE, WIN_QUIET_RIM)
@@ -2898,13 +2967,21 @@ func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 ## The headline action of the popup: the next level, unless this was the last one of
 ## a page of ten or of the world - then the player goes back to the level list.
 func win_primary_label() -> String:
+	# a test run of a custom level goes back to the creator that built it
+	if custom_play:
+		return "CREATE"
 	return "NEXT" if _has_next_level() else "LEVELS"
 
 func _has_next_level() -> bool:
+	if custom_play:
+		return false
 	var next := level_index + 1
 	return next < level_list().size() and next % LEVELS_PER_PAGE != 0
 
 func _win_primary() -> void:
+	if custom_play:
+		_leave_custom_play()
+		return
 	if _has_next_level():
 		# the next level's red Civic drives in from the street
 		play_car_sfx("drive")
@@ -2931,12 +3008,14 @@ func move_limit() -> int:
 	return limit_for(level_index)
 
 func limit_for(index: int) -> int:
-	var par := int(level_list()[index].get("par", 0))
+	var par := par_of(index)
 	if par <= 0:
 		return 0
 	return par + clampi(ceili(par * 0.2), 2, 6)
 
 func par_of(index: int) -> int:
+	if custom_play:
+		return custom_par
 	return int(level_list()[index].get("par", 0))
 
 func stars_goal_text(index: int) -> String:
@@ -3134,10 +3213,11 @@ func _cells_touch(first: Array, second: Array) -> bool:
 ## The screen is all grass. The board sits on it as a rounded asphalt plaza, and the
 ## goal cars' lanes run right across the screen and off both edges, so the roads read
 ## as passing through the level rather than stopping at it.
-func _draw_road(board: Rect2, cell_size: float) -> void:
+func _draw_road(board: Rect2, cell_size: float, confined := false) -> void:
 	var radius := cell_size * 0.12
-	for lane in goal_lanes():
-		_draw_screen_lane(board, cell_size, lane)
+	if not confined:
+		for lane in goal_lanes():
+			_draw_screen_lane(board, cell_size, lane)
 
 	draw_colored_polygon(_rounded_rect_points(board, radius), _play_road())
 	for lane in goal_lanes():
@@ -3154,14 +3234,15 @@ func _draw_road(board: Rect2, cell_size: float) -> void:
 	draw_polyline(_rounded_rect_points(board.grow(-line_inset), radius), _play_line(), maxf(1.0, cell_size * 0.012), false)
 
 	for bay in exit_bays():
-		_open_exit_bay(board, cell_size, bay)
+		_open_exit_bay(board, cell_size, bay, confined)
 
-	_draw_lane_edges(board, cell_size)
+	_draw_lane_edges(board, cell_size, confined)
 	if _play_lane_paint():
-		_draw_lane_centre_lines(board, cell_size)
+		_draw_lane_centre_lines(board, cell_size, confined)
 	if _play_grid():
 		_draw_lane_markings(board, cell_size)
-	_draw_finish_lines(board, cell_size)
+	if not confined:
+		_draw_finish_lines(board, cell_size)
 
 ## The lane at its full length: a tinted band running from one edge of the screen to
 ## the other. The board is drawn over it afterwards; the paint on top comes from
@@ -3186,7 +3267,7 @@ func _pixel_aligned(rect: Rect2) -> Rect2:
 ## so the paint runs the whole length of the level. Each pair stops just clear of the
 ## cell where the lanes meet, so neither lane's paint lands on the other while the two
 ## outlines still join up.
-func _draw_lane_edges(board: Rect2, cell_size: float) -> void:
+func _draw_lane_edges(board: Rect2, cell_size: float, confined := false) -> void:
 	var crossing := _lane_crossing_rect(board, cell_size)
 	var clearance := LANE_EDGE_INSET - LANE_EDGE_WIDTH * 0.5
 	for lane in goal_lanes():
@@ -3196,7 +3277,8 @@ func _draw_lane_edges(board: Rect2, cell_size: float) -> void:
 		if crossing.size != Vector2.ZERO:
 			hole_start = (crossing.position.x if horizontal else crossing.position.y) + clearance
 			hole_end = (crossing.end.x if horizontal else crossing.end.y) - clearance
-		_draw_edge_run(_screen_lane_rect(board, cell_size, lane), str(lane["axis"]), hole_start, hole_end)
+		var run := _goal_lane_rect(board, cell_size, lane) if confined else _screen_lane_rect(board, cell_size, lane)
+		_draw_edge_run(run, str(lane["axis"]), hole_start, hole_end)
 
 ## Both edge lines of one lane, split around the stretch that runs into the other
 ## lane so the junction is left open.
@@ -3224,9 +3306,10 @@ func _draw_edge_run(rect: Rect2, axis: String, hole_start: float, hole_end: floa
 ## A dotted line down the middle of every marked lane, drawn over the board and the
 ## exit drives so it runs unbroken from the entry to the finish line, straight through
 ## the junction.
-func _draw_lane_centre_lines(board: Rect2, cell_size: float) -> void:
+func _draw_lane_centre_lines(board: Rect2, cell_size: float, confined := false) -> void:
 	for lane in goal_lanes():
-		_draw_lane_dashes(_screen_lane_rect(board, cell_size, lane), str(lane["axis"]), cell_size)
+		var run := _goal_lane_rect(board, cell_size, lane) if confined else _screen_lane_rect(board, cell_size, lane)
+		_draw_lane_dashes(run, str(lane["axis"]), cell_size)
 
 ## Dashes centred along `rect`, from one end to the other.
 func _draw_lane_dashes(rect: Rect2, axis: String, cell_size: float) -> void:
@@ -3361,8 +3444,10 @@ func _draw_arm_dashes(centre: Vector2, direction: Vector2, cell_size: float, mee
 		draw_line(centre + direction * offset, centre + direction * (offset + dash), ROAD_LINE, 2.0, true)
 		offset += dash * 1.9
 
-## Cut a drive through the verge so the lane runs off the board at an exit.
-func _open_exit_bay(board: Rect2, cell_size: float, bay: Dictionary) -> void:
+## Cut a drive through the verge so the lane runs off the board at an exit. `confined` keeps
+## the bay to the board itself - the level creator edits on the board alone, so the lanes do
+## not run out across its controls.
+func _open_exit_bay(board: Rect2, cell_size: float, bay: Dictionary, confined := false) -> void:
 	var width := cell_size
 	var rim := cell_size * ROAD_RIM
 	var overhang := rim + 2.0
@@ -3377,7 +3462,7 @@ func _open_exit_bay(board: Rect2, cell_size: float, bay: Dictionary) -> void:
 			rect = Rect2(Vector2(board.position.x + (float(bay["col"]) + 0.5) * cell_size - width * 0.5, board.position.y - overhang), Vector2(width, overhang + inside))
 		_:
 			rect = Rect2(Vector2(board.position.x + (float(bay["col"]) + 0.5) * cell_size - width * 0.5, board.end.y - inside), Vector2(width, overhang + inside))
-	draw_rect(rect, _bay_fill(bay))
+	draw_rect(rect.intersection(board) if confined else rect, _bay_fill(bay))
 	var screen := get_viewport_rect().size
 	var top := rect.position.y
 	var bottom := rect.position.y + rect.size.y
@@ -3410,6 +3495,8 @@ func _open_exit_bay(board: Rect2, cell_size: float, bay: Dictionary) -> void:
 	var half := cell_size * 0.5
 	_mouth_corner(wall_centre + along * half, along, outward, cell_size)
 	_mouth_corner(wall_centre - along * half, -along, outward, cell_size)
+	if confined:
+		return
 	match str(bay["side"]):
 		"W":
 			_drive_edges(board.position.x - radius, 0.0, top, bottom, cell_size, true)
@@ -3477,8 +3564,16 @@ func _rounded_rect_points(rect: Rect2, radius: float, segments := 8) -> PackedVe
 		var start := PI + PI * 0.5 * float(index)
 		for step in range(segments + 1):
 			var angle := start + PI * 0.5 * float(step) / float(segments)
-			points.append(centre + Vector2(cos(angle), sin(angle)) * r)
-	if not points.is_empty():
+			# Snap to a hundredth of a pixel: the arcs of two corners can otherwise land a hair
+			# apart on a shared edge, and that wisp is enough for the polygon triangulator to
+			# give up on the whole shape and draw nothing at all.
+			var point := Vector2(snappedf(centre.x + cos(angle) * r, 0.01), snappedf(centre.y + sin(angle) * r, 0.01))
+			# A radius as wide as half the shorter side lands one corner's arc end on the next
+			# corner's arc start, so a repeated point is left out too.
+			if not points.is_empty() and points[points.size() - 1].distance_squared_to(point) < 1e-6:
+				continue
+			points.append(point)
+	if not points.is_empty() and points[points.size() - 1].distance_squared_to(points[0]) > 1e-6:
 		points.append(points[0])
 	return points
 
@@ -3555,6 +3650,1212 @@ func _board_rect(viewport: Vector2) -> Rect2:
 	var y := top + (available - board_size * frame) * 0.5
 	return Rect2(Vector2((viewport.x - board_size) * 0.5, y), Vector2.ONE * board_size)
 
+# --- level creator ----------------------------------------------------------
+
+## Opens the level creator from the world map, under the ruleset of the world on show so its
+## look and music come along with it. A world that is still locked cannot lend its creator, so
+## opening from its page starts under the last ruleset the player has unlocked. A draft already
+## on the board is picked up where it was left; a fresh one starts with just the goal cars the
+## ruleset asks for.
+func open_creator() -> void:
+	play_sfx("select")
+	settings_open = false
+	creator_saved_open = false
+	creator_renaming = false
+	creator_saved_message = ""
+	creator_ruleset = _creator_starting_ruleset()
+	world_index = creator_ruleset
+	creator_selected = -1
+	creator_message = ""
+	creator_message_bad = false
+	screen = "creator"
+	_stop_world_settle()
+	if creator_blocks.is_empty():
+		creator_name = ""
+		creator_editing_id = -1
+	_creator_ready()
+	_creator_sync_goals()
+	_assign_block_colors()
+	_update_music()
+	queue_redraw()
+
+## The ruleset the creator opens under: the world on show when that world is open, and the
+## last world the player has unlocked when it is not.
+func _creator_starting_ruleset() -> int:
+	if world_is_unlocked(clampi(world_index, 0, worlds.size() - 1)):
+		return clampi(world_index, 0, worlds.size() - 1)
+	var best := 0
+	for index in range(worlds.size()):
+		if world_is_unlocked(index):
+			best = index
+	return best
+
+## Whether a ruleset can be used: a world's rules come with the world, so its creator opens only
+## once the player has unlocked it.
+func _creator_ruleset_open(index: int) -> bool:
+	return world_is_unlocked(clampi(index, 0, worlds.size() - 1))
+
+## Back to the world map, at the world whose ruleset the creator was left on. A name being
+## typed is taken with it, so nothing the player wrote is dropped on the way out.
+func _leave_creator() -> void:
+	if creator_renaming:
+		_finish_creator_rename()
+	creator_saved_open = false
+	creator_saved_message = ""
+	creator_selected = -1
+	creator_message = ""
+	screen = "worlds"
+	world_scroll = float(world_index)
+	_stop_world_settle()
+	_update_music()
+	queue_redraw()
+
+## Puts the draft back on the board with the creator's own state cleared: whatever a level
+## being played or a win left behind is put away first, so the editor draws and drags the
+## draft exactly as the level screen draws and drags a level.
+func _creator_ready() -> void:
+	current_blocks = creator_blocks
+	_settle_entry()
+	for key in exit_tweens.keys():
+		var running: Tween = exit_tweens[key]
+		if running != null and running.is_valid():
+			running.kill()
+	exit_tweens.clear()
+	exit_slides.clear()
+	if undo_tween != null and undo_tween.is_valid():
+		undo_tween.kill()
+	undo_slides.clear()
+	undo_progress = 1.0
+	delivered.clear()
+	move_history.clear()
+	drag_pending = false
+	won = false
+	clearing = false
+	pointer_active = false
+	dragging_block = -1
+	drag_offset = 0.0
+	_assign_block_colors()
+
+## The editor's own message line: the default hint when it is empty, and a warning colour for
+## anything that stopped the edit from happening.
+func _creator_say(text: String, bad := false) -> void:
+	creator_message = text
+	creator_message_bad = bad
+
+## The rules the draft is built under: the rule of the world whose ruleset is selected.
+func _creator_rule() -> String:
+	return str(worlds[clampi(creator_ruleset, 0, worlds.size() - 1)].get("rule", "classic"))
+
+## The ruleset a ruleset button carries: the last word of its world's name - VILLAGE, TOWN,
+## CITY - which is short enough to read on a button.
+func _creator_rule_label(index: int) -> String:
+	var name := str(worlds[index]["name"]).to_upper()
+	var words := name.split(" ", false)
+	return words[words.size() - 1] if not words.is_empty() else name
+
+## Chooses the ruleset the draft is built under. The rules, the look and the music of that
+## world change over together, since the theme and the track both follow `world_index`. A
+## locked world's ruleset stays shut and says how many stars it wants.
+func _set_creator_ruleset(index: int) -> void:
+	var wanted := clampi(index, 0, worlds.size() - 1)
+	if wanted == creator_ruleset:
+		return
+	if not _creator_ruleset_open(wanted):
+		_creator_say("%s IS LOCKED - NEED %d STARS" % [_creator_rule_label(wanted), int(worlds[wanted].get("stars_required", 0))], true)
+		play_sfx("press")
+		queue_redraw()
+		return
+	creator_ruleset = wanted
+	world_index = wanted
+	creator_selected = -1
+	creator_message = ""
+	creator_message_bad = false
+	_creator_sync_goals()
+	_assign_block_colors()
+	_update_music()
+	play_sfx("select")
+	queue_redraw()
+
+## Makes sure the draft carries exactly the goal cars its ruleset asks for: the red Civic
+## along the exit row always, plus the blue Civic down the bottom exit column for CROWDED
+## CITY. A goal car the ruleset does not have is taken off, a taxi in a world without them
+## becomes an ordinary car, and a missing goal car is put back where it belongs.
+func _creator_sync_goals() -> void:
+	var rule_name := _creator_rule()
+	var dual := rule_name == PuzzleRules.RULE_DUAL
+	if rule_name == PuzzleRules.RULE_CLASSIC:
+		creator_taxi = false
+	var index := 0
+	while index < current_blocks.size():
+		var block: Dictionary = current_blocks[index]
+		var drop := PuzzleRules.is_target(block) and not dual and not bool(block["horizontal"])
+		if drop:
+			current_blocks.remove_at(index)
+			if creator_selected == index:
+				creator_selected = -1
+			elif creator_selected > index:
+				creator_selected -= 1
+			continue
+		if rule_name == PuzzleRules.RULE_CLASSIC and PuzzleRules.is_taxi(block):
+			block.erase("taxi")
+		index += 1
+
+	var red := -1
+	var blue := -1
+	for slot in range(current_blocks.size()):
+		var block: Dictionary = current_blocks[slot]
+		if not PuzzleRules.is_target(block):
+			continue
+		if bool(block["horizontal"]):
+			red = slot
+		else:
+			blue = slot
+	if red < 0:
+		_creator_add_goal({"row": PuzzleRules.EXIT_ROW, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"})
+	else:
+		var red_block: Dictionary = current_blocks[red]
+		red_block["row"] = PuzzleRules.EXIT_ROW
+		red_block["color"] = "red"
+		PuzzleRules.set_anchor(red_block, clampi(PuzzleRules.anchor(red_block), 0, BOARD_SIZE - int(red_block["length"]) - 1))
+	if not dual:
+		return
+	if blue < 0:
+		_creator_add_goal({"row": 1, "col": PuzzleRules.BOTTOM_EXIT_COL, "length": 2, "horizontal": false, "target": true, "color": "blue"})
+	else:
+		var blue_block: Dictionary = current_blocks[blue]
+		blue_block["col"] = PuzzleRules.BOTTOM_EXIT_COL
+		blue_block["color"] = "blue"
+		PuzzleRules.set_anchor(blue_block, clampi(PuzzleRules.anchor(blue_block), 0, BOARD_SIZE - int(blue_block["length"]) - 1))
+
+## Parks a goal car the ruleset needs. The square it asks for is used when it is clear; a
+## vertical goal car may also stand elsewhere down its exit column, and only when nothing at
+## all is free are the ordinary cars standing there cleared out of the way - a draft without
+## its goal cars could not be a level at all.
+func _creator_add_goal(block: Dictionary) -> void:
+	var candidates: Array = [PuzzleRules.anchor(block)]
+	if not bool(block["horizontal"]):
+		candidates = [PuzzleRules.anchor(block), 0, 3, 2]
+	var fallback: Dictionary = {}
+	for value in candidates:
+		var candidate: Dictionary = block.duplicate()
+		PuzzleRules.set_anchor(candidate, int(value))
+		if _creator_overlaps_goal(candidate):
+			continue
+		if _creator_fits(candidate, int(value), -1):
+			current_blocks.append(candidate)
+			return
+		if fallback.is_empty():
+			fallback = candidate
+	if fallback.is_empty():
+		fallback = block.duplicate()
+	_creator_clear_cells(fallback)
+	current_blocks.append(fallback)
+
+## Whether `block` would stand on a goal car already on the board.
+func _creator_overlaps_goal(block: Dictionary) -> bool:
+	var cells := _creator_block_cells(block, PuzzleRules.anchor(block))
+	for other in current_blocks:
+		if not PuzzleRules.is_target(other):
+			continue
+		var taken := _creator_block_cells(other, PuzzleRules.anchor(other))
+		for cell in cells:
+			if taken.has(cell):
+				return true
+	return false
+
+## Removes the ordinary cars standing where `block` has to go.
+func _creator_clear_cells(block: Dictionary) -> void:
+	var cells := _creator_block_cells(block, PuzzleRules.anchor(block))
+	var index := 0
+	while index < current_blocks.size():
+		var other: Dictionary = current_blocks[index]
+		var hit := false
+		if not PuzzleRules.is_target(other):
+			var taken := _creator_block_cells(other, PuzzleRules.anchor(other))
+			for cell in cells:
+				if taken.has(cell):
+					hit = true
+					break
+		if hit:
+			current_blocks.remove_at(index)
+			if creator_selected == index:
+				creator_selected = -1
+			elif creator_selected > index:
+				creator_selected -= 1
+			continue
+		index += 1
+
+## The cells a block would take with its anchor moved to `anchor_value`.
+func _creator_block_cells(block: Dictionary, anchor_value: int) -> Array:
+	var cells: Array = []
+	for offset in range(int(block["length"])):
+		cells.append(PuzzleRules.cell_of(block, anchor_value, offset))
+	return cells
+
+## Whether `block` can stand at `anchor_value` without leaving the board or touching any car
+## other than the one being turned or moved (`ignore`).
+func _creator_fits(block: Dictionary, anchor_value: int, ignore: int) -> bool:
+	var length := int(block["length"])
+	if anchor_value < 0 or anchor_value + length > BOARD_SIZE:
+		return false
+	var cells := _creator_block_cells(block, anchor_value)
+	for index in range(current_blocks.size()):
+		if index == ignore:
+			continue
+		var other: Dictionary = current_blocks[index]
+		var taken := _creator_block_cells(other, PuzzleRules.anchor(other))
+		for cell in cells:
+			if taken.has(cell):
+				return false
+	return true
+
+## Taxis are a TRAFFIC TOWN and CROWDED CITY piece: a classic level has none.
+func _creator_taxi_allowed() -> bool:
+	return _creator_rule() != PuzzleRules.RULE_CLASSIC
+
+## The piece buttons the selected ruleset offers, in the order they are laid out.
+func _creator_palette_keys() -> Array:
+	var keys: Array = ["len2", "len3", "len4", "horiz", "vert"]
+	if _creator_taxi_allowed():
+		keys.append("taxi")
+	return keys
+
+## The car the brush is set to draw: its length, whether it lies across or down the board, and
+## whether it is a taxi (always the two-cell cab).
+func _creator_brush_block() -> Dictionary:
+	var block := {
+		"row": 0,
+		"col": 0,
+		"length": creator_length,
+		"horizontal": creator_horizontal,
+	}
+	if creator_taxi and _creator_taxi_allowed():
+		block["length"] = 2
+		block["taxi"] = true
+	return block
+
+## Picks up a piece from the palette. A longer car or a taxi takes over the brush in place of
+## whatever it was set to, and any car that was selected is let go.
+func _creator_pick_brush(key: String) -> void:
+	creator_selected = -1
+	_creator_say("")
+	match key:
+		"len2":
+			creator_length = 2
+			creator_taxi = false
+		"len3":
+			creator_length = 3
+			creator_taxi = false
+		"len4":
+			creator_length = 4
+			creator_taxi = false
+		"horiz":
+			creator_horizontal = true
+		"vert":
+			creator_horizontal = false
+		"taxi":
+			creator_taxi = true
+			creator_length = 2
+	play_sfx("press")
+	queue_redraw()
+
+## The anchor nearest the tapped square that sets the car down over it - starting on the square
+## itself and reaching away from the finger, shifting back only when the car would run off the
+## board or into something. -1 when there is no room for it there at all.
+func _creator_anchor_for(block: Dictionary, cell: Vector2i) -> int:
+	var length := int(block["length"])
+	var at := cell.x if bool(block["horizontal"]) else cell.y
+	for offset in range(length):
+		var anchor_value := at - offset
+		if _creator_fits(block, anchor_value, -1):
+			return anchor_value
+	return -1
+
+## Moves the car at `index` to `anchor_value` if it fits there, telling the caller whether it
+## moved. A goal car stops one square short of its exit, since a level cannot start with one
+## of its goal cars already gone.
+func _creator_move_block(index: int, anchor_value: int) -> bool:
+	var block: Dictionary = current_blocks[index]
+	var length := int(block["length"])
+	if anchor_value < 0 or anchor_value + length > BOARD_SIZE:
+		return false
+	if PuzzleRules.is_target(block) and anchor_value > BOARD_SIZE - length - 1:
+		return false
+	if not _creator_fits(block, anchor_value, index):
+		return false
+	PuzzleRules.set_anchor(block, anchor_value)
+	return true
+
+## How far the car at `index` can be pulled back and forward without touching anything, in
+## cells. A goal car stops one square short of its exit.
+func _creator_drag_room(index: int) -> Array:
+	var behind := PuzzleRules.free_run(current_blocks, drag_start_positions, index, -1, {})
+	var ahead := PuzzleRules.free_run(current_blocks, drag_start_positions, index, 1, {})
+	if PuzzleRules.is_target(current_blocks[index]):
+		var last := BOARD_SIZE - int(current_blocks[index]["length"]) - 1
+		ahead = mini(ahead, maxi(0, last - int(drag_start_positions[index])))
+	return [behind, ahead]
+
+## The preview while a car is held in the creator: it follows the finger along its own lane,
+## but never further than the room it has on the board.
+func _creator_drag(position: Vector2) -> void:
+	var board: Rect2 = _creator_rects(get_viewport_rect().size)["board"]
+	var cell_size := board.size.x / float(BOARD_SIZE)
+	var block: Dictionary = current_blocks[dragging_block]
+	var delta := position.x - pointer_origin.x if bool(block["horizontal"]) else position.y - pointer_origin.y
+	var room := _creator_drag_room(dragging_block)
+	drag_offset = clampf(delta, -float(room[0]) * cell_size, float(room[1]) * cell_size)
+	queue_redraw()
+
+## Letting go in the creator: a car that was dragged settles into the cell it was pulled to,
+## and anything else is a tap on the board or on one of the controls.
+func _creator_pointer_up(position: Vector2) -> void:
+	if creator_saved_open:
+		if pointer_origin.distance_to(position) < 14.0:
+			_handle_creator_tap(position)
+		return
+	if dragging_block >= 0 and dragging_block < current_blocks.size():
+		var board: Rect2 = _creator_rects(get_viewport_rect().size)["board"]
+		var cell_size := board.size.x / float(BOARD_SIZE)
+		var steps := roundi(drag_offset / cell_size) if pointer_origin.distance_to(position) >= 14.0 else 0
+		if steps != 0 and _creator_move_block(dragging_block, int(drag_start_positions[dragging_block]) + steps):
+			creator_selected = dragging_block
+			_assign_block_colors()
+			_creator_say("")
+			play_sfx("swipe")
+		elif steps != 0:
+			_creator_say("IT DOES NOT FIT THERE", true)
+		else:
+			creator_selected = dragging_block
+			_creator_say("")
+			play_sfx("press")
+		return
+	if pointer_origin.distance_to(position) < 14.0:
+		_handle_creator_tap(position)
+
+## Tapping the board: on a car it picks that car for ROTATE and DELETE, on an empty square it
+## sets the brush's car down there if it fits.
+func _creator_tap_board(position: Vector2, board: Rect2) -> void:
+	var cell_size := board.size.x / float(BOARD_SIZE)
+	var offset := (position - board.position) / cell_size
+	var cell := Vector2i(int(floor(offset.x)), int(floor(offset.y)))
+	if cell.x < 0 or cell.y < 0 or cell.x >= BOARD_SIZE or cell.y >= BOARD_SIZE:
+		return
+	var index := _block_at_position(position, board)
+	if index >= 0:
+		creator_selected = index
+		_creator_say("")
+		play_sfx("press")
+		return
+	var block := _creator_brush_block()
+	block["row"] = cell.y
+	block["col"] = cell.x
+	var anchor_value := _creator_anchor_for(block, cell)
+	if anchor_value < 0:
+		_creator_say("NO ROOM THERE", true)
+		return
+	PuzzleRules.set_anchor(block, anchor_value)
+	current_blocks.append(block)
+	creator_selected = current_blocks.size() - 1
+	_assign_block_colors()
+	_creator_say("")
+	play_sfx("swipe")
+
+## Turns the selected car a quarter turn on the square it stands on, when the turned car still
+## fits on the board and clear of the traffic.
+func _creator_rotate() -> void:
+	if creator_selected < 0 or creator_selected >= current_blocks.size():
+		_creator_say("TAP A CAR TO SELECT IT", true)
+		queue_redraw()
+		return
+	var block: Dictionary = current_blocks[creator_selected]
+	if PuzzleRules.is_target(block):
+		_creator_say("GOAL CARS STAY ON THEIR LANE", true)
+		queue_redraw()
+		return
+	var turned: Dictionary = block.duplicate()
+	turned["horizontal"] = not bool(block["horizontal"])
+	if not _creator_fits(turned, PuzzleRules.anchor(turned), creator_selected):
+		_creator_say("IT DOES NOT FIT THERE", true)
+		queue_redraw()
+		return
+	current_blocks[creator_selected] = turned
+	_assign_block_colors()
+	_creator_say("")
+	play_sfx("swipe")
+	queue_redraw()
+
+## Takes the selected car off the board. The goal cars belong to the ruleset, so they stay.
+func _creator_delete_selected() -> void:
+	if creator_selected < 0 or creator_selected >= current_blocks.size():
+		_creator_say("TAP A CAR TO SELECT IT", true)
+		queue_redraw()
+		return
+	if PuzzleRules.is_target(current_blocks[creator_selected]):
+		_creator_say("GOAL CARS CANNOT BE REMOVED", true)
+		queue_redraw()
+		return
+	current_blocks.remove_at(creator_selected)
+	creator_selected = -1
+	_assign_block_colors()
+	_creator_say("")
+	play_sfx("press")
+	queue_redraw()
+
+## Back to a clean sheet: the goal cars the ruleset wants, on the squares they start on, and
+## nothing else - ready to be saved as a new level rather than over the one the draft came
+## from.
+func _creator_clear() -> void:
+	creator_selected = -1
+	creator_editing_id = -1
+	creator_name = ""
+	current_blocks.clear()
+	_creator_sync_goals()
+	_assign_block_colors()
+	_creator_say("NEW LEVEL")
+	play_sfx("press")
+	queue_redraw()
+
+## The name a draft has before the player names it: the name of the saved level it was loaded
+## from, or the next custom number for a new one.
+func _creator_default_name() -> String:
+	var entry := _saved_level_by_id(creator_editing_id)
+	if not entry.is_empty():
+		return str(entry.get("name", "CUSTOM"))
+	return "CUSTOM %d" % _next_custom_id()
+
+## What the draft would be saved as: the name the player gave it, or the automatic one.
+func _creator_name() -> String:
+	return creator_name if not creator_name.is_empty() else _creator_default_name()
+
+## What a typed name comes out as: trimmed, upper case as the pixel font draws it, only the
+## characters that font can draw, and at most CREATOR_NAME_LENGTH characters. Empty when
+## nothing usable is left.
+func _creator_name_from(value: String) -> String:
+	var upper := value.strip_edges().to_upper()
+	var kept := ""
+	for index in range(upper.length()):
+		var letter := upper[index]
+		if not PIXEL_GLYPHS.has(letter):
+			continue
+		kept += letter
+		if kept.length() >= CREATOR_NAME_LENGTH:
+			break
+	return kept.strip_edges()
+
+## The name field the keyboard types into: a bare text field with no box of its own, laid over
+## the name plate in the header while the name is being edited. Focus opens the on-screen
+## keyboard on a phone.
+func _build_creator_name_field() -> void:
+	name_field = LineEdit.new()
+	name_field.name = "CreatorName"
+	name_field.max_length = CREATOR_NAME_LENGTH
+	name_field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_field.select_all_on_focus = true
+	name_field.virtual_keyboard_enabled = true
+	name_field.virtual_keyboard_show_on_focus = true
+	name_field.caret_blink = true
+	name_field.visible = false
+	for style in ["normal", "focus"]:
+		name_field.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	for colour in ["font_color", "font_selected_color", "font_uneditable_color", "caret_color"]:
+		name_field.add_theme_color_override(colour, Color("#0b2420"))
+	name_field.add_theme_color_override("selection_color", Color("#ffffff", 0.45))
+	name_field.text_submitted.connect(_on_creator_name_submitted)
+	name_field.focus_exited.connect(_finish_creator_rename)
+	add_child(name_field)
+
+## Starts renaming the draft: the name field is laid over the name plate, filled with the name
+## the draft has now and given the keyboard's focus.
+func _begin_creator_rename() -> void:
+	if name_field == null or creator_renaming:
+		return
+	creator_renaming = true
+	var plate: Rect2 = _creator_rects(get_viewport_rect().size)["name"]
+	var inset := plate.size.y * 0.12
+	name_field.position = plate.position + Vector2(inset, 0.0)
+	name_field.size = Vector2(plate.size.x - inset * 2.0, plate.size.y)
+	name_field.add_theme_font_size_override("font_size", int(plate.size.y * 0.42))
+	name_field.text = _creator_name()
+	name_field.visible = true
+	name_field.grab_focus()
+	play_sfx("press")
+	queue_redraw()
+
+## Takes the name the field holds and closes the field. An empty name - or one with nothing the
+## pixel font can draw in it - is refused, and the draft keeps the name it had.
+func _finish_creator_rename() -> void:
+	if not creator_renaming:
+		return
+	creator_renaming = false
+	var cleaned := _creator_name_from(name_field.text if name_field != null else "")
+	if name_field != null:
+		name_field.visible = false
+		if name_field.has_focus():
+			name_field.release_focus()
+	if cleaned.is_empty():
+		_creator_say("A LEVEL NEEDS A NAME", true)
+	else:
+		creator_name = cleaned
+		_creator_say("")
+	queue_redraw()
+
+func _on_creator_name_submitted(value: String) -> void:
+	if name_field != null:
+		name_field.text = value
+	_finish_creator_rename()
+
+## The draft as a level in the same shape the worlds' levels have.
+func creator_level() -> Dictionary:
+	return {"name": _creator_name(), "par": 0, "blocks": current_blocks.duplicate(true)}
+
+## Tests the draft the way a world's levels are tested: the layout has to obey the ruleset, and
+## the search has to find the goal cars a way out. Returns
+## `{"valid", "error", "solvable", "par", "limited"}`; `limited` means the search hit
+## CREATOR_SEARCH_STATES without an answer either way, which is not the same as no solution.
+func creator_check() -> Dictionary:
+	var setting := _creator_rule()
+	var level := creator_level()
+	var error := PuzzleSolver.validate(level, setting)
+	if not error.is_empty():
+		return {"valid": false, "error": error, "solvable": false, "par": 0, "limited": false}
+	var result := PuzzleSolver.solve(level, setting, true, CREATOR_SEARCH_STATES)
+	var solved := bool(result["solvable"])
+	return {
+		"valid": true,
+		"error": "",
+		"solvable": solved,
+		"par": result["solution"].size() if solved else 0,
+		"limited": bool(result.get("limited", false)),
+	}
+
+## Checks the draft and keeps it with the other saved levels when it has a solution, so every
+## custom level the player can pick again is one the solver has proved solvable. A draft that
+## was loaded from the saved list is updated in place; anything else becomes a new level.
+func creator_save() -> Dictionary:
+	var check := creator_check()
+	check["saved"] = false
+	check["name"] = _creator_name()
+	if not bool(check["valid"]):
+		_creator_say(str(check["error"]).to_upper(), true)
+		queue_redraw()
+		return check
+	if not bool(check["solvable"]):
+		_creator_say("TOO HARD TO CHECK - NOT SAVED" if bool(check["limited"]) else "NO SOLUTION - NOT SAVED", true)
+		queue_redraw()
+		return check
+	var par := int(check["par"])
+	var entry := _saved_level_by_id(creator_editing_id)
+	if entry.is_empty():
+		var id := _next_custom_id()
+		var name_text := creator_name if not creator_name.is_empty() else "CUSTOM %d" % id
+		entry = {"id": id, "name": name_text, "ruleset": creator_ruleset, "par": par, "blocks": current_blocks.duplicate(true)}
+		custom_levels.append(entry)
+		creator_editing_id = id
+	else:
+		entry["name"] = _creator_name()
+		entry["ruleset"] = creator_ruleset
+		entry["par"] = par
+		entry["blocks"] = current_blocks.duplicate(true)
+	check["name"] = str(entry["name"])
+	check["saved"] = true
+	_save_custom_levels()
+	_creator_say("SAVED")
+	play_sfx("select")
+	queue_redraw()
+	return check
+
+## Tries the draft out on the level screen. A layout that breaks the ruleset cannot be played
+## at all; one that is sound but has no solution the search could find inside its budget is
+## still playable, only without a par to score against.
+func _creator_play() -> void:
+	var check := creator_check()
+	if not bool(check["valid"]):
+		_creator_say(str(check["error"]).to_upper(), true)
+		queue_redraw()
+		return
+	play_sfx("select")
+	play_custom_level({"name": _creator_name(), "par": int(check["par"]), "blocks": current_blocks.duplicate(true)}, creator_ruleset)
+
+## Opens a custom level for a test run. The world the ruleset belongs to lends it its look, its
+## rules and its music, but the run is kept out of the player's progress: no stars, no unlocks,
+## and the way back is the creator rather than a level list.
+func play_custom_level(level: Dictionary, ruleset: int) -> void:
+	custom_play = true
+	custom_par = int(level.get("par", 0))
+	custom_name = str(level.get("name", "CUSTOM"))
+	custom_blocks_start = (level.get("blocks", []) as Array).duplicate(true)
+	creator_ruleset = clampi(ruleset, 0, worlds.size() - 1)
+	world_index = creator_ruleset
+	screen = "game"
+	_update_music()
+	_begin_level(level.get("blocks", []), true)
+
+## Puts the creator - and the draft, under its own ruleset's look and music - back on screen.
+func _leave_custom_play() -> void:
+	custom_play = false
+	custom_par = 0
+	creator_selected = -1
+	creator_message = ""
+	creator_message_bad = false
+	screen = "creator"
+	_creator_ready()
+	_update_music()
+	queue_redraw()
+
+## What a tap on the creator screen does: the overlay while it is up, the ruleset buttons, the
+## piece palette, the action buttons, or the board itself.
+func _handle_creator_tap(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	if creator_saved_open:
+		_handle_creator_saved_tap(position, viewport)
+		return
+	var rects := _creator_rects(viewport)
+	if (rects["back"] as Rect2).has_point(position):
+		play_sfx("press")
+		_leave_creator()
+		return
+	if (rects["name"] as Rect2).has_point(position):
+		_begin_creator_rename()
+		return
+	for index in range(worlds.size()):
+		if (rects["rule%d" % index] as Rect2).has_point(position):
+			_set_creator_ruleset(index)
+			return
+	for key in _creator_palette_keys():
+		if (rects[str(key)] as Rect2).has_point(position):
+			_creator_pick_brush(str(key))
+			return
+	for key in ["rotate", "delete", "clear", "play", "save", "saved"]:
+		if (rects[str(key)] as Rect2).has_point(position):
+			_creator_action(str(key))
+			return
+	if (rects["board"] as Rect2).has_point(position):
+		_creator_tap_board(position, rects["board"])
+
+func _creator_action(key: String) -> void:
+	match key:
+		"rotate":
+			_creator_rotate()
+		"delete":
+			_creator_delete_selected()
+		"clear":
+			_creator_clear()
+		"play":
+			_creator_play()
+		"save":
+			creator_save()
+		"saved":
+			play_sfx("press")
+			creator_saved_open = true
+			creator_saved_message = ""
+			_creator_clamp_saved_page()
+			queue_redraw()
+
+## What a tap on the saved-levels card does: the page buttons, DONE, one of the rows' PLAY,
+## LOAD and DEL, or - off the card - putting it away. A level built under a world that is still
+## locked - which only an old or hand-made file can hold - can be neither loaded nor played
+## until its world is open, and the card says so.
+func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
+	var layout := _creator_saved_rows(viewport)
+	if (layout["prev"] as Rect2).has_point(position):
+		creator_saved_message = ""
+		if creator_saved_page > 0:
+			creator_saved_page -= 1
+			play_sfx("swipe")
+		queue_redraw()
+		return
+	if (layout["next"] as Rect2).has_point(position):
+		creator_saved_message = ""
+		if creator_saved_page < _creator_saved_page_count() - 1:
+			creator_saved_page += 1
+			play_sfx("swipe")
+		queue_redraw()
+		return
+	if (layout["done"] as Rect2).has_point(position):
+		play_sfx("press")
+		creator_saved_open = false
+		creator_saved_message = ""
+		queue_redraw()
+		return
+	for entry: Dictionary in layout["rows"]:
+		var index := int(entry["index"])
+		if index < 0 or index >= custom_levels.size():
+			continue
+		var saved: Dictionary = custom_levels[index]
+		var ruleset := clampi(int(saved.get("ruleset", 0)), 0, worlds.size() - 1)
+		var locked := not _creator_ruleset_open(ruleset)
+		if (entry["play"] as Rect2).has_point(position):
+			if locked:
+				creator_saved_message = "%s IS LOCKED" % _creator_rule_label(ruleset)
+				play_sfx("press")
+				queue_redraw()
+				return
+			_creator_play_saved(saved)
+			return
+		if (entry["load"] as Rect2).has_point(position):
+			if locked:
+				creator_saved_message = "%s IS LOCKED" % _creator_rule_label(ruleset)
+				play_sfx("press")
+				queue_redraw()
+				return
+			creator_load(saved)
+			play_sfx("select")
+			return
+		if (entry["delete"] as Rect2).has_point(position):
+			creator_saved_message = ""
+			creator_delete(int(saved.get("id", -1)))
+			queue_redraw()
+			return
+	creator_saved_open = false
+	creator_saved_message = ""
+	queue_redraw()
+
+## Plays a saved level straight away, leaving the editor on that level so the way back from the
+## run is the board it was built on.
+func _creator_play_saved(saved: Dictionary) -> void:
+	creator_load(saved)
+	play_sfx("select")
+	play_custom_level({
+		"name": str(saved.get("name", "CUSTOM")),
+		"par": int(saved.get("par", 0)),
+		"blocks": (saved.get("blocks", []) as Array).duplicate(true),
+	}, creator_ruleset)
+
+## Loads a saved custom level into the editor, under the ruleset it was built for.
+func creator_load(entry: Dictionary) -> void:
+	creator_editing_id = int(entry.get("id", -1))
+	creator_ruleset = clampi(int(entry.get("ruleset", 0)), 0, worlds.size() - 1)
+	world_index = creator_ruleset
+	creator_blocks = _custom_blocks_from(entry.get("blocks", []))
+	creator_name = str(entry.get("name", ""))
+	creator_selected = -1
+	creator_taxi = false
+	creator_length = 2
+	creator_horizontal = true
+	creator_saved_open = false
+	creator_saved_message = ""
+	creator_message = ""
+	creator_message_bad = false
+	_creator_ready()
+	_creator_sync_goals()
+	_assign_block_colors()
+	_update_music()
+	queue_redraw()
+
+## Takes a saved level off the list and out of the file.
+func creator_delete(id: int) -> void:
+	for index in range(custom_levels.size()):
+		if int(custom_levels[index].get("id", -1)) == id:
+			custom_levels.remove_at(index)
+			if creator_editing_id == id:
+				creator_editing_id = -1
+			_save_custom_levels()
+			play_sfx("press")
+			_creator_clamp_saved_page()
+			return
+
+func _saved_level_by_id(id: int) -> Dictionary:
+	if id < 0:
+		return {}
+	for entry in custom_levels:
+		if int(entry.get("id", -1)) == id:
+			return entry
+	return {}
+
+func _next_custom_id() -> int:
+	var highest := 0
+	for entry in custom_levels:
+		highest = maxi(highest, int(entry.get("id", 0)))
+	return highest + 1
+
+func _creator_saved_page_count() -> int:
+	return maxi(1, int(ceilf(float(custom_levels.size()) / float(CREATOR_SAVED_PER_PAGE))))
+
+func _creator_clamp_saved_page() -> void:
+	creator_saved_page = clampi(creator_saved_page, 0, _creator_saved_page_count() - 1)
+
+## Reads the saved custom levels back. The file is the player's own and may be missing, empty
+## or edited, so anything unreadable is skipped rather than bringing the game down.
+func _load_custom_levels() -> void:
+	custom_levels.clear()
+	if not FileAccess.file_exists(custom_levels_path):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(custom_levels_path))
+	if not (data is Dictionary):
+		return
+	var entries: Variant = (data as Dictionary).get("levels", [])
+	if not (entries is Array):
+		return
+	for raw in entries:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var blocks := _custom_blocks_from(entry.get("blocks", []))
+		if blocks.is_empty():
+			continue
+		var name_text := _creator_name_from(str(entry.get("name", "")))
+		if name_text.is_empty():
+			name_text = "CUSTOM"
+		custom_levels.append({
+			"id": int(entry.get("id", custom_levels.size() + 1)),
+			"name": name_text,
+			"ruleset": clampi(int(entry.get("ruleset", 0)), 0, worlds.size() - 1),
+			"par": int(entry.get("par", 0)),
+			"blocks": blocks,
+		})
+
+func _save_custom_levels() -> void:
+	var entries: Array = []
+	for entry in custom_levels:
+		entries.append({
+			"id": int(entry.get("id", 0)),
+			"name": str(entry.get("name", "CUSTOM")),
+			"ruleset": int(entry.get("ruleset", 0)),
+			"par": int(entry.get("par", 0)),
+			"blocks": entry.get("blocks", []),
+		})
+	var file := FileAccess.open(custom_levels_path, FileAccess.WRITE)
+	if file == null:
+		push_error("Could not save custom levels: %s" % error_string(FileAccess.get_open_error()))
+		return
+	file.store_string(JSON.stringify({"levels": entries}, "\t"))
+	file.close()
+
+## Raw JSON blocks back as level blocks: JSON has no integers, so every number is put back the
+## way the rules and the solver expect to read it.
+func _custom_blocks_from(raw: Variant) -> Array:
+	var blocks: Array = []
+	if not (raw is Array):
+		return blocks
+	for item in raw:
+		if not (item is Dictionary):
+			continue
+		var data: Dictionary = item
+		var block := {
+			"row": int(data.get("row", 0)),
+			"col": int(data.get("col", 0)),
+			"length": int(data.get("length", 2)),
+			"horizontal": bool(data.get("horizontal", true)),
+		}
+		if bool(data.get("target", false)):
+			block["target"] = true
+		if bool(data.get("taxi", false)):
+			block["taxi"] = true
+		var colour := str(data.get("color", ""))
+		if not colour.is_empty():
+			block["color"] = colour
+		blocks.append(block)
+	return blocks
+
+## Where everything on the creator screen sits: the back arrow, the level's name plate, the
+## three ruleset buttons, the editing board, the row of piece buttons and the two rows of
+## actions. The board takes whatever room the rows leave it, so it is as big as the screen
+## allows.
+func _creator_rects(viewport: Vector2) -> Dictionary:
+	var margin := viewport.x * 0.045
+	var width := viewport.x - margin * 2.0
+	var gap := viewport.x * 0.012
+	var row_height := viewport.y * 0.052
+	var back := _back_button_rect(viewport)
+	var rects := {"back": back}
+	var name_left := back.end.x + viewport.x * 0.03
+	rects["name"] = Rect2(Vector2(name_left, back.position.y), Vector2(viewport.x - margin - name_left, back.size.y))
+
+	var rules_top := back.end.y + viewport.y * 0.035
+	var rules_height := viewport.y * 0.05
+	var rule_width := (width - gap * 2.0) / 3.0
+	for index in range(worlds.size()):
+		rects["rule%d" % index] = Rect2(Vector2(margin + float(index) * (rule_width + gap), rules_top), Vector2(rule_width, rules_height))
+
+	# the rows of controls stack up from the foot of the screen, and the board takes the room
+	# left between them and the ruleset buttons
+	var bottom := viewport.y - margin
+	var action2_top := bottom - row_height
+	var action1_top := action2_top - gap - row_height
+	var palette_top := action1_top - gap - row_height
+	var status_height := viewport.y * 0.034
+	var status_top := palette_top - gap - status_height
+	var board_top := rules_top + rules_height + viewport.y * 0.03
+	var board_bottom := status_top - gap
+	var board_size := maxf(minf(width, board_bottom - board_top), 240.0)
+	rects["board"] = Rect2(Vector2((viewport.x - board_size) * 0.5, board_top + maxf(0.0, board_bottom - board_top - board_size) * 0.5), Vector2.ONE * board_size)
+	rects["status"] = Rect2(Vector2(margin, status_top), Vector2(width, status_height))
+
+	var palette := _creator_palette_keys()
+	var palette_width := (width - gap * float(palette.size() - 1)) / float(palette.size())
+	for slot in range(palette.size()):
+		rects[str(palette[slot])] = Rect2(Vector2(margin + float(slot) * (palette_width + gap), palette_top), Vector2(palette_width, row_height))
+
+	var action_width := (width - gap * 2.0) / 3.0
+	var rows: Array = [["rotate", "delete", "clear"], ["play", "save", "saved"]]
+	for row in range(rows.size()):
+		var top := action1_top if row == 0 else action2_top
+		for slot in range(3):
+			rects[str(rows[row][slot])] = Rect2(Vector2(margin + float(slot) * (action_width + gap), top), Vector2(action_width, row_height))
+	return rects
+
+## The creator screen: the draft on the board in the ruleset's own world - its ground, its
+## road, its goal lanes and its cars - with the ruleset buttons above and the piece brush and
+## actions below.
+func _draw_creator(viewport: Vector2) -> void:
+	var rects := _creator_rects(viewport)
+	var board: Rect2 = rects["board"]
+	var cell_size := board.size.x / float(BOARD_SIZE)
+	_draw_play_ground(viewport, board, cell_size)
+	# the lanes stop at the edge of the board here: the game runs them out of the screen, but
+	# the editor has controls all round the board that they would run across
+	_draw_road(board, cell_size, true)
+	_draw_play_props(board, cell_size)
+	for block_index in range(current_blocks.size()):
+		_draw_block(board, cell_size, block_index, current_blocks[block_index])
+	_draw_creator_selection(board, cell_size)
+	_draw_creator_header(rects)
+	_draw_creator_rules(rects)
+	_draw_creator_status(viewport, rects)
+	_draw_creator_palette(rects)
+	_draw_creator_actions(rects)
+	if creator_saved_open:
+		_draw_creator_saved(viewport)
+
+## The car the editor's actions would act on, ringed in white and teal so it is clear what
+## ROTATE and DELETE are about.
+func _draw_creator_selection(board: Rect2, cell_size: float) -> void:
+	if creator_selected < 0 or creator_selected >= current_blocks.size():
+		return
+	var block: Dictionary = current_blocks[creator_selected]
+	var position := Vector2(float(block["col"]), float(block["row"]))
+	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
+	var held := Vector2.ZERO
+	if creator_selected == dragging_block and not is_zero_approx(drag_offset):
+		held = Vector2(drag_offset, 0.0) if bool(block["horizontal"]) else Vector2(0.0, drag_offset)
+	var rect := Rect2(board.position + position * cell_size + held, span * cell_size)
+	draw_rect(rect.grow(-cell_size * 0.06), Color("#ffffff", 0.95), false, maxf(2.0, cell_size * 0.05))
+	draw_rect(rect.grow(-cell_size * 0.14), Color("#53ddbf", 0.9), false, maxf(1.5, cell_size * 0.025))
+
+## The back arrow and the level's name plate, on the line of the arrow. The plate is the
+## level's name, and tapping it opens the keyboard to rename the level; while the name is being
+## typed the plate carries the accent colour and the name field sits over it, drawing the
+## letters.
+func _draw_creator_header(rects: Dictionary) -> void:
+	var back: Rect2 = rects["back"]
+	_draw_road_button(back)
+	_draw_pixel_icon(UNDO_ICON, back, _play_ink(), 0.62)
+	var plate: Rect2 = rects["name"]
+	if creator_renaming:
+		_draw_road_button(plate, ACCENT, ACCENT.darkened(0.45))
+		return
+	_draw_road_button(plate)
+	_draw_pixel_text_in(_creator_name(), plate, _play_ink())
+
+## The three rulesets, by the name of the world whose rules they are. The one in use carries
+## the accent colour, so it is plain which world's rules, look and music the draft is under. A
+## ruleset whose world is still locked wears a padlock instead of being offered.
+func _draw_creator_rules(rects: Dictionary) -> void:
+	for index in range(worlds.size()):
+		var rect: Rect2 = rects["rule%d" % index]
+		var label := _creator_rule_label(index)
+		if index == creator_ruleset:
+			_draw_road_button(rect, ACCENT, ACCENT.darkened(0.45))
+			_draw_pixel_text_in(label, rect, Color("#0b2420"))
+			continue
+		_draw_road_button(rect)
+		if not _creator_ruleset_open(index):
+			var ink := Color(_play_ink(), 0.55)
+			var lock := Rect2(Vector2(rect.position.x + rect.size.x * 0.12, rect.get_center().y - rect.size.y * 0.3), Vector2(rect.size.y * 0.6, rect.size.y * 0.6))
+			_draw_pixel_icon(LOCK_ICON, lock, ink, 0.8)
+			var label_rect := Rect2(Vector2(rect.position.x + rect.size.x * 0.3, rect.position.y), Vector2(rect.size.x * 0.62, rect.size.y))
+			_draw_pixel_text_in(label, label_rect, ink)
+			continue
+		_draw_pixel_text_in(label, rect, _play_ink())
+
+## What the editor is telling the player: how to use it, or why the last thing they tried did
+## not happen.
+func _draw_creator_status(viewport: Vector2, rects: Dictionary) -> void:
+	var rect: Rect2 = rects["status"]
+	var message := creator_message if not creator_message.is_empty() else "TAP A SQUARE TO PLACE - TAP A CAR TO SELECT"
+	var pixel := _pixel_fit(message, viewport.x * 0.0062, rect.size.x)
+	var colour := Color("#7a1b1b") if creator_message_bad else CITY_INK
+	_draw_pixel_text_at_centre(message, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, colour)
+
+## The piece palette: the length of the car, the way it lies, and - in a world with taxis -
+## the taxi itself, with the brush in hand picked out in the accent colour.
+func _draw_creator_palette(rects: Dictionary) -> void:
+	for key in _creator_palette_keys():
+		var name := str(key)
+		var rect: Rect2 = rects[name]
+		var label := _creator_palette_label(name)
+		if _creator_brush_active(name):
+			_draw_road_button(rect, ACCENT, ACCENT.darkened(0.45))
+			_draw_pixel_text_in(label, rect, Color("#0b2420"))
+			continue
+		_draw_road_button(rect)
+		_draw_pixel_text_in(label, rect, _play_ink())
+
+## What a piece button is called: the three car lengths by their length in squares, the two
+## ways a car can lie by the first letter of each, and the taxi by its name. A taxi is always
+## two squares long, so the two-length button stays lit while the taxi is in hand.
+func _creator_palette_label(key: String) -> String:
+	match key:
+		"len2":
+			return "2"
+		"len3":
+			return "3"
+		"len4":
+			return "4"
+		"horiz":
+			return "H"
+		"vert":
+			return "V"
+		"taxi":
+			return "TAXI"
+	return ""
+
+func _creator_brush_active(key: String) -> bool:
+	match key:
+		"len2":
+			return creator_length == 2
+		"len3":
+			return creator_length == 3
+		"len4":
+			return creator_length == 4
+		"horiz":
+			return creator_horizontal
+		"vert":
+			return not creator_horizontal
+		"taxi":
+			return creator_taxi
+	return false
+
+## The two rows of actions: what ROTATE and DELETE can do to the selected car beside CLEAR,
+## then PLAY, SAVE and the saved-levels card.
+func _draw_creator_actions(rects: Dictionary) -> void:
+	var armed := creator_selected >= 0 and creator_selected < current_blocks.size()
+	for key in ["rotate", "delete", "clear"]:
+		var name := str(key)
+		var rect: Rect2 = rects[name]
+		_draw_road_button(rect)
+		var ink := _play_ink()
+		if name != "clear" and not armed:
+			ink = Color(ink, 0.32)
+		_draw_pixel_text_in(name.to_upper(), rect, ink)
+	var play: Rect2 = rects["play"]
+	_draw_road_button(play, Color("#3f7fbf"), Color("#8fc4f5"))
+	_draw_pixel_text_in("PLAY", play, Color("#0c1c2c"))
+	var save: Rect2 = rects["save"]
+	_draw_road_button(save, Color("#38b764"), Color("#a7e86b"))
+	_draw_pixel_text_in("SAVE", save, Color("#10281a"))
+	var saved: Rect2 = rects["saved"]
+	_draw_road_button(saved, WIN_QUIET_FACE, WIN_QUIET_RIM)
+	_draw_pixel_text_in("SAVED", saved, WIN_QUIET_INK)
+
+## The card the saved custom levels are listed on, over the creator.
+func _creator_saved_panel_rect(viewport: Vector2) -> Rect2:
+	var width := minf(viewport.x * 0.88, viewport.y * 0.68)
+	var height := viewport.y * 0.78
+	return Rect2(Vector2((viewport.x - width) * 0.5, viewport.y * 0.11), Vector2(width, height))
+
+## Where the saved-levels card's title, rows and page buttons sit, and where each row's PLAY,
+## LOAD and DEL buttons are. Every slot is returned whether or not a saved level fills it, so
+## drawing and hit-testing read the same rectangles.
+func _creator_saved_rows(viewport: Vector2) -> Dictionary:
+	var panel := _creator_saved_panel_rect(viewport)
+	var inset := panel.size.x * 0.06
+	var left := panel.position.x + inset
+	var width := panel.size.x - inset * 2.0
+	var title_top := panel.position.y + panel.size.y * 0.05
+	var title_height := panel.size.y * 0.07
+	var footer_height := panel.size.y * 0.095
+	var footer_top := panel.end.y - panel.size.y * 0.045 - footer_height
+	var list_top := title_top + title_height + panel.size.y * 0.035
+	# a line between the list and the footer carries whatever the card has to say for itself
+	var message_height := panel.size.y * 0.035
+	var message_top := footer_top - panel.size.y * 0.015 - message_height
+	var list_bottom := message_top - panel.size.y * 0.02
+	var gap := panel.size.y * 0.018
+	var row_height := (list_bottom - list_top - gap * float(CREATOR_SAVED_PER_PAGE - 1)) / float(CREATOR_SAVED_PER_PAGE)
+	var start := creator_saved_page * CREATOR_SAVED_PER_PAGE
+	var button_gap := width * 0.012
+	var button_width := width * 0.17
+	var rows: Array = []
+	for slot in range(CREATOR_SAVED_PER_PAGE):
+		var top := list_top + float(slot) * (row_height + gap)
+		var row := Rect2(Vector2(left, top), Vector2(width, row_height))
+		var button_height := row_height * 0.62
+		var button_y := row.get_center().y - button_height * 0.5
+		var play := Rect2(Vector2(row.end.x - width * 0.02 - button_width * 3.0 - button_gap * 2.0, button_y), Vector2(button_width, button_height))
+		var load_rect := Rect2(Vector2(play.end.x + button_gap, button_y), Vector2(button_width, button_height))
+		var delete_rect := Rect2(Vector2(load_rect.end.x + button_gap, button_y), Vector2(button_width, button_height))
+		rows.append({
+			"index": start + slot,
+			"row": row,
+			"play": play,
+			"load": load_rect,
+			"delete": delete_rect,
+			"text_right": play.position.x - width * 0.025,
+		})
+	var done_width := width * 0.34
+	var side_width := width * 0.24
+	return {
+		"panel": panel,
+		"title_top": title_top,
+		"rows": rows,
+		"message": Rect2(Vector2(left, message_top), Vector2(width, message_height)),
+		"prev": Rect2(Vector2(left, footer_top), Vector2(side_width, footer_height)),
+		"done": Rect2(Vector2(panel.get_center().x - done_width * 0.5, footer_top), Vector2(done_width, footer_height)),
+		"next": Rect2(Vector2(left + width - side_width, footer_top), Vector2(side_width, footer_height)),
+	}
+
+## The saved-levels card: one row per saved level with its name, its world and its par, and
+## PLAY, LOAD and DEL beside them; a page of at most CREATOR_SAVED_PER_PAGE rows at a time.
+func _draw_creator_saved(viewport: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, viewport), Color("#06101a", 0.72))
+	var layout := _creator_saved_rows(viewport)
+	var panel: Rect2 = layout["panel"]
+	_draw_road_surface(panel, panel.size.x * 0.07, maxf(3.0, panel.size.x * 0.012), Color("#101a26", 0.98), Color("#ffd9a8", 0.9))
+	var title := "SAVED LEVELS"
+	var title_pixel := _pixel_fit(title, panel.size.y * 0.055, panel.size.x * 0.6)
+	_draw_pixel_text_at_centre(title, panel.get_center().x, float(layout["title_top"]), title_pixel, Color("#f7f1e4"))
+	var shown := 0
+	for entry: Dictionary in layout["rows"]:
+		var index := int(entry["index"])
+		if index < 0 or index >= custom_levels.size():
+			continue
+		shown += 1
+		var saved: Dictionary = custom_levels[index]
+		var row: Rect2 = entry["row"]
+		_draw_road_surface(row, row.size.y * 0.16, maxf(2.0, row.size.y * 0.035), Color("#1b2935", 0.96), Color("#3d5468", 0.9))
+		var name := str(saved.get("name", "CUSTOM")).to_upper()
+		var text_left := row.position.x + row.size.x * 0.03
+		var text_width := float(entry["text_right"]) - text_left
+		var name_pixel := _pixel_fit(name, row.size.y * 0.26, text_width)
+		_draw_pixel_text(name, text_left, row.position.y + row.size.y * 0.16, name_pixel, Color("#f7f1e4"))
+		var world_index_saved := clampi(int(saved.get("ruleset", 0)), 0, worlds.size() - 1)
+		var detail := "%s   PAR %d" % [str(worlds[world_index_saved]["name"]), int(saved.get("par", 0))]
+		var detail_pixel := _pixel_fit(detail, row.size.y * 0.14, text_width)
+		_draw_pixel_text(detail, text_left, row.position.y + row.size.y * 0.58, detail_pixel, Color("#9fb4c7"))
+		_draw_road_button(entry["play"], Color("#38b764"), Color("#a7e86b"))
+		_draw_pixel_text_in("PLAY", entry["play"], Color("#10281a"))
+		_draw_road_button(entry["load"], WIN_QUIET_FACE, WIN_QUIET_RIM)
+		_draw_pixel_text_in("LOAD", entry["load"], WIN_QUIET_INK)
+		_draw_road_button(entry["delete"], Color("#8c3540"), Color("#d98a94"))
+		_draw_pixel_text_in("DEL", entry["delete"], Color("#ffe9ec"))
+	if shown == 0:
+		var empty := "NO SAVED LEVELS YET"
+		_draw_pixel_text_at_centre(empty, panel.get_center().x, panel.position.y + panel.size.y * 0.45, _pixel_fit(empty, panel.size.y * 0.045, panel.size.x * 0.7), Color("#9fb4c7"))
+	if not creator_saved_message.is_empty():
+		var message_rect: Rect2 = layout["message"]
+		var message_pixel := _pixel_fit(creator_saved_message, message_rect.size.y * 0.8, message_rect.size.x)
+		_draw_pixel_text_at_centre(creator_saved_message, message_rect.get_center().x, message_rect.get_center().y - float(GLYPH_HEIGHT) * message_pixel * 0.5, message_pixel, Color("#ffb37a"))
+	var pages := _creator_saved_page_count()
+	var page := clampi(creator_saved_page, 0, pages - 1)
+	_draw_road_button(layout["prev"], WIN_QUIET_FACE, WIN_QUIET_RIM)
+	_draw_pixel_text_in("PREV", layout["prev"], Color(WIN_QUIET_INK, 1.0 if page > 0 else 0.3))
+	_draw_road_button(layout["done"], Color("#38b764"), Color("#a7e86b"))
+	_draw_pixel_text_in("DONE", layout["done"], Color("#10281a"))
+	_draw_road_button(layout["next"], WIN_QUIET_FACE, WIN_QUIET_RIM)
+	_draw_pixel_text_in("NEXT", layout["next"], Color(WIN_QUIET_INK, 1.0 if page < pages - 1 else 0.3))
+
 # --- input ------------------------------------------------------------------
 
 func _gui_input(event: InputEvent) -> void:
@@ -3596,6 +4897,25 @@ func _pointer_down(position: Vector2) -> void:
 			level_scroll = float(level_page)
 		level_drag_start = level_scroll
 		return
+	if screen == "creator":
+		if creator_renaming:
+			# a tap anywhere off the name field finishes the renaming, and does nothing else
+			_finish_creator_rename()
+			pointer_active = false
+			return
+		if creator_saved_open:
+			return
+		var board: Rect2 = _creator_rects(get_viewport_rect().size)["board"]
+		if not board.has_point(position):
+			return
+		var grabbed := _block_at_position(position, board)
+		if grabbed < 0:
+			return
+		dragging_block = grabbed
+		drag_offset = 0.0
+		drag_start_positions = PuzzleRules.start_positions(current_blocks)
+		drag_delivered.clear()
+		return
 	if screen != "game" or won or clearing or entering or _moves_exhausted():
 		return
 	var board := _board_rect(get_viewport_rect().size)
@@ -3619,6 +4939,10 @@ func _pointer_move(position: Vector2) -> void:
 	if screen == "levels":
 		if pointer_active:
 			_drag_level(position)
+		return
+	if screen == "creator":
+		if pointer_active and dragging_block >= 0 and dragging_block < current_blocks.size():
+			_creator_drag(position)
 		return
 	if dragging_block < 0 or won:
 		return
@@ -3734,6 +5058,13 @@ func _pointer_up(position: Vector2) -> void:
 		pointer_active = false
 		queue_redraw()
 		return
+	if screen == "creator":
+		_creator_pointer_up(position)
+		pointer_active = false
+		dragging_block = -1
+		drag_offset = 0.0
+		queue_redraw()
+		return
 	if dragging_block >= 0:
 		var cell_size := _board_rect(get_viewport_rect().size).size.x / BOARD_SIZE
 		if PuzzleRules.is_taxi(current_blocks[dragging_block]):
@@ -3819,6 +5150,9 @@ func _handle_tap(position: Vector2) -> void:
 		open_settings()
 		return
 	if screen == "worlds":
+		if creator_button_rect(viewport).has_point(position):
+			open_creator()
+			return
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
 			play_sfx("select")
 			level_index = 0
@@ -3845,6 +5179,10 @@ func _handle_tap(position: Vector2) -> void:
 	var buttons := game_button_rects(viewport, board)
 	if buttons["close"].has_point(position):
 		play_sfx("select")
+		if custom_play:
+			# a test run came from the creator, so the X goes back to the draft
+			_leave_custom_play()
+			return
 		screen = "levels"
 		_start_street_car()
 		_announce_street_car()
@@ -3858,7 +5196,10 @@ func _handle_tap(position: Vector2) -> void:
 			_win_primary()
 		elif win_buttons["replay"].has_point(position):
 			play_sfx("press")
-			_start_level(level_index)
+			if custom_play:
+				_begin_level(custom_blocks_start, true)
+			else:
+				_start_level(level_index)
 		return
 	if buttons["undo"].has_point(position):
 		play_sfx("press")
@@ -3932,7 +5273,10 @@ func _reset_level() -> void:
 	if screen != "game" or won or clearing:
 		return
 	var before: Array = PuzzleRules.start_positions(current_blocks)
-	_start_level(level_index, false)
+	if custom_play:
+		_begin_level(custom_blocks_start, false)
+	else:
+		_start_level(level_index, false)
 	_play_undo(before, RESET_TIME)
 	queue_redraw()
 
@@ -3959,11 +5303,18 @@ func _block_at_position(position: Vector2, board: Rect2) -> int:
 
 func _start_level(index: int, animate := true) -> void:
 	level_index = index
+	custom_play = false
 	# the level screen is being left, so the street car does not announce itself as it is set
 	# to the page this level sits on
 	screen = "game"
 	_show_page(level_page_for(index))
-	current_blocks = level_list()[index]["blocks"].duplicate(true)
+	_begin_level(level_list()[index]["blocks"], animate)
+
+## Puts a set of blocks on the board and starts the level. The worlds' levels arrive here from
+## the level list and the creator's test runs from the draft, so the reset, replay, entry and
+## win flow is the same whichever built the level.
+func _begin_level(blocks: Array, animate: bool) -> void:
+	current_blocks = blocks.duplicate(true)
 	_assign_block_colors()
 	delivered.clear()
 	move_history.clear()
@@ -4031,6 +5382,12 @@ func _complete_level() -> void:
 	if won:
 		return
 	won = true
+	if custom_play:
+		# a test run belongs to the creator, not to a world: nothing is banked or unlocked, and
+		# the run is only scored against the draft's own par when the creator found one
+		earned_stars = stars_for(custom_par, limit_for(level_index), moves_used()) if custom_par > 0 else 0
+		queue_redraw()
+		return
 	var key := level_key(level_index)
 	cleared_levels[key] = true
 	earned_stars = _award_stars(level_index, moves_used())
