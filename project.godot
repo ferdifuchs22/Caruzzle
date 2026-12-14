@@ -15,6 +15,10 @@ run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://assets/sprites/branding/app_icon.png"
 
+[audio]
+
+general/ios/session_category=3
+
 [display]
 
 window/size/viewport_width=720

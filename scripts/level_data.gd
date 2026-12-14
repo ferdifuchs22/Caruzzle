@@ -204,16 +204,16 @@ static func get_worlds() -> Array:
 				"par": 8,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 3, "col": 2, "length": 2, "horizontal": true},
-					{"row": 4, "col": 3, "length": 2, "horizontal": false},
-					{"row": 1, "col": 5, "length": 3, "horizontal": false},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 0, "col": 1, "length": 2, "horizontal": true},
+					{"row": 0, "col": 3, "length": 3, "horizontal": true},
+					{"row": 1, "col": 0, "length": 2, "horizontal": false},
+					{"row": 1, "col": 4, "length": 3, "horizontal": false},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false},
+					{"row": 3, "col": 2, "length": 2, "horizontal": false},
+					{"row": 4, "col": 3, "length": 2, "horizontal": true},
+					{"row": 4, "col": 5, "length": 2, "horizontal": false},
 					{"row": 5, "col": 0, "length": 2, "horizontal": true},
-					{"row": 3, "col": 0, "length": 2, "horizontal": false},
-					{"row": 1, "col": 4, "length": 2, "horizontal": false},
-					{"row": 1, "col": 2, "length": 2, "horizontal": true},
-					{"row": 5, "col": 4, "length": 2, "horizontal": true},
-					{"row": 0, "col": 3, "length": 2, "horizontal": true}
+					{"row": 5, "col": 2, "length": 2, "horizontal": true}
 				]
 			},
 			{
@@ -623,16 +623,18 @@ static func get_worlds() -> Array:
 				"par": 14,
 				"blocks": [
 					{"row": 2, "col": 1, "length": 2, "horizontal": true, "target": true},
-					{"row": 0, "col": 1, "length": 4, "horizontal": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false},
-					{"row": 1, "col": 1, "length": 2, "horizontal": true},
-					{"row": 4, "col": 4, "length": 2, "horizontal": true},
-					{"row": 3, "col": 1, "length": 2, "horizontal": false},
 					{"row": 0, "col": 0, "length": 2, "horizontal": false},
+					{"row": 0, "col": 3, "length": 2, "horizontal": true},
+					{"row": 1, "col": 1, "length": 2, "horizontal": true},
+					{"row": 1, "col": 3, "length": 2, "horizontal": false},
 					{"row": 1, "col": 4, "length": 3, "horizontal": false},
-					{"row": 5, "col": 4, "length": 2, "horizontal": true},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false},
-					{"row": 5, "col": 2, "length": 2, "horizontal": true, "color": "white"}
+					{"row": 1, "col": 5, "length": 3, "horizontal": false},
+					{"row": 3, "col": 1, "length": 2, "horizontal": false},
+					{"row": 3, "col": 2, "length": 2, "horizontal": false},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true},
+					{"row": 5, "col": 4, "length": 2, "horizontal": true}
 				]
 			},
 			{
@@ -2530,16 +2532,16 @@ static func get_worlds() -> Array:
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
 					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 3, "col": 5, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 2, "col": 3, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 0, "col": 2, "length": 4, "horizontal": true, "color": "brown"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
 					{"row": 4, "col": 1, "length": 2, "horizontal": true, "color": "green"},
-					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "green"},
-					{"row": 0, "col": 1, "length": 3, "horizontal": true, "color": "white"},
-					{"row": 5, "col": 4, "length": 2, "horizontal": true, "color": "white"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "white"}
+					{"row": 3, "col": 5, "length": 3, "horizontal": false, "color": "magenta"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "magenta"},
+					{"row": 1, "col": 2, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "brown"}
 				]
 			},
 			{
@@ -2606,17 +2608,18 @@ static func get_worlds() -> Array:
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
 					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 5, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 3, "col": 3, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 1, "col": 3, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 5, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 0, "col": 2, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 5, "col": 1, "length": 2, "horizontal": true, "color": "white"},
 					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "white"}
+					{"row": 3, "col": 0, "length": 3, "horizontal": false, "color": "white"},
+					{"row": 2, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 0, "col": 0, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 3, "col": 1, "length": 2, "horizontal": false, "color": "brown"}
 				]
 			},
 			{
@@ -2645,17 +2648,16 @@ static func get_worlds() -> Array:
 				"blocks": [
 					{"row": 2, "col": 0, "length": 2, "horizontal": true, "target": true, "color": "red"},
 					{"row": 1, "col": 4, "length": 2, "horizontal": false, "target": true, "color": "blue"},
-					{"row": 4, "col": 0, "length": 2, "horizontal": false, "taxi": true},
-					{"row": 2, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 1, "col": 2, "length": 3, "horizontal": false, "color": "brown"},
-					{"row": 0, "col": 0, "length": 2, "horizontal": false, "color": "magenta"},
-					{"row": 4, "col": 1, "length": 2, "horizontal": false, "color": "white"},
-					{"row": 0, "col": 3, "length": 2, "horizontal": false, "color": "brown"},
-					{"row": 5, "col": 2, "length": 3, "horizontal": true, "color": "brown"},
-					{"row": 4, "col": 3, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 3, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
-					{"row": 1, "col": 5, "length": 2, "horizontal": false, "color": "brown"}
+					{"row": 0, "col": 2, "length": 2, "horizontal": true, "taxi": true},
+					{"row": 0, "col": 0, "length": 2, "horizontal": false, "taxi": true},
+					{"row": 2, "col": 3, "length": 3, "horizontal": false, "color": "green"},
+					{"row": 5, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 3, "col": 2, "length": 2, "horizontal": false, "color": "brown"},
+					{"row": 1, "col": 1, "length": 3, "horizontal": true, "color": "brown"},
+					{"row": 4, "col": 4, "length": 2, "horizontal": true, "color": "brown"},
+					{"row": 2, "col": 5, "length": 2, "horizontal": false, "color": "white"},
+					{"row": 3, "col": 0, "length": 2, "horizontal": true, "color": "white"},
+					{"row": 0, "col": 4, "length": 2, "horizontal": true, "color": "brown"}
 				]
 			},
 			{
