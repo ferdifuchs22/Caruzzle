@@ -133,24 +133,85 @@ best score per level is stored per world, and the header totals them
 ## Level creator
 
 The world map carries a **CREATE** pill in its bottom-left corner (`creator_button_rect`),
-the settings cog's mirror on the other side of the page dots. It sits on every world's page,
-locked ones included, because building a puzzle has nothing to do with how far the player has
-got. It opens the **level creator** (`screen == "creator"`, `_draw_creator`), where custom
-levels are built and saved on the device.
+the settings cog's mirror on the other side of the page dots. The creator is earned world by
+world: the pill belongs to the page of a world that has been played right through - its last
+level cleared (`world_cleared`) - and slides and fades with that page's other writing, so an
+unfinished world's page shows none and a tap where the pill would sit goes to the world
+instead (`_draw_creator_button`, `_creator_ruleset_open`). It opens the **level creator**
+(`screen == "creator"`, `_draw_creator`), where custom levels are built and saved on the
+device.
 
-The three buttons under the name plate pick the **ruleset** - **VILLAGE**, **TOWN** or
-**CITY**, the rules of worlds 1, 2 and 3 (`_set_creator_ruleset`). A world's rules come with
-the world, so a ruleset whose world is still locked is only offered as a padlock
-(`_creator_ruleset_open`, `world_is_unlocked`): tapping it says how many stars it wants, and
-opening the creator from a locked world's page starts under the last ruleset that is open
-(`_creator_starting_ruleset`). The ruleset is a world, so choosing one changes three things
-at once: the rule the draft is checked under (classic, taxi, or two exits), the **look** of
-the screen - the board, ground, roads and goal lanes are drawn from that world's materials,
-since the theme follows `world_index` - and the **music**, which crossfades to that world's
-track (`_update_music`). The goal cars come with the ruleset too (`_creator_sync_goals`): the
-red Civic is always on the exit row, CROWDED CITY adds the blue Civic vertical in the bottom
-exit column, and switching a ruleset off takes away the goal car or the taxis that do not
-belong to it (a taxi in the village becomes an ordinary car).
+The ruleset is picked by swiping between **pages**, one per world the draft may be built for -
+**VILLAGE**, **TOWN** and **CITY**, the rules of worlds 1, 2 and 3 (`_draw_creator`,
+`_draw_creator_page`). Each page is dressed in that world's own clothes: the board, ground,
+roads and goal lanes are drawn from that world's materials (the theme follows `world_index`)
+and the strip of pieces offers that world's cars. The active page is shown by the page dots at
+the foot of the screen (`_draw_creator_dots`); the world is not named on the screen - its look,
+its music and its pieces are what say which one is in hand. The pages slide past each other
+with the finger (`_drag_creator`), and a page being brought in shows the draft as it would
+become under that world's rules (`_creator_blocks_for`): CROWDED CITY adds the blue Civic
+vertical in the bottom exit column, and a page without taxis turns a taxi into an ordinary
+car. Letting go flicks on to the next page when the swipe was a real one
+(`_end_creator_swipe`), and settling on it (`_settle_creator`) puts that page in use with a
+swipe sound: the rule the draft is checked under (classic, taxi, or two exits), its **look**,
+its **music** (`_update_music`, which crossfades to that world's track), its pieces, and its
+goal cars (`_creator_sync_goals`: the red Civic is always on the exit row, CROWDED CITY adds
+the blue Civic, and the goal car or taxis a world does not have are taken off the draft).
+
+A world's rules come with its creator, so a page belongs to a world that has been finished
+(`creator_available`, `world_cleared`, `_creator_ruleset_open`): the creator opens on the
+world on show when that world is finished, or the last finished one otherwise
+(`_creator_starting_ruleset`), and the carousel runs from the first finished world to the
+last finished one in a row (`_creator_swipe_bounds`). A swipe toward a world that is not
+finished is answered the way the ends of the world map's row answer one: the page gives a
+sliver (`WORLD_OVERSHOOT`) and springs back to the page it started from. While the playtest
+switch (`playtest_unlock_all`) is on, everything - the pill on every page and every page of
+the carousel - is open, as the rest of the game is.
+
+The screen is arranged round the board: the back arrow and the name plate at the top, the
+board under them, and under the board the status line, the strip of pieces, the row of
+actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`, `_draw_creator_actions`) - and
+the page dots at the very foot, so the actions stand just above the dots. The header row and
+the foot keep inside the screen's safe area, clear of a notch and a home indicator
+(`safe_area`).
+
+The strip is the palette (`_draw_creator_palette`): one plate the length of the board
+(`_creator_rects`, `CREATOR_STRIP_HEIGHT`) with a piece per car model along it - the three
+lengths lying across the board and lying down it, so a two-, three- and four-square car can be
+picked up whichever way round it is wanted, and the taxi's two in TOWN and CITY
+(`_creator_palette_keys`, `_creator_model_for`). The models are drawn as the cars themselves
+(`_draw_creator_model`) with no buttons of their own, each in the colour its length calls for
+(`_creator_model_color`, `CREATOR_LENGTH_COLORS`): green two-square SUVs and the taxi's own
+yellow, and for the buses - whose sprites are all but white, with only the band along the
+bottom taking the colour - the two bus colours that differ most, the magenta three-square
+bus' near-black band against the white four-square bus' pale one. The plate is the one border
+round the whole strip (`CREATOR_STRIP_PAD` of air round them), and each piece takes only the
+room its own length needs, one `CREATOR_STRIP_GAP` of its grid from the next
+(`_creator_model_span`, `CREATOR_STRIP_GAP`). That is close enough that everything a world offers - the taxi's two
+included - fits along the tray with room to spare, centred in it and with nothing to scroll
+(`_creator_strip_reach`). A screen too narrow for them still scrolls the strip sideways
+(`_drag_creator_strip`), a sideways drag pulling the pieces along, giving a sliver past either
+end (`WORLD_OVERSHOOT`) and settling back inside its reach (`_settle_creator_strip`), with
+the pieces at the plate's edges cut off at its edge (`clip`) instead of spilling over the
+grass. A tap on a piece selects that model as the brush, with the model in hand lit in the
+accent colour behind it (`_creator_pick_brush`); each piece is touched by its own car given
+half the gap round it, so a narrow one standing up is easy to take hold of
+(`_creator_strip_card_at`).
+
+A car is placed by dragging it out of the strip (`_begin_creator_carry`,
+`_drag_creator_strip`): pulling the card towards the board picks the model up and the car
+follows the finger fluidly, unsnapped (`creator_carry_ghost`), so it moves in step with the
+finger rather than jumping from square to square. While it is held over the board the squares
+it would snap onto are highlighted - teal and framed in white where the car will fit, red
+where the board will not have it (`_move_creator_carry`, `_draw_creator_carry`,
+`_creator_anchor_for`). The car snaps onto those squares only when the finger lets go
+(`_finish_creator_carry`): over a square that fits it lands there and is picked; over a
+square with no room it is refused with a message in the status line and nothing is placed;
+off the board it is simply put away. A piece from the strip is set down in the colour the
+strip showed it in - the block carries that colour (`color`), so the long four-square van goes
+on as the white bus it was picked up as rather than taking whatever colour the board's traffic
+left free, and keeps it through a move, a save and a test run (the board resolves a clash of
+two touching cars of one colour by recolouring the later one, as it always has).
 
 The level's **name** stands on the name plate beside the back arrow (`_creator_name`: the
 automatic `CUSTOM n`, or the name the player gave it). Tapping the plate opens the name field
@@ -163,17 +224,33 @@ away (`_finish_creator_rename`): it is upper-cased as the pixel font draws it, c
 the draft keeps the name it had. Renaming a draft that belongs to a saved level and saving
 again renames the saved level too.
 
-The board is the editor. With the piece brush - length **2**, **3** or **4**, lying **H** or
-**V**, or the **TAXI** (always two squares, and only where taxis are allowed) - tapping an
-empty square sets a car down over it (`_creator_anchor_for`, `_creator_tap_board`); a square
-with no room for the car is refused with a message in the status line. Tapping a car selects
-it (ringed in white and teal) and loads it for **ROTATE**, which turns it a quarter on the
-square it stands on when it still fits, and **DELETE**, which takes it off the board. Any car
-can also be dragged along its own lane, snapping to the nearest cell it fits in. The goal
-cars are the ruleset's, not the player's: they can be slid along their lane but never turned,
-deleted, or pushed into their exit - a goal car has to start at least one square short of it
-(`_creator_move_block`). **CLEAR** goes back to a clean sheet - the goal cars, on their
-starting squares, and nothing else - ready to be saved as a new level.
+On a phone the field's own `max_length` is left off (`_creator_name_field_limit`): Android
+keeps a hidden text box for the keyboard, seeds it with the name the field opens with (e.g.
+`CUSTOM 1`), and its length filter then counts that old name as already typed, so with a
+limit of ten only two characters can be typed before the keyboard stops sending input. The
+field's typing cut is made by `_on_creator_name_changed` instead, on every platform, keeping
+the caret where the player was putting it. The field also follows the name plate when the
+soft keyboard resizes the window (`_notification`, `_place_creator_name_field`), since the
+window resizes under it while it is being typed into.
+
+The board is the editor once the cars are on it. Tapping a car picks it (ringed in white and
+teal), and tapping an empty square lets the selection go (`_creator_tap_board`). A car
+already on the board is moved the same way a new piece is brought in (`_creator_lift_block`):
+touching it lifts it off the board - so its own squares stop being in the way, while the rest
+of the traffic keeps the colours it wore - and it rides unsnapped under the finger, held
+where the finger took hold of it, with the squares it would snap to lit on the board. It is
+the square the car was taken hold of by (`creator_carry_grab`) that goes under the finger
+when the car is set down, so grabbing a car by its end and moving the finger a square takes
+the lit squares and the car with it, rather than waiting for the middle of the car to catch
+up. Letting go snaps it into those squares (`_finish_creator_carry`); a touch that lets go
+without moving is only a tap and puts the car straight back, picked. A car let go where it
+cannot go says so in the status line and goes back where it came from. A car carried off the
+board - the finger outside it - is taken off the draft (`CAR REMOVED`), which is how cars are
+deleted now that the old buttons are gone. The goal cars are the ruleset's, not the player's:
+they keep to their own lane - carried off it, a goal car still snaps along its lane - and can
+be slid along it but never turned, removed or carried into their exit (`GOAL CARS CANNOT BE
+REMOVED`), since a goal car has to start at least one square short of it
+(`_creator_anchor_for`).
 
 Every draft is checked before it can be saved (`creator_check`) the same way a world's levels
 are checked: `PuzzleSolver.validate` for the layout and a breadth-first search for a
@@ -188,14 +265,19 @@ without a proven solution can still be played, just without a par.
 Saved levels live in `user://custom_levels.json` (`custom_levels_path`,
 `_load_custom_levels`, `_save_custom_levels`) as `{"levels": [{"id", "name", "ruleset", "par",
 "blocks"}]}`, the blocks in the same shape as `scripts/level_data.gd`; a draft loaded from the
-list is updated in place when saved again, a new one becomes the next `CUSTOM n`. **SAVED**
+list is updated in place when saved again, a new one becomes the next `CUSTOM n`. Leaving the
+editor (`_leave_creator`, the back arrow) puts a draft that has been saved away for good: the
+next visit to the creator starts a new level with the goal cars on a clean board and a name of
+its own, so another level can be built and saved beside the first. A draft that was never
+saved is kept for the next visit. **SAVED**
 opens the saved-levels card (`_draw_creator_saved`): up to `CREATOR_SAVED_PER_PAGE` levels a
 page, each with its name, world and par, and **PLAY**, **LOAD** and **DEL** beside it, with
 **PREV** / **NEXT** for the pages and **DONE** (or a tap off the card) to put it away. **LOAD**
 puts the saved level into the editor under its own ruleset; **PLAY** loads it and starts the
-test run straight away. A saved level built under a world that is still locked - something
-only an old or hand-made file can hold - can be neither loaded nor played until its world is
-open, and the line above the card's page buttons says so (`creator_saved_message`).
+test run straight away. A saved level built under a world that has not been finished -
+something only an old or hand-made file can hold - can be neither loaded nor played until that
+world is cleared, and the line above the card's page buttons says so
+(`creator_saved_message`).
 
 A custom level's test run is the same board, entry, undo, reset and win flow as a world's
 level (`_begin_level` is shared), but kept out of the player's progress: `custom_play` marks
@@ -280,8 +362,11 @@ The header sits along the top of the screen, on the close button's own line
 
 The ground under the level is laid from the pack's own materials (`_draw_play_ground`) so
 the screen matches the world's map: the village plays on its meadow, the low-rise town on
-meadow with a cell of pavement round the level (the fronts stand on its far side), and the
-city on plain pavement wall to wall (`PLAY_PAVE`, the pack's flat slab colour).
+meadow with a cell of pavement round the level (`_footway_rect`; the fronts stand on its far
+side), and the city on plain pavement wall to wall (`PLAY_PAVE`, the pack's flat slab
+colour). The town's pavement is a cell wider than the screen's margin on each side, so the
+creator's pages cut it to their own strip of the screen (`confined`), otherwise a page sliding
+past its neighbour would paint its pavement over the page beside it.
 
 Between that header and the play area the world's own fronts stand in rows
 (`_draw_city_fronts`), their feet on the play area's own top edge so the level reads as a
@@ -533,17 +618,20 @@ changes under the player as they move between the three screens of the same worl
 `MUSIC_FADE` rather than cutting it (`_set_music`); asking for the track that is already
 playing does nothing, so opening a level or coming back to its list leaves the music running.
 
-A cog in the bottom-right corner of the world select and of the level select opens the
-**settings** (`_settings_button_rect`, `_draw_settings_button`). The cog is drawn from its own
-points (`_draw_gear`) - a toothed wheel with the hole punched in the button's face colour -
-rather than stamped from a small pixel pattern, which at button size only ever reads as a
-circle. The menu is a card over the screen with a switch for the music and one for the sound
-effects, **SFX** (`_draw_toggle`), and a **DONE** button, drawn by `_draw_settings`. Tapping
-anywhere off the card closes it too. Both switches are kept in the same config file as the
-progress (`settings` section), so they survive a restart. The music switch fades the music out
-and remembers not to bring it back on a later world change; the SFX switch is stored the same
-way for the sound effects to come - nothing reads it yet. The menu is reachable only from the
-two selection screens, never over a level being played (`settings_available`).
+A cog opens the **settings**: in the bottom-right corner of the world select and of the level
+select (`_settings_button_rect`, `_draw_settings_button`), and in the top-right corner of a
+level being played, opposite the close button (`game_button_rects`), where the move counter
+makes room for it. The one cog on the screen on show is `settings_button_rect`. The cog is
+drawn from its own points (`_draw_gear`) - a toothed wheel with the hole punched in the
+button's face colour - rather than stamped from a small pixel pattern, which at button size
+only ever reads as a circle. The menu is a card over the screen with a switch for the music
+and one for the sound effects, **SFX** (`_draw_toggle`), and a **DONE** button, drawn by
+`_draw_settings`. Tapping anywhere off the card closes it too. Both switches are kept in the
+same config file as the progress (`settings` section), so they survive a restart. The music
+switch fades the music out and remembers not to bring it back on a later world change; the SFX
+switch is stored the same way for the sound effects to come - nothing reads it yet. The menu
+is reachable from the world select, the level select and a level under way
+(`settings_available`), and from the level creator - which has no cog of its own - not at all.
 
 The headless test runs have no one to listen, and a playback started there outlives the run, so
 the music is only ever put on the player's stream in them (`headless_audio`) - everything that
@@ -555,9 +643,9 @@ The short sounds are four one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played
 
 | Sound | File | When |
 | --- | --- | --- |
-| `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**/**CREATE**), the **DONE** that puts the settings away, the creator's rulesets, **SAVE** and a loaded level |
-| `swipe` | `rollover6.ogg` | turning a page, on the world map or the level map, moving a car on the board — dragging one along its lane or swiping a taxi — and placing, turning or dragging a car in the level creator |
-| `press` | `mouseclick1.ogg` | opening the settings, the back arrow on the level map, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece buttons, **DELETE**, **CLEAR**, **SAVED** and its card's controls |
+| `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**/**CREATE**), the **DONE** that puts the settings away, **SAVE** and a loaded level |
+| `swipe` | `rollover6.ogg` | turning a page, on the world map, the level map or the creator's worlds, moving a car on the board — dragging one along its lane or swiping a taxi — and setting a car down or moving one in the level creator |
+| `press` | `mouseclick1.ogg` | opening the settings, the back arrow on the level map, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
 | `toggle` | `switch33.ogg` | throwing either switch in the settings menu |
 
 `play_sfx` does nothing while the SFX switch is off - and the switch's own click is started
@@ -570,7 +658,7 @@ own players (`play_car_sfx`, `CAR_SFX_VOLUME`):
 | Sound | File | When |
 | --- | --- | --- |
 | `start` | `car_start.ogg` | the level list is opened and the car drives onto it - opening a world, or coming back from a level (`_announce_street_car`) |
-| `drive` | `car_drive.ogg` | the car pulls away: over to a level the player picked, onto the page a swipe brings in, on to the next level from the win card, and out through the exit once it reaches the finish line (`_drive_to_level`, `_set_level_page`, `_win_primary`, `_start_exit`) |
+| `drive` | `car_drive.ogg` | the car pulls away: over to a level the player picked, onto the page a swipe brings in, on to the next level from the win card, and out through the exit once it reaches the finish line (`_drive_to_level`, `_set_level_page`, `_win_primary`, `_start_exit`); and a taxi drives off down its lane when it is swiped (`_drive_taxi`) |
 
 Turning a page of the street also clicks (`swipe`), since turning the worlds does; the car drives
 onto the page with it - unless that page's first level is still shut, in which case no car drives
@@ -602,7 +690,10 @@ when you release the vehicle, so a drag that ends where it started costs nothing
 
 **Taxis** are not pushed cell by cell: grab one and swipe along its lane (`TAXI_SWIPE`) and
 it drives off that way, gliding down its lane (`TAXI_TIME`) as far as it can before something
-blocks it. That costs one move, and a swipe across its lane drives it nowhere.
+blocks it. That costs one move, and a swipe across its lane drives it nowhere. Swiping a taxi
+plays the car's own drive sound (`car_drive.ogg`, `_drive_taxi`) along with the swipe, so the
+taxis in TRAFFIC TOWN and CROWDED CITY pull away like the car on the level list does; the
+cars you push make only the swipe.
 
 In **CROWDED CITY** a car is delivered once it reaches its own exit: the red Civic when
 it reaches the right edge of the exit row, the blue Civic when it reaches the bottom
@@ -616,13 +707,31 @@ undo and reset buttons sit in the two bottom corners of the screen, below the bo
 of its exits; undo puts the model straight back where it
 was but eases the cars across to their old cells over `UNDO_TIME` instead of snapping,
 and reset does the same for every move at once - as if undo were tapped until the board
-was back at its opening position - only quicker (`RESET_TIME`). The **X** in the top-left corner leaves the level and goes back to the level
-list. Each goal car drives on down its lane and off the screen the moment it reaches its
+was back at its opening position - only quicker (`RESET_TIME`). The **X** in the top-left corner
+leaves the level and goes back to the level list, and the cog in the top-right corner opens the
+settings over the level. Each goal car drives on down its lane and off the screen the moment it reaches its
 exit (`_start_exit`, `EXIT_TIME`), independently of the other: in CROWDED CITY the blue car
 can be seen leaving while the red one is still boxed in. The result popup waits for the
 last of them to go, so it never replays a car that has already left. The popup's
 **NEXT** button goes straight to the next puzzle and its **REPLAY** button starts the
 same level again.
+
+## Safe area
+
+A phone's notch and home indicator are never drawn over: the game reads the display's own safe
+area (`safe_area`) and keeps everything that hugs an edge of the screen inside it. The display
+reports the safe area in screen pixels, so `safe_area_in` scales its insets into the game's own
+coordinates against the window the game is stretched over; a reading that is not a genuine
+inset inside the window - every desktop, whose "safe area" is a whole screen a window only
+partly covers - gives the whole screen back, and so does the headless test run. The rows that
+stand at the top start below the notch: the world map's title and star total, the headers and
+back arrows of the level select and the creator (`_back_button_rect`, `_creator_rects`), and
+the level's close button, name, move counter and settings cog (`game_button_rects`,
+`_draw_header`). The rows at the foot stand above the home indicator: undo and reset
+(`game_button_rects`), the page dots of both carousels (`_world_dots_baseline`,
+`_level_dots_baseline`) and the cogs and the creator's pill (`_settings_button_rect`), and the
+creator's whole foot - status line, tray, actions and dots (`_creator_rects`). The smoke test
+pins an iPhone's safe area over the game (`safe_area_override`) to check each of those rows.
 
 ## Level format
 

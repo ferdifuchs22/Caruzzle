@@ -55,6 +55,7 @@ func _process(_delta: float) -> bool:
 	_check_undo_animation(scene)
 	_check_road_layout(scene)
 	_check_controls(scene)
+	_check_safe_area(scene)
 	_check_win_popup(scene)
 	_check_level_intro(scene)
 	_check_delivered_square(scene)
@@ -262,6 +263,47 @@ func _check_controls(scene: Control) -> void:
 	scene._pointer_up(close_center)
 	_check(scene.screen == "levels", "tapping close returns to the level list (%s)" % scene.screen)
 	scene.screen = "worlds"
+
+## The notch: on a phone the safe area is the part of the display no notch, status bar or home
+## indicator stands over. The game reads the display's own safe area, scaled into its own
+## coordinates, and keeps the header rows and the foot controls inside it.
+func _check_safe_area(scene: Control) -> void:
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	# an iPhone's screen is 1170x2532 pixels: the notch takes 141 off the top, the home
+	# indicator 102 off the bottom
+	var window := Rect2(Vector2.ZERO, Vector2(1170.0, 2532.0))
+	var notched := Rect2(Vector2(0.0, 141.0), Vector2(1170.0, 2532.0 - 141.0 - 102.0))
+	var phone := Vector2(viewport.x, viewport.x * 2532.0 / 1170.0)
+	var scale := phone.x / window.size.x
+	var safe: Rect2 = scene.safe_area_in(phone, window, notched)
+	_check(is_equal_approx(safe.position.y, 141.0 * scale) and is_equal_approx(safe.end.y, phone.y - 102.0 * scale), "the notch and the home indicator are cut off the screen in the game's own coordinates (%s)" % str(safe))
+	_check(is_zero_approx(safe.position.x) and is_equal_approx(safe.size.x, phone.x), "the sides of the screen are left alone (%s)" % str(safe))
+	# a display with no notch - a desktop screen a window only partly covers - takes nothing off
+	var desktop_window := Rect2(100.0, 60.0, viewport.x, viewport.y * 0.7)
+	_check(scene.safe_area_in(viewport, desktop_window, Rect2(Vector2.ZERO, Vector2(1920.0, 1040.0))) == Rect2(Vector2.ZERO, viewport), "a display with no notch takes nothing off the game")
+	_check(scene.safe_area_in(viewport, desktop_window, Rect2()) == Rect2(Vector2.ZERO, viewport), "nor does a display with nothing to report")
+	_check(scene.safe_area_in(viewport, desktop_window, Rect2(3000.0, 3000.0, 800.0, 800.0)) == Rect2(Vector2.ZERO, viewport), "and a reading from somewhere else entirely is ignored")
+	_check(scene.safe_area(viewport) == Rect2(Vector2.ZERO, viewport), "and on this desktop the whole screen is safe (%s)" % str(scene.safe_area(viewport)))
+
+	# with a notch pinned over the game, every row that hugs an edge of the screen clears it
+	scene.safe_area_override = safe
+	var board: Rect2 = scene._board_rect(phone)
+	var rects: Dictionary = scene.game_button_rects(phone, board)
+	_check((rects["close"] as Rect2).position.y >= safe.position.y and (rects["settings"] as Rect2).position.y >= safe.position.y, "the level's close and settings buttons stand below the notch (%s, %s)" % [str(rects["close"]), str(rects["settings"])])
+	_check((rects["undo"] as Rect2).end.y <= safe.end.y and (rects["reset"] as Rect2).end.y <= safe.end.y, "undo and reset stand above the home indicator (%s, %s)" % [str(rects["undo"]), str(rects["reset"])])
+	_check(not (rects["close"] as Rect2).intersects(board) and not (rects["settings"] as Rect2).intersects(board), "the header still clears the board (%s in %s)" % [str(rects["settings"]), str(board)])
+	var editor: Dictionary = scene._creator_rects(phone)
+	var editor_board: Rect2 = editor["board"]
+	_check((editor["back"] as Rect2).position.y >= safe.position.y and (editor["name"] as Rect2).position.y >= safe.position.y, "the creator's back arrow and name plate stand below the notch (%s, %s)" % [str(editor["back"]), str(editor["name"])])
+	_check((editor["dots"] as Rect2).end.y <= safe.end.y, "the creator's page dots stand above the home indicator (%s)" % str(editor["dots"]))
+	_check(editor_board.position.y >= (editor["name"] as Rect2).end.y and editor_board.end.y <= (editor["status"] as Rect2).position.y, "the board still fits between the header and the foot (%s)" % str(editor_board))
+	scene.screen = "worlds"
+	_check(scene._world_dots_baseline(phone) <= safe.end.y, "the world map's dots stand above the home indicator (%.1f)" % scene._world_dots_baseline(phone))
+	_check(scene._settings_button_rect(phone).end.y <= safe.end.y, "and so does its cog (%s)" % str(scene._settings_button_rect(phone)))
+	scene.screen = "levels"
+	_check(scene._level_dots_baseline(phone) <= safe.end.y and scene._settings_button_rect(phone).end.y <= safe.end.y, "and the level select keeps its dots and cog above it too (%s)" % str(scene._settings_button_rect(phone)))
+	scene.screen = "worlds"
+	scene.safe_area_override = Rect2()
 
 ## The popup shown once a level is done: the stars, the perfect target, and its two
 ## ways forward.
@@ -603,7 +645,16 @@ func _check_music(scene: Control) -> void:
 	scene.screen = "levels"
 	_check(scene.settings_available(), "the settings open from a world's level select")
 	scene.screen = "game"
-	_check(not scene.settings_available(), "and never over a level being played")
+	_check(scene.settings_available(), "and over a level being played")
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var board: Rect2 = scene._board_rect(viewport)
+	var buttons: Dictionary = scene.game_button_rects(viewport, board)
+	var cog: Rect2 = scene.settings_button_rect(viewport)
+	_check(cog == buttons["settings"] and is_equal_approx(cog.position.y, (buttons["close"] as Rect2).position.y), "the cog stands in the level's top-right corner, opposite the close button (%s)" % str(cog))
+	_check(not cog.intersects(board) and cog.get_center().x > viewport.x * 0.75 and cog.get_center().y < viewport.y * 0.25, "clear of the board and the header's counters")
+	_tap_rect(scene, cog)
+	_check(scene.settings_open, "and a tap on it opens the settings over the level")
+	scene.close_settings()
 	scene.screen = "worlds"
 
 ## The short sounds: the right clip for each thing the player does, silence while the player
@@ -665,13 +716,15 @@ func _check_sfx(scene: Control) -> void:
 			break
 	if _check(mover >= 0, "the first level has a car that can move"):
 		scene.play_sfx("select")
+		scene.car_sfx_last = ""
 		_drag_block(scene, mover, way)
 		_check(scene.moves_used() == 1 and _last_sfx(scene) == "rollover6.ogg", "moving a car swipes (%s)" % _last_sfx(scene))
+		_check(scene.car_sfx_last == "", "a pushed car makes no drive sound (%s)" % scene.car_sfx_last)
 	scene.play_sfx("select")
 	_tap_block(scene, 0)
 	_check(_last_sfx(scene) == "click1.ogg", "a tap that moves no car makes no swipe (%s)" % _last_sfx(scene))
 
-	# driving a taxi down its lane is a move too
+	# driving a taxi down its lane is a move too, and the taxi takes the car's drive sound with it
 	scene.screen = "worlds"
 	_tap_world_card(scene, 2)
 	scene._start_level(0, false)
@@ -683,8 +736,10 @@ func _check_sfx(scene: Control) -> void:
 		if PuzzleRules.free_run(scene.current_blocks, taxi_positions, taxi, 1, scene.delivered) == 0:
 			taxi_way = -1
 		scene.play_sfx("select")
+		scene.car_sfx_last = ""
 		_swipe_taxi(scene, taxi, taxi_way)
 		_check(_last_sfx(scene) == "rollover6.ogg", "driving a taxi swipes (%s)" % _last_sfx(scene))
+		_check(scene.car_sfx_last == "drive", "and the taxi is driven off with the car's drive sound (%s)" % scene.car_sfx_last)
 	scene.screen = "worlds"
 
 	# the car's own two sounds: onto the level list, and away to a level, on to the next one or
@@ -1129,9 +1184,36 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	scene._show_world(0)
 	var viewport: Vector2 = scene.get_viewport_rect().size
 	var pill: Rect2 = scene.creator_button_rect(viewport)
-	_check(Rect2(Vector2.ZERO, viewport).encloses(pill), "the world map carries a creator button")
+	_check(Rect2(Vector2.ZERO, viewport).encloses(pill), "the world map has room for the creator button")
+
+	# the creator is earned: with the playtest switch off and no world finished there is no
+	# button, tapping where it will sit goes to the world, and a half-finished world is not
+	# enough - it takes the world's last level to clear it
+	var was_playtest: bool = scene.playtest_unlock_all
+	var was_cleared: Dictionary = scene.cleared_levels.duplicate()
+	scene.playtest_unlock_all = false
+	scene.cleared_levels.clear()
+	_check(not scene.creator_available(), "the creator stays shut until a world has been cleared")
+	_check(not scene.world_cleared(0) and not scene.world_cleared(1) and not scene.world_cleared(2), "no world counts as cleared yet")
 	_tap_rect(scene, pill)
-	if not _check(scene.screen == "creator", "CREATE opens the level creator"):
+	_check(scene.screen == "levels", "and a tap where CREATE would be opens the world instead (%s)" % scene.screen)
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene.cleared_levels["downtown/0"] = true
+	_check(not scene.creator_available() and not scene.world_cleared(0), "clearing a level short of the last does not finish a world")
+	scene.cleared_levels["downtown/%d" % (worlds[0]["levels"].size() - 1)] = true
+	_check(scene.creator_available() and scene.world_cleared(0), "clearing the last level finishes the world and opens the creator")
+	_check(not scene.world_cleared(1) and not scene.world_cleared(2), "and TOWN and CITY are not finished yet")
+	_check(scene._creator_ruleset_open(0) and not scene._creator_ruleset_open(1) and not scene._creator_ruleset_open(2), "the CREATE pill belongs to the finished world's page alone")
+	# the next world's page, unfinished, shows no pill and answers no tap at that spot
+	scene._show_world(1)
+	_tap_rect(scene, pill)
+	_check(scene.screen != "creator", "an unfinished world's page has no CREATE pill to tap (%s)" % scene.screen)
+	scene.screen = "worlds"
+	scene._show_world(0)
+
+	_tap_rect(scene, pill)
+	if not _check(scene.screen == "creator", "CREATE opens the level creator once a world is cleared"):
 		return
 	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "the creator opens under the world on show (%s)" % scene.rule())
 	_check(scene._city_theme() == "village", "a village ruleset dresses the creator in the village (%s)" % scene._city_theme())
@@ -1141,118 +1223,252 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	if _check(red >= 0 and blue < 0, "a classic draft carries the red Civic alone"):
 		_check(int(scene.current_blocks[red]["row"]) == PuzzleRules.EXIT_ROW and int(scene.current_blocks[red]["col"]) == 0, "the red Civic starts on the exit row")
 
-	# a world's ruleset comes with the world: with the playtest switch off and no stars, TOWN
-	# and CITY are locked, and opening the creator from a locked world's page starts under the
-	# last ruleset that is open
-	var was_playtest: bool = scene.playtest_unlock_all
-	var was_stars: Dictionary = scene.level_stars.duplicate()
-	scene.playtest_unlock_all = false
-	scene.level_stars.clear()
-	_check(not scene._creator_ruleset_open(1) and not scene._creator_ruleset_open(2), "the TOWN and CITY rulesets are locked until their worlds are")
+	# the creator is a carousel of the worlds it may build for. With only VILLAGE finished its
+	# page is the only one there is: a swipe toward TOWN drags it a sliver - the same sliver the
+	# world map gives at the ends of its row - and springs back without changing the ruleset
+	_check(not scene._creator_ruleset_open(1) and not scene._creator_ruleset_open(2), "the TOWN and CITY pages stay shut until their worlds are finished")
+	# the screen's furniture: the board under the header, the status line and the strip of
+	# pieces under it, the actions under the strip and the page dots at the very foot, and no
+	# world is named anywhere
 	var rects: Dictionary = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule1"])
-	_check(scene.creator_ruleset == 0 and scene.creator_message_bad, "a locked ruleset cannot be picked (%s)" % scene.creator_message)
-	_check(scene._city_theme() == "village" and scene.music_track == 0, "and the look and music stay with the open world")
-	for index in range(14):
-		scene.level_stars["downtown/%d" % index] = 3
-	_check(scene.world_is_unlocked(1) and not scene.world_is_unlocked(2), "forty stars open TOWN and leave CITY locked")
-	_tap_rect(scene, rects["rule1"])
-	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "an unlocked ruleset can be picked (%s)" % scene.rule())
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule2"])
-	_check(scene.creator_ruleset == 1 and scene.creator_message_bad, "CITY still refuses while it is locked (%s)" % scene.creator_message)
-	_tap_rect(scene, rects["rule0"])
-	_check(scene.creator_ruleset == 0, "and VILLAGE stays open")
+	_check(rects.has("strip") and not rects.has("world") and not rects.has("rule0"), "the creator carries a strip of pieces, not ruleset buttons or a world band")
+	var strip: Rect2 = rects["strip"]
+	var board_rect: Rect2 = rects["board"]
+	var dots: Rect2 = rects["dots"]
+	for key in ["play", "save", "saved"]:
+		_check((rects[key] as Rect2).position.y >= strip.end.y and (rects[key] as Rect2).position.y >= (rects["status"] as Rect2).end.y, "%s sits under the tray and the status line" % str(key).to_upper())
+		_check((rects[key] as Rect2).end.y <= dots.position.y, "%s sits just above the page dots" % str(key).to_upper())
+	_check((rects["back"] as Rect2).end.y <= board_rect.position.y, "the header stands over the board (%s in %s)" % [str(rects["back"]), str(board_rect)])
+	_check(not rects.has("rotate") and not rects.has("delete") and not rects.has("clear"), "the creator carries no ROTATE, DELETE or CLEAR buttons")
+	_check(strip.position.y >= board_rect.end.y, "the strip of pieces sits under the board")
+	_check(is_equal_approx(strip.position.x, board_rect.position.x) and is_equal_approx(strip.size.x, board_rect.size.x), "the strip is confined to the length of the board (%s in %s)" % [str(strip), str(board_rect)])
+	_check(dots.position.y >= strip.end.y and dots.end.y <= viewport.y, "the page dots sit at the foot of the screen")
+	# each page of the carousel owns its own strip of the screen: the town's footway is cut to
+	# the page in the creator, so it cannot spill over the page beside it while they slide
+	var footway_cell: float = board_rect.size.x / float(PuzzleRules.BOARD_SIZE)
+	var loose_footway: Rect2 = scene._footway_rect(viewport, board_rect, footway_cell, false)
+	var page_footway: Rect2 = scene._footway_rect(viewport, board_rect, footway_cell, true)
+	_check(loose_footway.position.x < 0.0, "the town's footway reaches a cell past the board on the play screen (%s)" % str(loose_footway))
+	_check(Rect2(Vector2.ZERO, viewport).encloses(page_footway) and page_footway.size.x > 0.0, "and is cut to the page in the creator, so it cannot spill onto the page beside it (%s)" % str(page_footway))
+	_check(is_zero_approx(scene._creator_strip_reach(viewport)), "every piece fits in the tray without scrolling (%.0f px spare)" % scene._creator_strip_reach(viewport))
+	var narrow := Vector2(viewport.x * 0.6, viewport.y)
+	_check(scene._creator_strip_reach(narrow) > 0.0, "a narrower screen scrolls the strip instead (%.0f px over)" % scene._creator_strip_reach(narrow))
+	var tray: Rect2 = scene._creator_rects(viewport)["strip"]
+	for key in scene._creator_palette_keys():
+		_check(tray.encloses(rects[key]), "%s fits inside the tray (%s in %s)" % [str(key), str(rects[key]), str(tray)])
+	var swipe_from := (rects["status"] as Rect2).get_center() + Vector2(viewport.x * 0.2, 0.0)
+	var swipe_to := (rects["status"] as Rect2).get_center() - Vector2(viewport.x * 0.2, 0.0)
+	scene._pointer_down(swipe_from)
+	scene._pointer_move(swipe_to)
+	_check(scene.creator_scroll > 0.0 and scene.creator_scroll <= scene.WORLD_OVERSHOOT + 0.001, "a swipe toward an unfinished world only gives a sliver (%.3f)" % scene.creator_scroll)
+	scene._pointer_up(swipe_to)
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "and springs back to the village page (%s)" % scene.rule())
+	_check(scene._city_theme() == "village" and scene.music_track == 0, "with the finished world's look and music kept")
+	_check(scene._creator_palette_keys() == ["len2_h", "len2_v", "len3_h", "len3_v", "len4_h", "len4_v"], "a village strip offers both ways round of the three lengths, and no taxi (%s)" % str(scene._creator_palette_keys()))
+	# finishing TOWN gives the carousel a second page: a swipe left turns to it, and its rules,
+	# look, music and palette all come with it
+	scene.cleared_levels["taxi/%d" % (worlds[1]["levels"].size() - 1)] = true
+	_check(scene.world_cleared(1) and scene._creator_ruleset_open(1) and not scene._creator_ruleset_open(2), "finishing TOWN opens its page and leaves CITY shut")
+	scene._pointer_down(swipe_from)
+	scene._pointer_move(swipe_to)
+	_check(scene.creator_scroll > 0.05 and scene.creator_scroll < 0.95, "the pages ride along with the finger (%.2f)" % scene.creator_scroll)
+	scene._pointer_up(swipe_to)
+	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "swiping left turns to the finished world's ruleset (%s)" % scene.rule())
+	_check(scene._city_theme() == "lowrise" and scene.music_track == 1, "with that world's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
+	_check(scene._creator_palette_keys().has("taxi_h") and scene._creator_palette_keys().has("taxi_v"), "and the taxi's cards on its strip")
+	_check(scene.creator_scroll > 0.05 and scene.creator_scroll < 1.0, "settling onto the page swiped to instead of snapping (%.2f)" % scene.creator_scroll)
+	# CITY is still unfinished, so a swipe toward it only gives the same sliver
+	scene._pointer_down(swipe_from)
+	scene._pointer_move(swipe_to)
+	_check(scene.creator_scroll > 1.0 and scene.creator_scroll <= 1.0 + scene.WORLD_OVERSHOOT + 0.001, "a swipe toward the unfinished CITY only gives a sliver (%.3f)" % scene.creator_scroll)
+	scene._pointer_up(swipe_to)
+	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "and springs back to the town page (%s)" % scene.rule())
+	# swiping back the other way turns to the village page again
+	scene._pointer_down(swipe_to)
+	scene._pointer_move(swipe_from)
+	scene._pointer_up(swipe_from)
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "swiping right turns back to the village page (%s)" % scene.rule())
 	_tap_rect(scene, rects["back"])
 	scene._show_world(2)
 	_check(scene.screen == "worlds" and not scene.world_is_unlocked(2), "CITY is still locked on the map")
-	_tap_rect(scene, scene.creator_button_rect(viewport))
-	_check(scene.screen == "creator" and scene.creator_ruleset == 1, "CREATE on a locked world opens the creator under the last unlocked ruleset (%d)" % scene.creator_ruleset)
+	_check(not scene._creator_ruleset_open(2), "and its page carries no CREATE pill while it is unfinished")
+	_tap_rect(scene, pill)
+	_check(scene.screen != "creator", "so a tap where the pill would sit opens no creator (%s)" % scene.screen)
+	scene.screen = "worlds"
+	# TOWN has been finished, so its page carries a pill and opens the creator under its ruleset
+	scene._show_world(1)
+	_tap_rect(scene, pill)
+	_check(scene.screen == "creator" and scene.creator_ruleset == 1, "CREATE on the finished world's page opens its creator (%d)" % scene.creator_ruleset)
 	_check(scene._city_theme() == "lowrise" and scene.music_track == 1, "with that world's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
+	# a swipe toward the still-unfinished CITY only gives the sliver here too
+	scene._pointer_down(swipe_from)
+	scene._pointer_move(swipe_to)
+	_check(scene.creator_scroll > 1.0 and scene.creator_scroll <= 1.0 + scene.WORLD_OVERSHOOT + 0.001, "a swipe toward CITY gives only the sliver here too (%.3f)" % scene.creator_scroll)
+	scene._pointer_up(swipe_to)
+	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "and leaves the town page in use (%s)" % scene.rule())
 	# open the rest of the game up again for the checks that follow
 	scene.playtest_unlock_all = was_playtest
-	scene.level_stars = was_stars
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule0"])
-	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "and the unlocked rulesets are all on offer again (%s)" % scene.rule())
+	scene.cleared_levels = was_cleared
+	_creator_swipe(scene, -1)
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "and the unlocked pages are all on offer again (%s)" % scene.rule())
 
-	# the ruleset buttons change the rules, the look and the music together
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule1"])
-	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "the TOWN ruleset puts the taxi rules in hand (%s)" % scene.rule())
+	# the carousel changes the rules, the look and the music together
+	_creator_swipe(scene, 1)
+	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "swiping to the TOWN page puts the taxi rules in hand (%s)" % scene.rule())
 	_check(scene._city_theme() == "lowrise" and scene.music_track == 1, "and brings the town's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
-	_check(scene._creator_palette_keys().has("taxi"), "the taxi piece is on the palette in a taxi world")
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule2"])
-	_check(scene.creator_ruleset == 2 and scene.rule() == "dual", "the CITY ruleset puts the two-exit rules in hand (%s)" % scene.rule())
+	_check(scene._creator_palette_keys().has("taxi_h") and scene._creator_palette_keys().has("taxi_v"), "the taxi's cards are on the strip in a taxi world")
+	_creator_swipe(scene, 1)
+	_check(scene.creator_ruleset == 2 and scene.rule() == "dual", "swiping on to the CITY page puts the two-exit rules in hand (%s)" % scene.rule())
 	_check(scene._city_theme() == "city" and scene.music_track == 2, "and brings the city's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
 	red = _creator_goal(scene, true)
 	blue = _creator_goal(scene, false)
 	if _check(red >= 0 and blue >= 0, "a dual draft carries both goal cars"):
 		_check(int(scene.current_blocks[blue]["col"]) == PuzzleRules.BOTTOM_EXIT_COL and not bool(scene.current_blocks[blue]["horizontal"]), "the blue Civic stands vertical in the bottom exit column")
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule0"])
-	_check(scene.creator_ruleset == 0 and scene.rule() == "classic" and scene.music_track == 0, "back to the VILLAGE ruleset, look and music")
+	_creator_swipe(scene, -1)
+	_creator_swipe(scene, -1)
+	_check(scene.creator_ruleset == 0 and scene.rule() == "classic" and scene.music_track == 0, "swiping back to the VILLAGE page restores its ruleset, look and music")
 	_check(_creator_goal(scene, false) < 0, "and the blue Civic is taken off the board again")
 
-	# the brush: a car laid across the board, turned on the spot, then taken off again
+	# the strip of pieces: a tap picks a model as the brush, a sideways drag scrolls the strip
+	# without picking one up, and a model pulled out of the strip rides under the finger
 	rects = scene._creator_rects(viewport)
 	var board: Rect2 = rects["board"]
-	_tap_rect(scene, rects["len2"])
-	_tap_rect(scene, rects["horiz"])
+	var cell_size := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	_creator_pick(scene, "len2_h")
+	_check(scene.creator_length == 2 and scene.creator_horizontal and not scene.creator_taxi, "tapping a piece card selects that model as the brush (%d, %s, %s)" % [scene.creator_length, str(scene.creator_horizontal), str(scene.creator_taxi)])
+	_creator_pick(scene, "len3_v")
+	_check(scene.creator_length == 3 and not scene.creator_horizontal and not scene.creator_taxi, "and another card takes the brush over (%d, %s)" % [scene.creator_length, str(scene.creator_horizontal)])
+	# the buses' sprites are all but white - only the band along the bottom takes the colour -
+	# so the two bus lengths are given the two bus colours that differ most: the magenta bus'
+	# near-black band against the white bus' pale one
+	var three_bus: String = scene._creator_model_color(scene._creator_model_for("len3_h"))
+	var four_bus: String = scene._creator_model_color(scene._creator_model_for("len4_h"))
+	_check(three_bus == "magenta" and four_bus == "white", "the three- and four-square buses take the two bus colours that differ most (%s, %s)" % [three_bus, four_bus])
+	_check(scene._vehicle_key_for(scene._creator_model_for("len3_h"), three_bus) == "bus_magenta_h" and scene._vehicle_key_for(scene._creator_model_for("len4_h"), four_bus) == "bus_white_h", "which are sprites of their own (%s, %s)" % [scene._vehicle_key_for(scene._creator_model_for("len3_h"), three_bus), scene._vehicle_key_for(scene._creator_model_for("len4_h"), four_bus)])
+	_check(scene._creator_model_color(scene._creator_model_for("len3_v")) == three_bus and scene._creator_model_color(scene._creator_model_for("len4_v")) == four_bus, "the same either way round")
+	_check(scene._creator_model_color(scene._creator_model_for("len2_h")) == "green" and scene._creator_model_color(scene._creator_model_for("taxi_h")) == "yellow", "the two-square cars stay green SUVs and the taxi stays yellow (%s, %s)" % [scene._creator_model_color(scene._creator_model_for("len2_h")), scene._creator_model_color(scene._creator_model_for("taxi_h"))])
+	scene.creator_strip_scroll = 0.0
+	scene._stop_creator_strip_settle()
+	var first_card: Rect2 = scene._creator_rects(viewport)["len2_h"]
+	scene._pointer_down(first_card.get_center())
+	scene._pointer_move(first_card.get_center() + Vector2(-viewport.x * 0.2, 0.0))
+	_check(scene.creator_strip_scroll > 0.0 and scene.creator_strip_scroll <= viewport.x * scene.WORLD_OVERSHOOT + 0.001 and not scene.creator_carrying, "dragging the full tray sideways only gives a sliver and picks nothing up (%.1f px)" % scene.creator_strip_scroll)
+	scene._pointer_up(first_card.get_center() + Vector2(-viewport.x * 0.2, 0.0))
+	scene.creator_strip_scroll = 0.0
+	scene._stop_creator_strip_settle()
+
+	# a car laid across the board, then taken off it again by dragging it off the board
 	var before: int = scene.current_blocks.size()
-	_creator_tap_cell(scene, board, 4, 0)
-	if _check(scene.current_blocks.size() == before + 1, "tapping a square sets the brush's car down"):
+	_creator_hold(scene, "len2_h", 4, 0)
+	_check(scene.creator_carrying and scene.creator_carry_cell == Vector2i(0, 4) and scene.creator_carry_anchor == 0, "a model pulled out of the strip is held over the square under the finger (%s, anchor %d)" % [str(scene.creator_carry_cell), scene.creator_carry_anchor])
+	_check(scene.current_blocks.size() == before, "and is not set down while it is still held")
+	_check(scene.creator_carry_span.is_equal_approx(Rect2(board.position + Vector2(0.0, 4.0) * cell_size, Vector2(2.0, 1.0) * cell_size)), "with the squares it would snap to highlighted (%s)" % str(scene.creator_carry_span))
+	# the car in hand rides under the finger fluidly: part of a square's travel moves the car
+	# by that much, while the squares it would snap to wait on the grid until it is let go
+	var ghost_before: Vector2 = scene.creator_carry_ghost.position
+	scene._pointer_move(_creator_board_point(scene, 4, 0) + Vector2(cell_size * 0.3, cell_size * 0.2))
+	_check(scene.creator_carry_ghost.position.is_equal_approx(ghost_before + Vector2(cell_size * 0.3, cell_size * 0.2)), "the car in hand follows the finger unsnapped")
+	_check(scene.creator_carry_ghost.position.distance_to(scene.creator_carry_span.position) > 1.0, "so it does not jump onto the square it would snap to (%s)" % str(scene.creator_carry_ghost.position))
+	_check(scene.creator_carry_anchor == 0 and scene.creator_carry_span.is_equal_approx(Rect2(board.position + Vector2(0.0, 4.0) * cell_size, Vector2(2.0, 1.0) * cell_size)), "while the squares it would snap to stay put on the grid (%s)" % str(scene.creator_carry_span))
+	scene._pointer_move(_creator_board_point(scene, 4, 0))
+	scene._pointer_up(_creator_board_point(scene, 4, 0))
+	if _check(scene.current_blocks.size() == before + 1, "letting go of the car sets it down"):
 		var placed: Dictionary = scene.current_blocks[scene.current_blocks.size() - 1]
-		_check(int(placed["length"]) == 2 and bool(placed["horizontal"]) and int(placed["row"]) == 4 and int(placed["col"]) == 0, "a horizontal two-square car lands where it was tapped")
-		_check(scene.creator_selected == scene.current_blocks.size() - 1, "the new car is selected for turning or deleting")
-	# ROTATE turns the selected car about its top-left square and back again
-	_tap_rect(scene, rects["rotate"])
-	_check(scene.current_blocks.size() == before + 1 and not bool(scene.current_blocks[before]["horizontal"]) and int(scene.current_blocks[before]["row"]) == 4, "ROTATE turns the selected car on the spot")
-	_tap_rect(scene, rects["rotate"])
-	_check(bool(scene.current_blocks[before]["horizontal"]) and int(scene.current_blocks[before]["col"]) == 0, "and turns it back again")
-	_tap_rect(scene, rects["delete"])
-	_check(scene.current_blocks.size() == before, "DELETE takes the selected car off the board")
+		_check(int(placed["length"]) == 2 and bool(placed["horizontal"]) and int(placed["row"]) == 4 and int(placed["col"]) == 0, "a horizontal two-square car lands where it was let go")
+		_check(scene.creator_selected == scene.current_blocks.size() - 1, "the new car is the one picked once it is down")
+		_check(str(placed.get("color", "")) == "green" and scene.block_colors[before] == "green", "in the colour the strip showed it in (%s, %s)" % [str(placed.get("color", "")), str(scene.block_colors[before])])
+	# a car dragged off the board is taken off the draft
+	_creator_hold_block(scene, before, 4, 0)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(not scene.creator_carrying and scene.current_blocks.size() == before and scene.creator_selected < 0, "a car dragged off the board is taken off the draft (%d left)" % scene.current_blocks.size())
+	_check(not scene.creator_message_bad and not scene.creator_message.is_empty(), "with a word in the status line to say so (%s)" % scene.creator_message)
 
-	# a long car cannot be laid where the squares around the tap cannot hold it
-	_tap_rect(scene, rects["len4"])
-	_creator_tap_cell(scene, board, 4, 0)
-	_check(scene.current_blocks.size() == before + 1 and int(scene.current_blocks[before]["length"]) == 4, "a four-square car answers the length button")
-	_creator_tap_cell(scene, board, 4, 5)
-	_check(scene.current_blocks.size() == before + 1 and scene.creator_message_bad, "a square with no room around it refuses a car (%s)" % scene.creator_message)
-	_tap_rect(scene, rects["delete"])
-	_check(scene.current_blocks.size() == before, "and the four-square car can be deleted again")
+	# a long car cannot be laid where the squares around the finger cannot hold it: the car
+	# is refused there and nothing is set down
+	_creator_drop(scene, "len4_h", 4, 0)
+	_check(scene.current_blocks.size() == before + 1 and int(scene.current_blocks[before]["length"]) == 4, "the four-square card lays a four-square car")
+	_check(str(scene.current_blocks[before].get("color", "")) == "white" and scene.block_colors[before] == "white" and scene._vehicle_key_for(scene.current_blocks[before], scene.block_colors[before]) == "bus_white_h", "and the long four-square van keeps the strip's white bus on the board (%s, %s)" % [str(scene.current_blocks[before].get("color", "")), str(scene.block_colors[before])])
+	_creator_hold(scene, "len4_h", 4, 5)
+	_check(scene.creator_carrying and scene.creator_carry_cell == Vector2i(5, 4) and scene.creator_carry_anchor < 0, "a square with no room around it refuses the car in hand (anchor %d)" % scene.creator_carry_anchor)
+	scene._pointer_up(_creator_board_point(scene, 4, 5))
+	_check(scene.current_blocks.size() == before + 1 and scene.creator_message_bad, "and letting go there places nothing (%s)" % scene.creator_message)
+	_creator_hold_block(scene, before, 4, 0)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(scene.current_blocks.size() == before, "and the four-square car can be dragged off the board again")
 
-	# a vertical car is dragged up its column one square at a time
-	_tap_rect(scene, rects["vert"])
-	_tap_rect(scene, rects["len2"])
-	_creator_tap_cell(scene, board, 4, 3)
+	# a car already on the board is moved the same way: touching it lifts it off the board, it
+	# rides under the finger unsnapped, and it snaps into the grid only when it is let go
+	_creator_drop(scene, "len2_v", 4, 3)
 	var dragged := _creator_last_block(scene)
 	if _check(dragged >= 0 and not bool(scene.current_blocks[dragged]["horizontal"]), "a vertical two-square car is placed"):
 		var anchor_before := PuzzleRules.anchor(scene.current_blocks[dragged])
-		_creator_drag_block(scene, board, dragged, Vector2(0.0, -1.0))
-		_check(PuzzleRules.anchor(scene.current_blocks[dragged]) == anchor_before - 1, "dragging a car up its column moves it a square (%d -> %d)" % [anchor_before, PuzzleRules.anchor(scene.current_blocks[dragged])])
-		_check(scene.creator_selected == dragged, "the dragged car stays selected")
-	_tap_rect(scene, rects["delete"])
-	_check(scene.current_blocks.size() == before, "and it can be deleted again")
+		# taken hold of by its lower square, the squares the car would snap to follow that
+		# square: moving the finger one square up takes them a square up with it, rather than
+		# waiting for the middle of the car to catch up
+		_creator_hold_block_at(scene, dragged, 5, 3, 4, 3)
+		_check(scene.creator_carrying and scene.current_blocks.size() == before, "touching a placed car and dragging lifts it off the board (%d left)" % scene.current_blocks.size())
+		_check(scene.creator_carry_grab == 1, "with the square the finger took hold of remembered (%d)" % scene.creator_carry_grab)
+		_check(scene.creator_carry_anchor == anchor_before - 1, "and the squares it would snap to follow that square, not the middle of the car (%d)" % scene.creator_carry_anchor)
+		_check(scene.creator_carry_span.is_equal_approx(Rect2(board.position + Vector2(3.0, 3.0) * cell_size, Vector2(1.0, 2.0) * cell_size)), "one square up from where it stood (%s)" % str(scene.creator_carry_span))
+		var lifted_ghost: Vector2 = scene.creator_carry_ghost.position
+		scene._pointer_move(_creator_board_point(scene, 4, 3) + Vector2(cell_size * 0.2, 0.0))
+		_check(scene.creator_carry_ghost.position.is_equal_approx(lifted_ghost + Vector2(cell_size * 0.2, 0.0)), "the car in hand follows the finger unsnapped")
+		_check(scene.creator_carry_anchor == anchor_before - 1, "while the squares it would snap to stay on the grid")
+		scene._pointer_move(_creator_board_point(scene, 4, 3))
+		scene._pointer_up(_creator_board_point(scene, 4, 3))
+		dragged = scene.creator_selected
+		_check(scene.current_blocks.size() == before + 1 and dragged >= 0 and PuzzleRules.anchor(scene.current_blocks[dragged]) == anchor_before - 1, "letting go snaps the car into its new squares (%d)" % PuzzleRules.anchor(scene.current_blocks[dragged]))
+		_check(not bool(scene.current_blocks[dragged]["horizontal"]) and int(scene.current_blocks[dragged]["col"]) == 3, "keeping its way round and its column")
+	_creator_hold_block(scene, dragged, 3, 3)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(scene.current_blocks.size() == before, "and dragging it off the board takes it off again")
+	# letting go of a car off the board puts it away without placing or refusing it
+	_creator_hold(scene, "len2_v", 4, 3)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(not scene.creator_carrying and scene.current_blocks.size() == before and not scene.creator_message_bad, "letting go off the board puts the car away (%s)" % scene.creator_message)
 
-	# the goal cars belong to the ruleset: they can be slid along their lane but not turned,
-	# deleted, or parked in their exit
+	# a placed car let go where it cannot go goes back where it came from, and one dragged off
+	# the board is taken off the draft
+	_creator_drop(scene, "len2_h", 4, 0)
+	_creator_drop(scene, "len2_h", 4, 2)
+	var neighbour := _creator_last_block(scene)
+	_creator_hold_block(scene, neighbour, 4, 1)
+	_check(scene.creator_carrying and scene.creator_carry_anchor < 0, "a placed car carried onto squares that are taken has no room (%d)" % scene.creator_carry_anchor)
+	scene._pointer_up(_creator_board_point(scene, 4, 1))
+	_check(scene.current_blocks.size() == before + 2 and scene.creator_selected == neighbour and PuzzleRules.anchor(scene.current_blocks[neighbour]) == 2, "and letting go puts it back where it came from (%d)" % PuzzleRules.anchor(scene.current_blocks[neighbour]))
+	_check(scene.creator_message_bad, "with a word in the status line (%s)" % scene.creator_message)
+	_creator_hold_block(scene, neighbour, 4, 1)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(not scene.creator_carrying and scene.current_blocks.size() == before + 1 and not scene.creator_message_bad, "and a placed car let go off the board is taken off the draft (%d left)" % scene.current_blocks.size())
+	# a tap on a car that was already there only picks it
+	_creator_tap_cell(scene, board, 4, 0)
+	_check(scene.current_blocks.size() == before + 1 and scene.creator_selected == before, "a tap on a placed car picks it without moving it (%d)" % scene.creator_selected)
+	_creator_hold_block(scene, before, 4, 0)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(scene.current_blocks.size() == before, "and the last car can be dragged off the board too (%d left)" % scene.current_blocks.size())
+
+	# the goal cars belong to the ruleset: they keep to their lane and are never taken off the
+	# draft
 	red = _creator_goal(scene, true)
 	_creator_tap_cell(scene, board, PuzzleRules.EXIT_ROW, 0)
 	_check(scene.creator_selected == red, "tapping a goal car selects it (%d)" % scene.creator_selected)
-	_tap_rect(scene, rects["rotate"])
-	_check(bool(scene.current_blocks[red]["horizontal"]) and scene.creator_message_bad, "a goal car cannot be rotated (%s)" % scene.creator_message)
-	_tap_rect(scene, rects["delete"])
-	_check(scene.current_blocks.size() == before and scene.creator_message_bad, "a goal car cannot be deleted (%s)" % scene.creator_message)
-	_creator_drag_block(scene, board, red, Vector2(5.0, 0.0))
-	_check(PuzzleRules.anchor(scene.current_blocks[red]) == PuzzleRules.BOARD_SIZE - int(scene.current_blocks[red]["length"]) - 1, "a goal car is dragged only as far as the last square before its exit (%d)" % PuzzleRules.anchor(scene.current_blocks[red]))
+	_creator_hold_block(scene, red, 0, 4)
+	scene._pointer_up((rects["status"] as Rect2).get_center())
+	_check(scene.current_blocks.size() == before and int(scene.current_blocks[red]["row"]) == PuzzleRules.EXIT_ROW and PuzzleRules.anchor(scene.current_blocks[red]) == 0 and scene.creator_message_bad, "a goal car dragged off the board is put back, not removed (%s)" % scene.creator_message)
+	# carried towards its exit, a goal car stays on its lane and stops one square short of it
+	var red_length := int(scene.current_blocks[red]["length"])
+	_creator_hold_block(scene, red, 0, PuzzleRules.BOARD_SIZE - 1)
+	_check(scene.creator_carry_anchor == PuzzleRules.BOARD_SIZE - red_length - 1, "a goal car carried to its exit stops one square short of it (%d)" % scene.creator_carry_anchor)
+	_check(scene.creator_carry_span.is_equal_approx(Rect2(board.position + Vector2(float(PuzzleRules.BOARD_SIZE - red_length - 1), float(PuzzleRules.EXIT_ROW)) * cell_size, Vector2(float(red_length), 1.0) * cell_size)), "with its squares highlighted on the exit row (%s)" % str(scene.creator_carry_span))
+	scene._pointer_up(_creator_board_point(scene, 0, PuzzleRules.BOARD_SIZE - 1))
+	red = scene.creator_selected
+	_check(red >= 0 and int(scene.current_blocks[red]["row"]) == PuzzleRules.EXIT_ROW and PuzzleRules.anchor(scene.current_blocks[red]) == PuzzleRules.BOARD_SIZE - red_length - 1, "letting go puts it on the last squares before the exit (%d, row %d)" % [PuzzleRules.anchor(scene.current_blocks[red]), int(scene.current_blocks[red]["row"])])
 	_check(not PuzzleRules.is_delivered(scene.current_blocks[red], PuzzleRules.anchor(scene.current_blocks[red])), "so it never starts already gone")
-
-	# a clean sheet: the goals back on their starting squares and nothing else
-	_tap_rect(scene, rects["clear"])
-	_check(scene.current_blocks.size() == 1, "CLEAR leaves just the goal cars (%d)" % scene.current_blocks.size())
-	_check(PuzzleRules.anchor(scene.current_blocks[_creator_goal(scene, true)]) == 0, "with the red Civic back at the start of its row")
+	# and it can be carried back to the start of its row the same way
+	_creator_hold_block(scene, red, 0, 0)
+	scene._pointer_up(_creator_board_point(scene, 0, 0))
+	red = scene.creator_selected
+	_check(scene.current_blocks.size() == 1 and PuzzleRules.anchor(scene.current_blocks[red]) == 0 and int(scene.current_blocks[red]["row"]) == PuzzleRules.EXIT_ROW, "a goal car can be carried back to the start of its row (%d, row %d)" % [PuzzleRules.anchor(scene.current_blocks[red]), int(scene.current_blocks[red]["row"])])
 
 	# the name plate: the level's name stands on the header, and tapping it opens the name
 	# field - which holds the keyboard's focus, so the on-screen keyboard comes up on a phone
@@ -1261,7 +1477,8 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	_tap_rect(scene, rects["name"])
 	_check(scene.creator_renaming and scene.name_field != null and scene.name_field.visible, "tapping the name opens the name field")
 	_check(scene.name_field.has_focus(), "and gives the keyboard the focus")
-	_check(scene.name_field.max_length == 10 and scene.CREATOR_NAME_LENGTH == 10, "which takes ten characters at most (%d)" % scene.name_field.max_length)
+	var native_limit: int = 0 if OS.has_feature("mobile") else scene.CREATOR_NAME_LENGTH
+	_check(scene.name_field.max_length == native_limit and scene.CREATOR_NAME_LENGTH == 10, "the field's own limit is ten characters on desktop and off on mobile (%d)" % scene.name_field.max_length)
 	_check(scene.name_field.virtual_keyboard_enabled and scene.name_field.virtual_keyboard_show_on_focus, "and asks for the on-screen keyboard")
 	_check(scene.name_field.text == "CUSTOM 1", "the field starts with the name the level has (%s)" % scene.name_field.text)
 	# a name typed in is taken, in the upper case the pixel font draws
@@ -1280,6 +1497,24 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	scene.name_field.text = "ABCDEFGHIJK"
 	scene._finish_creator_rename()
 	_check(scene._creator_name() == "ABCDEFGHIJ" and scene._creator_name().length() == 10, "a name is cut to ten characters (%s)" % scene._creator_name())
+	# typing past ten characters is cut as it is typed, even on a phone where the field has no
+	# limit of its own - Android's hidden text box miscounts one that opens holding a name
+	_tap_rect(scene, rects["name"])
+	var saved_limit: int = scene.name_field.max_length
+	scene.name_field.max_length = 0
+	scene.name_field.text = "ABCDEFGHIJKLM"
+	scene.name_field.caret_column = 13
+	scene._on_creator_name_changed(scene.name_field.text)
+	_check(scene.name_field.text == "ABCDEFGHIJ" and scene.name_field.caret_column == 10, "typing is cut to ten characters with the caret left at the end (%s, %d)" % [scene.name_field.text, scene.name_field.caret_column])
+	scene.name_field.max_length = saved_limit
+	scene._finish_creator_rename()
+	_check(scene._creator_name() == "ABCDEFGHIJ", "and the cut name is the one the level gets (%s)" % scene._creator_name())
+	# the field sits over the name plate, which is where the screen's resize puts it back when
+	# the on-screen keyboard opens
+	_tap_rect(scene, rects["name"])
+	var plate_now: Rect2 = scene._creator_rects(viewport)["name"]
+	_check(plate_now.has_point(scene.name_field.position + scene.name_field.size * 0.5), "the name field sits over the name plate (%s in %s)" % [scene.name_field.position, plate_now])
+	scene._finish_creator_rename()
 	# a tap off the name field takes the name as well and closes it
 	_tap_rect(scene, rects["name"])
 	scene.name_field.text = "tight fit"
@@ -1288,9 +1523,7 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	_check(scene.current_blocks.size() == 1, "and places no car while the name was being typed (%d)" % scene.current_blocks.size())
 
 	# a tiny classic level: the red Civic and a vertical car beside its lane
-	_tap_rect(scene, rects["vert"])
-	_tap_rect(scene, rects["len2"])
-	_creator_tap_cell(scene, board, 1, 3)
+	_creator_drop(scene, "len2_v", 1, 3)
 	if not _check(scene.current_blocks.size() == 2, "the draft has the red Civic and one blocker"):
 		return
 	var check: Dictionary = scene.creator_check()
@@ -1302,34 +1535,30 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 
 	# a level with no way out is refused rather than saved: a wall of cars fills column 2,
 	# which is the only way past the red Civic's lane
-	_tap_rect(scene, rects["vert"])
-	_tap_rect(scene, rects["len2"])
-	_creator_tap_cell(scene, board, 0, 2)
-	_creator_tap_cell(scene, board, 2, 2)
-	_creator_tap_cell(scene, board, 4, 2)
+	_creator_drop(scene, "len2_v", 0, 2)
+	_creator_drop(scene, "len2_v", 2, 2)
+	_creator_drop(scene, "len2_v", 4, 2)
 	check = scene.creator_check()
 	_check(bool(check["valid"]) and not bool(check["solvable"]) and not bool(check["limited"]), "a drafted dead end is reported as unsolvable (%s)" % str(check))
 	var refused: Dictionary = scene.creator_save()
 	_check(not bool(refused["saved"]) and scene.custom_levels.size() == 1 and scene.creator_message_bad, "and SAVE refuses it (%s)" % scene.creator_message)
 	_check(int(scene.custom_levels[0]["par"]) == 2, "leaving the level that was saved alone (%d)" % int(scene.custom_levels[0]["par"]))
-	# taking the wall away again: each car tapped, then deleted
+	# taking the wall away again: each car tapped to pick it, then dragged off the board
 	for row in [0, 2, 4]:
 		_creator_tap_cell(scene, board, row, 2)
-		_tap_rect(scene, rects["delete"])
+		var victim: int = scene.creator_selected
+		_creator_hold_block(scene, victim, row, 2)
+		scene._pointer_up((rects["status"] as Rect2).get_center())
 	check = scene.creator_check()
 	_check(scene.current_blocks.size() == 2 and bool(check["solvable"]), "taking the wall off makes it solvable again")
 
 	# a taxi world wants a taxi, and the taxi piece supplies one
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["rule1"])
+	_creator_swipe(scene, 1)
 	check = scene.creator_check()
 	_check(not bool(check["valid"]) and str(check["error"]).contains("taxi"), "a taxi world refuses a draft without a taxi (%s)" % str(check["error"]))
-	rects = scene._creator_rects(viewport)
-	_tap_rect(scene, rects["horiz"])
-	_tap_rect(scene, rects["taxi"])
-	_creator_tap_cell(scene, board, 0, 0)
+	_creator_drop(scene, "taxi_h", 0, 0)
 	var taxi := _creator_last_block(scene)
-	if _check(taxi >= 0 and PuzzleRules.is_taxi(scene.current_blocks[taxi]), "the taxi piece sets a taxi down"):
+	if _check(taxi >= 0 and PuzzleRules.is_taxi(scene.current_blocks[taxi]), "the taxi card sets a taxi down"):
 		_check(int(scene.current_blocks[taxi]["length"]) == 2, "a taxi is always two squares long (%d)" % int(scene.current_blocks[taxi]["length"]))
 	check = scene.creator_check()
 	_check(bool(check["valid"]) and bool(check["solvable"]), "with a taxi in it the draft checks out under the town rules (%s, %s)" % [str(check["valid"]), str(check["solvable"])])
@@ -1365,17 +1594,17 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	var layout: Dictionary = scene._creator_saved_rows(viewport)
 	var rows: Array = layout["rows"]
 	if _check(rows.size() > 0 and int((rows[0] as Dictionary)["index"]) == 0, "the card shows the saved level on its first row"):
-		# a saved level whose world is still locked can be neither loaded nor played
+		# a saved level whose world has not been finished can be neither loaded nor played
 		var was_playtest_card: bool = scene.playtest_unlock_all
-		var was_stars_card: Dictionary = scene.level_stars.duplicate()
+		var was_cleared_card: Dictionary = scene.cleared_levels.duplicate()
 		scene.playtest_unlock_all = false
-		scene.level_stars.clear()
+		scene.cleared_levels.clear()
 		_tap_rect(scene, (rows[0] as Dictionary)["load"])
-		_check(scene.creator_saved_open and scene.creator_saved_message.contains("LOCKED"), "a saved level in a locked world cannot be loaded (%s)" % scene.creator_saved_message)
+		_check(scene.creator_saved_open and scene.creator_saved_message.contains("TRAFFIC TOWN"), "a saved level in an unfinished world cannot be loaded (%s)" % scene.creator_saved_message)
 		_tap_rect(scene, (rows[0] as Dictionary)["play"])
-		_check(scene.screen == "creator" and scene.creator_saved_message.contains("LOCKED"), "nor played (%s)" % scene.creator_saved_message)
+		_check(scene.screen == "creator" and scene.creator_saved_message.contains("TRAFFIC TOWN"), "nor played (%s)" % scene.creator_saved_message)
 		scene.playtest_unlock_all = was_playtest_card
-		scene.level_stars = was_stars_card
+		scene.cleared_levels = was_cleared_card
 		scene.creator_saved_message = ""
 		# play it straight from the card
 		var stars_before: Dictionary = scene.level_stars.duplicate()
@@ -1420,6 +1649,41 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	scene._show_world(0)
 	_check(scene.music_track == 0, "and the map carries on with its own world's music (%d)" % scene.music_track)
 
+	# a draft that has been saved is finished with once the creator is left: coming back in
+	# starts a new level, so a second one can be saved beside the first
+	scene.playtest_unlock_all = true
+	scene.custom_levels.clear()
+	scene.creator_blocks.clear()
+	scene.creator_name = ""
+	scene.creator_editing_id = -1
+	scene.screen = "worlds"
+	scene._show_world(0)
+	_tap_rect(scene, pill)
+	if _check(scene.screen == "creator" and scene.creator_ruleset == 0, "the creator opens again from the world map (%d)" % scene.creator_ruleset):
+		# an unsaved draft is kept for the next visit
+		_creator_drop(scene, "len2_v", 1, 3)
+		var kept: int = scene.current_blocks.size()
+		rects = scene._creator_rects(viewport)
+		_tap_rect(scene, rects["back"])
+		scene._show_world(0)
+		_tap_rect(scene, pill)
+		_check(scene.screen == "creator" and scene.current_blocks.size() == kept and scene.creator_editing_id < 0, "an unsaved draft is kept when the creator is opened again (%d blocks)" % scene.current_blocks.size())
+		# saved, it is done with on the way out
+		var first_save: Dictionary = scene.creator_save()
+		_check(bool(first_save["saved"]) and scene.custom_levels.size() == 1 and scene.creator_editing_id >= 0, "the draft saves as a new level (%d saved)" % scene.custom_levels.size())
+		rects = scene._creator_rects(viewport)
+		_tap_rect(scene, rects["back"])
+		scene._show_world(0)
+		_tap_rect(scene, pill)
+		_check(scene.screen == "creator" and scene.creator_editing_id < 0 and scene.creator_name.is_empty(), "coming back after saving starts a new level (editing %d, name %s)" % [scene.creator_editing_id, scene.creator_name])
+		_check(scene.current_blocks.size() == 1 and _creator_goal(scene, true) >= 0, "on a clean board holding just the goal cars (%d)" % scene.current_blocks.size())
+		_check(scene._creator_name() != str(scene.custom_levels[0]["name"]), "with a name of its own (%s)" % scene._creator_name())
+		_creator_drop(scene, "len2_v", 1, 3)
+		var second_save: Dictionary = scene.creator_save()
+		_check(bool(second_save["saved"]) and scene.custom_levels.size() == 2, "a second level can be saved beside the first (%d saved)" % scene.custom_levels.size())
+		_check(str(scene.custom_levels[0]["name"]) != str(scene.custom_levels[1]["name"]), "under names of their own (%s, %s)" % [str(scene.custom_levels[0]["name"]), str(scene.custom_levels[1]["name"])])
+	scene.playtest_unlock_all = was_playtest
+
 ## The index of the goal car that lies across (`true`) or down (`false`) the board.
 func _creator_goal(scene: Control, horizontal: bool) -> int:
 	for index in range(scene.current_blocks.size()):
@@ -1428,7 +1692,7 @@ func _creator_goal(scene: Control, horizontal: bool) -> int:
 			return index
 	return -1
 
-## The index of the car last put on the board with the brush.
+## The index of the car last set down on the board, or -1.
 func _creator_last_block(scene: Control) -> int:
 	return scene.creator_selected if scene.creator_selected >= 0 and scene.creator_selected < scene.current_blocks.size() else -1
 
@@ -1445,13 +1709,60 @@ func _creator_tap_cell(scene: Control, board: Rect2, row: int, col: int) -> void
 	scene._pointer_down(centre)
 	scene._pointer_up(centre)
 
-## Drags the car at `index` across the creator's board by `cells` squares, through the
-## scene's own pointer handling.
-func _creator_drag_block(scene: Control, board: Rect2, index: int, cells: Vector2) -> void:
-	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
-	var block: Dictionary = scene.current_blocks[index]
-	var middle := Vector2(float(block["col"]) + float(block["length"]) * 0.5 if bool(block["horizontal"]) else float(block["col"]) + 0.5, float(block["row"]) + 0.5 if bool(block["horizontal"]) else float(block["row"]) + float(block["length"]) * 0.5)
-	var from := board.position + middle * cell
+## Swipes the creator's ruleset pages one page over: `sign` 1 towards the later worlds (the
+## finger goes left), -1 towards the earlier ones, from the status line under the board where
+## nothing is draggable.
+func _creator_swipe(scene: Control, sign: int) -> void:
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var middle: Vector2 = (scene._creator_rects(viewport)["status"] as Rect2).get_center()
+	var from := middle + Vector2(float(sign) * viewport.x * 0.25, 0.0)
+	var to := middle - Vector2(float(sign) * viewport.x * 0.25, 0.0)
 	scene._pointer_down(from)
-	scene._pointer_move(from + cells * cell)
-	scene._pointer_up(from + cells * cell)
+	scene._pointer_move(to)
+	scene._pointer_up(to)
+
+## The middle of a board square on the creator's screen.
+func _creator_board_point(scene: Control, row: int, col: int) -> Vector2:
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var board: Rect2 = scene._creator_rects(viewport)["board"]
+	var cell := board.size.x / float(PuzzleRules.BOARD_SIZE)
+	return board.position + Vector2(float(col) + 0.5, float(row) + 0.5) * cell
+
+## Returns the middle of the piece `key` on the creator's strip, with the strip scrolled back to
+## its start: every piece fits in the tray, so nothing has to be scrolled into reach first.
+func _creator_reveal_card(scene: Control, key: String) -> Vector2:
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	scene._stop_creator_strip_settle()
+	scene.creator_strip_scroll = 0.0
+	return (scene._creator_rects(viewport)[key] as Rect2).get_center()
+
+## Taps a piece card on the creator's strip, picking that model as the brush.
+func _creator_pick(scene: Control, key: String) -> void:
+	var card := _creator_reveal_card(scene, key)
+	scene._pointer_down(card)
+	scene._pointer_up(card)
+
+## Pulls a piece model out of the strip and carries it over a board square, leaving the finger
+## down: the car is in hand and not yet set down.
+func _creator_hold(scene: Control, key: String, row: int, col: int) -> void:
+	var from := _creator_reveal_card(scene, key)
+	scene._pointer_down(from)
+	scene._pointer_move(from + Vector2(0.0, -scene.CREATOR_STRIP_PULL - 6.0))
+	scene._pointer_move(_creator_board_point(scene, row, col))
+
+## Drags a piece model out of the strip and lets go of it over a board square.
+func _creator_drop(scene: Control, key: String, row: int, col: int) -> void:
+	_creator_hold(scene, key, row, col)
+	scene._pointer_up(_creator_board_point(scene, row, col))
+
+## Presses a car on the creator's board at its first square, carries it over a board square
+## and leaves the finger down: the car is lifted off the board and in hand, not yet set down.
+func _creator_hold_block(scene: Control, index: int, row: int, col: int) -> void:
+	var block: Dictionary = scene.current_blocks[index]
+	_creator_hold_block_at(scene, index, int(block["row"]), int(block["col"]), row, col)
+
+## The same, taking hold of the car at the board square `grab_row`, `grab_col` - a square the
+## car covers - and carrying it until the finger is over the square `row`, `col`.
+func _creator_hold_block_at(scene: Control, index: int, grab_row: int, grab_col: int, row: int, col: int) -> void:
+	scene._pointer_down(_creator_board_point(scene, grab_row, grab_col))
+	scene._pointer_move(_creator_board_point(scene, row, col))

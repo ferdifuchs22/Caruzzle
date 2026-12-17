@@ -349,6 +349,22 @@ const CREATOR_SEARCH_STATES := 25000
 const CREATOR_SAVED_PER_PAGE := 4
 ## How long a custom level's name may be.
 const CREATOR_NAME_LENGTH := 10
+## The strip of pieces: how tall its plate is, as a fraction of the screen's height, how much
+## air the plate keeps round its pieces (`CREATOR_STRIP_PAD`, a fraction of its height) and how
+## far apart the pieces are laid along it (`CREATOR_STRIP_GAP`, in squares of their own grid).
+## The plate runs the length of the board and each piece takes only the room it needs, so every
+## piece a world offers fits along the strip without scrolling.
+const CREATOR_STRIP_HEIGHT := 0.11
+const CREATOR_STRIP_PAD := 0.1
+const CREATOR_STRIP_GAP := 0.8
+## How far a touch on a piece card has to pull away from the strip before the model comes with
+## it, and how far a sideways drag has to go before it turns the strip instead.
+const CREATOR_STRIP_PULL := 14.0
+## The colour each car length wears on the strip, so the three lengths read apart at a glance.
+## The buses' sprites are all but white whatever colour they are named - only the band along the
+## bottom of the sprite takes the colour - so the two bus lengths take the two that differ most:
+## the magenta bus' near-black band against the white bus' pale one.
+const CREATOR_LENGTH_COLORS := {2: "green", 3: "magenta", 4: "white"}
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
@@ -420,6 +436,9 @@ var car_clips: Dictionary = {}
 var car_players: Dictionary = {}
 ## Which of the car's sounds was asked for last, so the tests can follow it.
 var car_sfx_last := ""
+## The safe area the screen is laid out inside, in the game's own coordinates, as the tests
+## pin it to stand in for a notched phone. Empty means the display itself answers (`safe_area`).
+var safe_area_override := Rect2()
 ## Which world's track is on the player, -1 for none, and whether the player wants music and
 ## sound effects at all. Both are kept in the progress file.
 var music_track := -1
@@ -479,12 +498,55 @@ var creator_message_bad := false
 var creator_name := ""
 var creator_renaming := false
 var name_field: LineEdit
+## Set while the name field is being cut to length, so setting its text does not trip the
+## change handler over again.
+var creator_name_changing := false
 ## The saved level the draft belongs to, or -1 for a draft that has not been saved yet.
 var creator_editing_id := -1
 var creator_saved_open := false
 var creator_saved_page := 0
 ## What the saved-levels card has to say for itself - that a level's world is still locked, say.
 var creator_saved_message := ""
+## The creator is a carousel of its own: one page per world it may build for, `creator_scroll`
+## being the page under the middle of the screen, fractional while a swipe drags the pages
+## along. A page whose world has not been finished is not there at all - a swipe toward it
+## only gives a sliver, as the ends of the world map's row do.
+var creator_scroll := 0.0
+var creator_scroll_dir := 1.0
+var creator_drag_start := 0.0
+var creator_settle_tween: Tween
+## The strip of pieces along the foot of the creator scrolls sideways: `creator_strip_scroll`
+## is how far along it is, in pixels. A touch on a card either drags the strip along, pulls the
+## model out towards the board, or - a tap - selects the model as the brush.
+var creator_strip_scroll := 0.0
+var creator_strip_active := false
+var creator_strip_press := ""
+var creator_strip_origin := Vector2.ZERO
+var creator_strip_drag := 0.0
+var creator_strip_scrolling := false
+var creator_strip_settle: Tween
+## A car being carried to the square it will be set down on - a new one pulled out of the
+## strip, or one picked up off the board: `creator_carrying` is true while it is held,
+## `creator_carry_block` is the car in hand, and `creator_carry_from` is the index it was lifted
+## from, or -1 when it came from the strip. `creator_carry_color` is the colour the car wears
+## while it is carried, `creator_carry_grip` the part of it the finger took hold of in pixels
+## (so the car does not jump when it is lifted) and `creator_carry_grab` the square of it the
+## finger took hold of, counted from its anchor, which is the square that goes under the finger
+## when it is set down. The rest is the finger and the squares the car would snap to -
+## `creator_carry_span` is the outline of those squares, or of the squares it cannot have when
+## it will not fit. `creator_carry_ghost` is the car itself, riding unsnapped under the finger
+## until it is let go, when it snaps onto the squares `creator_carry_span` lit.
+var creator_carrying := false
+var creator_carry_block: Dictionary = {}
+var creator_carry_from := -1
+var creator_carry_color := ""
+var creator_carry_grip := Vector2.ZERO
+var creator_carry_grab := 0
+var creator_carry_position := Vector2.ZERO
+var creator_carry_cell := Vector2i(-1, -1)
+var creator_carry_anchor := -1
+var creator_carry_span := Rect2()
+var creator_carry_ghost := Rect2()
 ## The custom levels the player has saved, each `{"id", "name", "ruleset", "par", "blocks"}`,
 ## in the JSON file at `custom_levels_path`.
 var custom_levels: Array = []
@@ -688,10 +750,10 @@ func set_sfx_enabled(value: bool) -> void:
 	sfx_on = value
 	_save_progress()
 
-## Whether the settings menu can be opened from where the player is: the world select and a
-## world's level select carry the cog, a level under way does not.
+## Whether the settings menu can be opened from where the player is: the world select, a
+## world's level select and a level under way all carry the cog, the level creator does not.
 func settings_available() -> bool:
-	return screen == "worlds" or screen == "levels"
+	return screen == "worlds" or screen == "levels" or screen == "game"
 
 func open_settings() -> void:
 	if not settings_available():
@@ -765,6 +827,26 @@ func world_is_unlocked(index: int) -> bool:
 	if playtest_unlock_all:
 		return true
 	return total_stars() >= int(worlds[index].get("stars_required", 0))
+
+## Whether a world has been played right through: its last level has been cleared. This is the
+## gate the level creator hangs from - the creator opens once a world is finished, and each
+## world's ruleset once that world is.
+func world_cleared(index: int) -> bool:
+	if index < 0 or index >= worlds.size():
+		return false
+	var key := "%s/%d" % [str(worlds[index]["id"]), worlds[index]["levels"].size() - 1]
+	return bool(cleared_levels.get(key, false))
+
+## Whether the level creator can be opened at all - which takes a finished world somewhere, as
+## each world's page carries its own CREATE pill only once that world is cleared (see
+## `_creator_ruleset_open`). The playtest switch opens every world's pill.
+func creator_available() -> bool:
+	if playtest_unlock_all:
+		return true
+	for index in range(worlds.size()):
+		if world_cleared(index):
+			return true
+	return false
 
 ## How far through this world the player has actually got, however the playtest switch is set:
 ## the last level opened, plus one.
@@ -961,7 +1043,7 @@ func _draw_world_select(viewport: Vector2) -> void:
 	var title := "CARUZZLE"
 	var title_units := float(title.length() * (GLYPH_WIDTH + TITLE_SPACING) - TITLE_SPACING)
 	var title_pixel := minf(viewport.x * 0.0175, viewport.x * 0.86 / title_units)
-	_draw_block_title(title, viewport.x * 0.5, viewport.y * 0.05, title_pixel)
+	_draw_block_title(title, viewport.x * 0.5, viewport.y * 0.05 + safe_area(viewport).position.y, title_pixel)
 	_draw_world_star_total(viewport)
 	for index in range(worlds.size()):
 		var offset := (float(index) - world_scroll) * viewport.x
@@ -969,7 +1051,6 @@ func _draw_world_select(viewport: Vector2) -> void:
 			continue
 		_draw_world_page(index, viewport, offset)
 	_draw_world_dots(viewport)
-	_draw_creator_button(viewport)
 	_draw_settings_button(viewport)
 	# while the pages sit still, the scenes either side are baked a frame at a time, so a
 	# swipe never has to wait for a city to be built mid-gesture
@@ -1022,7 +1103,7 @@ func _world_shade_texture() -> ImageTexture:
 func _draw_world_star_total(viewport: Vector2) -> void:
 	var pixel := viewport.x * 0.008
 	var size := star_count_size(str(total_stars()), pixel)
-	var centre_y := viewport.y * 0.132 + size.y * 0.5
+	var centre_y := viewport.y * 0.132 + safe_area(viewport).position.y + size.y * 0.5
 	_draw_star_count(viewport.x * 0.5 - size.x * 0.5, centre_y, str(total_stars()), pixel, Color("#ffffff"), Color("#0b1220", 0.68))
 
 ## How much room a gold star and its count take side by side at `pixel`.
@@ -1442,6 +1523,9 @@ func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
 	var rating := world_rating(index)
 	if rating > 0:
 		_draw_world_rating(centre, name_top + float(GLYPH_HEIGHT) * name_pixel + viewport.y * 0.022, rating, viewport.x * 0.032, fade)
+	# the way into the creator rides on the page of a world that has been finished, and only
+	# that page: an unfinished neighbour never shows a pill of its own
+	_draw_creator_button(viewport, index, offset, fade)
 
 	if not world_is_unlocked(index):
 		# a world not opened yet says nothing about how far through it you are. The padlock
@@ -1505,41 +1589,69 @@ func _set_tap_pulse(value: float) -> void:
 func _faded(color: Color, amount: float) -> Color:
 	return Color(color, color.a * amount)
 
+## Where the world select's dots sit: along the foot of the screen, clear of a home indicator
+## (`safe_area`).
+func _world_dots_baseline(viewport: Vector2) -> float:
+	return safe_area(viewport).end.y - viewport.y * 0.055
+
+## Where the level select's dots sit, in the same place at the other end of the street.
+func _level_dots_baseline(viewport: Vector2) -> float:
+	return safe_area(viewport).end.y - viewport.y * 0.035
+
 ## The white dots that mark which world is on screen.
 func _draw_world_dots(viewport: Vector2) -> void:
-	_draw_page_dots(viewport, worlds.size(), world_scroll, world_scroll_dir, viewport.y * 0.945, Color("#ffffff", 0.32), Color("#ffffff"))
+	_draw_page_dots(viewport, worlds.size(), world_scroll, world_scroll_dir, _world_dots_baseline(viewport), Color("#ffffff", 0.32), Color("#ffffff"))
 
 ## The dots that mark which page of the street is on screen, in the map's own ink so they
 ## read against the light ground.
 func _draw_level_dots(viewport: Vector2) -> void:
-	_draw_page_dots(viewport, page_count(), level_scroll, level_scroll_dir, viewport.y * 0.965, Color(CITY_INK, 0.3), CITY_INK)
+	_draw_page_dots(viewport, page_count(), level_scroll, level_scroll_dir, _level_dots_baseline(viewport), Color(CITY_INK, 0.3), CITY_INK)
 
 ## The cog that opens the settings, in the page's bottom-right corner - clear of the title and
-## of the world's name, and of the page dots which mark the middle of the foot.
+## of the world's name, and of the page dots which mark the middle of the foot - and inside the
+## screen's safe area, clear of a home indicator.
 func _settings_button_rect(viewport: Vector2) -> Rect2:
 	var margin := viewport.x * 0.045
 	var size := viewport.x * 0.10
-	return Rect2(Vector2(viewport.x - margin - size, viewport.y - margin - size), Vector2.ONE * size)
+	var foot := safe_area(viewport).end.y
+	return Rect2(Vector2(viewport.x - margin - size, foot - margin - size), Vector2.ONE * size)
 
-## The way into the level creator: a pill in the bottom-left corner of the world select, the
+## Where the cog stands on the screen on show: the bottom-right corner of the world select and
+## of the level select, and the top-right corner of a level, opposite its close button.
+func settings_button_rect(viewport: Vector2) -> Rect2:
+	if screen == "game":
+		return game_button_rects(viewport, _board_rect(viewport))["settings"]
+	return _settings_button_rect(viewport)
+
+## The way into the level creator: a pill in the bottom-left corner of a world's page, the
 ## cog's mirror on the other side of the page dots, at the same height and cut from the same
-## road materials. It is on every world's page, including the ones still locked, because
-## building a level has nothing to do with how far the player has got.
+## road materials. It belongs to the page of a world that has been played right through
+## (`_creator_ruleset_open`), so the creator is something the player earns world by world
+## rather than something that sits over the whole map from the first launch.
 func creator_button_rect(viewport: Vector2) -> Rect2:
 	var margin := viewport.x * 0.045
 	var cog := _settings_button_rect(viewport)
 	return Rect2(Vector2(margin, cog.position.y), Vector2(viewport.x * 0.30, cog.size.y))
 
-func _draw_creator_button(viewport: Vector2) -> void:
+## Draws a world's pill on its own page, sliding and fading with the page's other writing so
+## an unfinished page beside it has none. The pill takes the look of the world whose page it
+## belongs to rather than the one currently in the middle of the screen.
+func _draw_creator_button(viewport: Vector2, index: int, offset: float, fade: float) -> void:
+	if not _creator_ruleset_open(index):
+		return
 	var button := creator_button_rect(viewport)
-	_draw_road_button(button)
-	_draw_pixel_text_in("CREATE", button, _play_ink())
+	var shifted := Rect2(button.position + Vector2(offset, 0.0), button.size)
+	var painted := paint_world
+	paint_world = index
+	_draw_road_button(shifted, _faded(_play_road(), fade), _faded(_play_kerb(), fade))
+	_draw_pixel_text_in("CREATE", shifted, _faded(_play_ink(), fade))
+	paint_world = painted
 
 ## The cog that opens the settings, cut from the road's own materials so it sits with the rest
 ## of the controls. It follows the world on show, so it is a dirt tile in the village and
 ## asphalt in the city.
 func _draw_settings_button(viewport: Vector2) -> void:
-	var button := _settings_button_rect(viewport)
+	var button := settings_button_rect(viewport)
 	_draw_road_button(button)
 	_draw_gear(button, _play_ink(), _play_road())
 
@@ -1662,7 +1774,7 @@ func _world_dot_scroll() -> float:
 
 ## The world dots' bleed, kept for the smoke test's swipe-direction check.
 func _world_dot_bleed(viewport: Vector2) -> Array:
-	return _page_dot_bleed(viewport, worlds.size(), world_scroll, world_scroll_dir, viewport.y * 0.945)
+	return _page_dot_bleed(viewport, worlds.size(), world_scroll, world_scroll_dir, _world_dots_baseline(viewport))
 
 ## The tap target for a world: the whole screen, once that world is the one on show.
 func world_card_rect(index: int) -> Rect2:
@@ -2597,16 +2709,27 @@ func _draw_game(viewport: Vector2) -> void:
 
 ## The ground the level sits on, laid from the pack's own materials so the screen matches the
 ## world's map: the village's meadow; the low-rise town's meadow with a slab of footway round
-## the level; and the city's pavement, wall to wall.
-func _draw_play_ground(viewport: Vector2, board: Rect2, cell_size: float) -> void:
+## the level; and the city's pavement, wall to wall. `confined` keeps the footway to the page
+## itself: each page of the creator's carousel owns its own strip of the screen, so its
+## footway must not reach across the page beside it while the pages slide past each other.
+func _draw_play_ground(viewport: Vector2, board: Rect2, cell_size: float, confined := false) -> void:
 	var theme := _city_theme()
 	if theme == "city":
 		draw_rect(Rect2(Vector2.ZERO, viewport), PLAY_PAVE)
 		return
 	draw_rect(Rect2(Vector2.ZERO, viewport), _play_grass())
 	if theme == "lowrise":
-		# one cell of footway round the level, the way the town's map keeps its footway
-		draw_rect(Rect2(Vector2(board.position.x - cell_size, board.position.y - cell_size), board.size + Vector2.ONE * cell_size * 2.0), PLAY_PAVE)
+		draw_rect(_footway_rect(viewport, board, cell_size, confined), PLAY_PAVE)
+
+## The slab of footway round the low-rise town's level: one cell of it on every side, the way
+## the town's map keeps its footway - more than a page of the creator has room for at its
+## sides, so `confined` cuts it to the page, and a page sliding past its neighbours paints only
+## on its own strip of the screen.
+func _footway_rect(viewport: Vector2, board: Rect2, cell_size: float, confined := false) -> Rect2:
+	var footway := Rect2(Vector2(board.position.x - cell_size, board.position.y - cell_size), board.size + Vector2.ONE * cell_size * 2.0)
+	if not confined:
+		return footway
+	return footway.intersection(Rect2(Vector2.ZERO, viewport))
 
 ## Rows of fronts out of the world's own set, stood against the top wall of the play area so
 ## the level reads as a street walled in by its buildings, the way the map shows it. A
@@ -2753,18 +2876,20 @@ func _draw_play_props(board: Rect2, cell_size: float) -> void:
 		if clear:
 			_draw_pack_sprite(sprite, item[0], scale)
 
-## The level's name beside the close button and the move counter at the far right, all on
-## the line of the close button at the top of the screen. The glyph size follows the length
-## of the two strings so they always fit between the button and the margin.
+## The level's name beside the close button and the move counter between the name and the
+## settings cog, all on the line of the close button at the top of the screen. The glyph size
+## follows the length of the two strings so they always fit between the button and the cog.
 func _draw_header(viewport: Vector2, board: Rect2, cell_size: float) -> void:
-	var close: Rect2 = game_button_rects(viewport, board)["close"]
+	var buttons := game_button_rects(viewport, board)
+	var close: Rect2 = buttons["close"]
+	var settings: Rect2 = buttons["settings"]
 	var title := str(current_level_data().get("name", "")).to_upper()
 	var counter := move_counter_text()
 	var title_size := _pixel_text_size(title, 1.0)
 	var counter_size := _pixel_text_size(counter, 1.0)
 	var gap := float(GLYPH_WIDTH + GLYPH_GAP) * 3.0
 	var left := close.end.x + viewport.x * 0.04
-	var right := viewport.x - close.position.x
+	var right := settings.position.x - viewport.x * 0.04
 	var pixel := minf(close.size.y * 0.2, (right - left) / maxf(title_size.x + counter_size.x + gap, 1.0))
 	var top := close.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5
 	_draw_pixel_text(title, left, top, pixel)
@@ -2831,16 +2956,21 @@ func move_counter_text() -> String:
 	var limit := move_limit()
 	return str(moves_used()) if limit <= 0 else "%d/%d" % [moves_used(), limit]
 
-## The controls: close in the page's top-left corner, undo and reset in the foot's two corners
-## so they keep well clear of the board and of the exits along its edges.
+## The controls: close in the page's top-left corner with the settings cog opposite it, undo
+## and reset in the foot's two corners so they keep well clear of the board and of the exits
+## along its edges. Both rows keep inside the screen's safe area, clear of a notch above and a
+## home indicator below (`safe_area`).
 func game_button_rects(viewport: Vector2, board: Rect2) -> Dictionary:
 	var cell_size := board.size.x / float(BOARD_SIZE)
 	var size := Vector2.ONE * cell_size
 	var close_size := cell_size * 0.7
 	var margin := clampf(cell_size * 0.3, 12.0, minf(board.position.x, viewport.x * 0.035))
-	var foot := viewport.y - size.y - maxf(margin, viewport.y * 0.02)
+	var safe := safe_area(viewport)
+	var top := margin + safe.position.y
+	var foot := safe.end.y - size.y - maxf(margin, viewport.y * 0.02)
 	return {
-		"close": Rect2(Vector2(margin, margin), Vector2.ONE * close_size),
+		"close": Rect2(Vector2(margin, top), Vector2.ONE * close_size),
+		"settings": Rect2(Vector2(viewport.x - margin - close_size, top), Vector2.ONE * close_size),
 		"undo": Rect2(Vector2(viewport.x - margin - size.x, foot), size),
 		"reset": Rect2(Vector2(margin, foot), size),
 	}
@@ -2848,6 +2978,8 @@ func game_button_rects(viewport: Vector2, board: Rect2) -> Dictionary:
 func _draw_controls(controls: Dictionary) -> void:
 	_draw_road_button(controls["close"])
 	_draw_pixel_icon(CLOSE_ICON, controls["close"], CLOSE_RED)
+	_draw_road_button(controls["settings"])
+	_draw_gear(controls["settings"], _play_ink(), _play_road())
 	_draw_road_button(controls["undo"])
 	_draw_pixel_text_in("UNDO", controls["undo"], Color(_play_ink(), 0.92 if not won and not move_history.is_empty() else 0.3))
 	_draw_road_button(controls["reset"])
@@ -3038,9 +3170,11 @@ func moves_used() -> int:
 func _moves_exhausted() -> bool:
 	return moves_remaining() == 0
 
+## The back arrow in the top-left corner of the level select and the level creator, clear of a
+## notch above it (`safe_area`).
 func _back_button_rect(viewport: Vector2) -> Rect2:
 	var margin := viewport.x * 0.045
-	return Rect2(Vector2(margin, margin), Vector2.ONE * viewport.x * 0.10)
+	return Rect2(Vector2(margin, margin + safe_area(viewport).position.y), Vector2.ONE * viewport.x * 0.10)
 
 func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictionary) -> void:
 	if delivered.has(block_index) and not exit_slides.has(block_index):
@@ -3094,13 +3228,19 @@ func _draw_vehicle(cell: Rect2, block_index: int, block: Dictionary, trim := Rec
 		draw_rect(inset.grow(-1.0), Color("#ffffff", 0.55), false, 2.0)
 
 func vehicle_key(block_index: int, block: Dictionary) -> String:
+	return _vehicle_key_for(block, str(block_colors[block_index]))
+
+## The sprite a car wears when it is the colour given: its kind by its length, the way it
+## lies, and the family its colour belongs to - the goal Civics and the taxi wear sprites of
+## their own whatever colour is asked for.
+func _vehicle_key_for(block: Dictionary, color: String) -> String:
 	var suffix := "h" if bool(block["horizontal"]) else "v"
 	if PuzzleRules.is_taxi(block):
 		return "taxi_%s_%s" % [TAXI_COLOR, suffix]
 	if PuzzleRules.is_target(block):
-		return "civic_%s_%s" % [block_colors[block_index], suffix]
+		return "civic_%s_%s" % [color, suffix]
 	var kind := str(VEHICLE_KINDS.get(int(block["length"]), "suv"))
-	return "%s_%s_%s" % [kind, block_colors[block_index], suffix]
+	return "%s_%s_%s" % [kind, color, suffix]
 
 func _assign_block_colors() -> void:
 	block_colors.clear()
@@ -3639,6 +3779,34 @@ func _draw_text(value: String, x: float, baseline: float, font_size: int, color:
 func _draw_centered_text(value: String, baseline: float, font_size: int, color: Color) -> void:
 	_draw_text(value, 0.0, baseline, font_size, color, get_viewport_rect().size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
+## The part of the screen that no notch, status bar or home indicator stands over, in the
+## game's own coordinates. The display reports its safe area in screen pixels, and the game is
+## stretched to fill the screen, so the insets are scaled into viewport units. Only phones
+## have any: every desktop, and the headless test runs, take the whole screen.
+func safe_area(viewport: Vector2) -> Rect2:
+	if safe_area_override.size.x > 0.0 and safe_area_override.size.y > 0.0:
+		return safe_area_override
+	if not OS.has_feature("ios") and not OS.has_feature("android"):
+		return Rect2(Vector2.ZERO, viewport)
+	var window := Rect2(Vector2(DisplayServer.window_get_position()), Vector2(DisplayServer.window_get_size()))
+	return safe_area_in(viewport, window, Rect2(DisplayServer.get_display_safe_area()))
+
+## The safe area worked out from the display's own numbers: `window` is the window's rectangle
+## on the display and `safe` the display's safe area, both in screen pixels. Nothing that does
+## not read as an inset inside the window - a desktop whose "safe area" is a whole screen the
+## window only partly covers - takes anything off the screen.
+func safe_area_in(viewport: Vector2, window: Rect2, safe: Rect2) -> Rect2:
+	var full := Rect2(Vector2.ZERO, viewport)
+	if window.size.x <= 0.0 or window.size.y <= 0.0 or safe.size.x <= 0.0 or safe.size.y <= 0.0:
+		return full
+	var left := maxf(0.0, safe.position.x - window.position.x) * viewport.x / window.size.x
+	var top := maxf(0.0, safe.position.y - window.position.y) * viewport.y / window.size.y
+	var right := maxf(0.0, window.end.x - safe.end.x) * viewport.x / window.size.x
+	var bottom := maxf(0.0, window.end.y - safe.end.y) * viewport.y / window.size.y
+	if left + right >= viewport.x or top + bottom >= viewport.y:
+		return full
+	return Rect2(Vector2(left, top), Vector2(viewport.x - left - right, viewport.y - top - bottom))
+
 func _board_rect(viewport: Vector2) -> Rect2:
 	var top := viewport.y * 0.215
 	var bottom := viewport.y - 148.0
@@ -3653,11 +3821,13 @@ func _board_rect(viewport: Vector2) -> Rect2:
 # --- level creator ----------------------------------------------------------
 
 ## Opens the level creator from the world map, under the ruleset of the world on show so its
-## look and music come along with it. A world that is still locked cannot lend its creator, so
-## opening from its page starts under the last ruleset the player has unlocked. A draft already
-## on the board is picked up where it was left; a fresh one starts with just the goal cars the
-## ruleset asks for.
+## look and music come along with it. A world that has not been finished cannot lend its
+## creator, so opening from its page starts under the last world that has been finished. A
+## draft already on the board is picked up where it was left; a fresh one starts with just the
+## goal cars the ruleset asks for.
 func open_creator() -> void:
+	if not creator_available():
+		return
 	play_sfx("select")
 	settings_open = false
 	creator_saved_open = false
@@ -3673,30 +3843,37 @@ func open_creator() -> void:
 	if creator_blocks.is_empty():
 		creator_name = ""
 		creator_editing_id = -1
+	creator_strip_scroll = 0.0
 	_creator_ready()
 	_creator_sync_goals()
 	_assign_block_colors()
 	_update_music()
 	queue_redraw()
 
-## The ruleset the creator opens under: the world on show when that world is open, and the
-## last world the player has unlocked when it is not.
+## The ruleset the creator opens under: the world on show when that world has been finished,
+## and the last world that has been when it has not.
 func _creator_starting_ruleset() -> int:
-	if world_is_unlocked(clampi(world_index, 0, worlds.size() - 1)):
-		return clampi(world_index, 0, worlds.size() - 1)
+	var shown := clampi(world_index, 0, worlds.size() - 1)
+	if _creator_ruleset_open(shown):
+		return shown
 	var best := 0
 	for index in range(worlds.size()):
-		if world_is_unlocked(index):
+		if _creator_ruleset_open(index):
 			best = index
 	return best
 
-## Whether a ruleset can be used: a world's rules come with the world, so its creator opens only
-## once the player has unlocked it.
+## Whether a ruleset can be used: a world's rules come with its creator, so each ruleset opens
+## only once its world has been played right through - or at any time while the playtest
+## switch opens the game up.
 func _creator_ruleset_open(index: int) -> bool:
-	return world_is_unlocked(clampi(index, 0, worlds.size() - 1))
+	var wanted := clampi(index, 0, worlds.size() - 1)
+	return playtest_unlock_all or world_cleared(wanted)
 
 ## Back to the world map, at the world whose ruleset the creator was left on. A name being
-## typed is taken with it, so nothing the player wrote is dropped on the way out.
+## typed is taken with it, so nothing the player wrote is dropped on the way out. A draft that
+## has been saved is finished with: the next visit to the creator starts a new level, so a
+## second one can be built and saved beside the first. A draft that was never saved is kept
+## for the next visit.
 func _leave_creator() -> void:
 	if creator_renaming:
 		_finish_creator_rename()
@@ -3704,6 +3881,13 @@ func _leave_creator() -> void:
 	creator_saved_message = ""
 	creator_selected = -1
 	creator_message = ""
+	_stop_creator_settle()
+	_stop_creator_strip()
+	_stop_creator_carry()
+	if creator_editing_id >= 0:
+		creator_blocks.clear()
+		creator_name = ""
+		creator_editing_id = -1
 	screen = "worlds"
 	world_scroll = float(world_index)
 	_stop_world_settle()
@@ -3714,6 +3898,12 @@ func _leave_creator() -> void:
 ## being played or a win left behind is put away first, so the editor draws and drags the
 ## draft exactly as the level screen draws and drags a level.
 func _creator_ready() -> void:
+	creator_scroll = float(creator_ruleset)
+	creator_scroll_dir = 1.0
+	_stop_creator_settle()
+	_stop_creator_strip()
+	_stop_creator_carry()
+	creator_strip_scroll = clampf(creator_strip_scroll, 0.0, _creator_strip_reach(get_viewport_rect().size))
 	current_blocks = creator_blocks
 	_settle_entry()
 	for key in exit_tweens.keys():
@@ -3746,35 +3936,101 @@ func _creator_say(text: String, bad := false) -> void:
 func _creator_rule() -> String:
 	return str(worlds[clampi(creator_ruleset, 0, worlds.size() - 1)].get("rule", "classic"))
 
-## The ruleset a ruleset button carries: the last word of its world's name - VILLAGE, TOWN,
-## CITY - which is short enough to read on a button.
-func _creator_rule_label(index: int) -> String:
-	var name := str(worlds[index]["name"]).to_upper()
-	var words := name.split(" ", false)
-	return words[words.size() - 1] if not words.is_empty() else name
+## The first and last pages the creator can swipe between from the one in use: the run of
+## finished worlds around it. A world that has not been finished is a wall the swipe only
+## gives a sliver against, the way the ends of the world map's row do.
+func _creator_swipe_bounds() -> Array:
+	var lo := creator_ruleset
+	while lo > 0 and _creator_ruleset_open(lo - 1):
+		lo -= 1
+	var hi := creator_ruleset
+	while hi < worlds.size() - 1 and _creator_ruleset_open(hi + 1):
+		hi += 1
+	return [lo, hi]
 
-## Chooses the ruleset the draft is built under. The rules, the look and the music of that
-## world change over together, since the theme and the track both follow `world_index`. A
-## locked world's ruleset stays shut and says how many stars it wants.
-func _set_creator_ruleset(index: int) -> void:
-	var wanted := clampi(index, 0, worlds.size() - 1)
-	if wanted == creator_ruleset:
-		return
-	if not _creator_ruleset_open(wanted):
-		_creator_say("%s IS LOCKED - NEED %d STARS" % [_creator_rule_label(wanted), int(worlds[wanted].get("stars_required", 0))], true)
-		play_sfx("press")
+## Drags the creator's ruleset pages along with the finger.
+func _drag_creator(position: Vector2) -> void:
+	var width := maxf(1.0, get_viewport_rect().size.x)
+	var bounds := _creator_swipe_bounds()
+	var lo := float(bounds[0])
+	var hi := float(bounds[1])
+	var target := creator_drag_start - (position.x - pointer_origin.x) / width
+	if target < lo:
+		target = lo - minf(WORLD_OVERSHOOT, (lo - target) * 0.12)
+	elif target > hi:
+		target = hi + minf(WORLD_OVERSHOOT, (target - hi) * 0.12)
+	_set_creator_scroll(target)
+
+## Let go: settle on the world the swipe was heading for. A flick carries over to the next
+## finished world even if it stopped short of halfway, and a swipe toward an unfinished world
+## springs back to the page it started from.
+func _end_creator_swipe(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	var bounds := _creator_swipe_bounds()
+	var lo := float(bounds[0])
+	var hi := float(bounds[1])
+	var dx := position.x - pointer_origin.x
+	var target := roundf(clampf(creator_scroll, lo, hi))
+	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(position.y - pointer_origin.y):
+		target = clampf(roundf(creator_drag_start) - signf(dx), lo, hi)
+	_settle_creator(target)
+
+## Turns to the page the swipe came to rest on: the rules, the look and the music of that
+## world change over together, since the theme and the track both follow `world_index`.
+func _settle_creator(target: float) -> void:
+	var page := clampi(int(roundf(target)), 0, worlds.size() - 1)
+	var moved := page != creator_ruleset and _creator_ruleset_open(page)
+	_stop_creator_settle()
+	if moved:
+		creator_ruleset = page
+		world_index = page
+		creator_selected = -1
+		creator_message = ""
+		creator_message_bad = false
+		_creator_sync_goals()
+		_assign_block_colors()
+		creator_strip_scroll = clampf(creator_strip_scroll, 0.0, _creator_strip_reach(get_viewport_rect().size))
+		_update_music()
+		play_sfx("swipe")
+	if is_equal_approx(creator_scroll, target):
+		creator_scroll = target
 		queue_redraw()
 		return
-	creator_ruleset = wanted
-	world_index = wanted
-	creator_selected = -1
-	creator_message = ""
-	creator_message_bad = false
-	_creator_sync_goals()
-	_assign_block_colors()
-	_update_music()
-	play_sfx("select")
+	var tween := create_tween()
+	tween.tween_method(_set_creator_scroll, creator_scroll, target, WORLD_SWIPE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(_stop_creator_settle)
+	creator_settle_tween = tween
+
+func _set_creator_scroll(value: float) -> void:
+	if not is_equal_approx(value, creator_scroll):
+		creator_scroll_dir = signf(value - creator_scroll)
+	creator_scroll = value
 	queue_redraw()
+
+func _stop_creator_settle() -> void:
+	if creator_settle_tween != null and creator_settle_tween.is_valid():
+		creator_settle_tween.kill()
+	creator_settle_tween = null
+
+## A copy of the draft as it would be under the ruleset of the world at `index` - the goal cars
+## that world wants and the taxi flags only where taxis exist - for the page a swipe is
+## bringing into view. The draft itself is left alone until the swipe settles on that page.
+func _creator_blocks_for(index: int) -> Array:
+	if index == creator_ruleset:
+		return current_blocks
+	var saved_blocks := current_blocks
+	var saved_selected := creator_selected
+	var saved_taxi := creator_taxi
+	var saved_ruleset := creator_ruleset
+	current_blocks = saved_blocks.duplicate(true)
+	creator_ruleset = clampi(index, 0, worlds.size() - 1)
+	_creator_sync_goals()
+	var result := current_blocks
+	current_blocks = saved_blocks
+	creator_selected = saved_selected
+	creator_taxi = saved_taxi
+	creator_ruleset = saved_ruleset
+	return result
 
 ## Makes sure the draft carries exactly the goal cars its ruleset asks for: the red Civic
 ## along the exit row always, plus the blue Civic down the bottom exit column for CROWDED
@@ -3913,208 +4169,417 @@ func _creator_fits(block: Dictionary, anchor_value: int, ignore: int) -> bool:
 func _creator_taxi_allowed() -> bool:
 	return _creator_rule() != PuzzleRules.RULE_CLASSIC
 
-## The piece buttons the selected ruleset offers, in the order they are laid out.
+## The piece cards the selected ruleset offers, in the order they lie along the strip: the
+## three car lengths lying across the board and lying down it, and the taxi's two ways in a
+## world that has taxis.
 func _creator_palette_keys() -> Array:
-	var keys: Array = ["len2", "len3", "len4", "horiz", "vert"]
-	if _creator_taxi_allowed():
-		keys.append("taxi")
+	return _creator_palette_keys_for(_creator_taxi_allowed())
+
+## The piece cards a world with or without taxis offers. A page of the carousel being swiped
+## towards asks for its own world's set, not the one still in use.
+func _creator_palette_keys_for(taxi_allowed: bool) -> Array:
+	var keys: Array = ["len2_h", "len2_v", "len3_h", "len3_v", "len4_h", "len4_v"]
+	if taxi_allowed:
+		keys.append("taxi_h")
+		keys.append("taxi_v")
 	return keys
 
-## The car the brush is set to draw: its length, whether it lies across or down the board, and
-## whether it is a taxi (always the two-cell cab).
-func _creator_brush_block() -> Dictionary:
-	var block := {
-		"row": 0,
-		"col": 0,
-		"length": creator_length,
-		"horizontal": creator_horizontal,
-	}
-	if creator_taxi and _creator_taxi_allowed():
-		block["length"] = 2
-		block["taxi"] = true
-	return block
-
-## Picks up a piece from the palette. A longer car or a taxi takes over the brush in place of
-## whatever it was set to, and any car that was selected is let go.
-func _creator_pick_brush(key: String) -> void:
-	creator_selected = -1
-	_creator_say("")
+## The car a piece card shows: its length in squares, whether it lies across the board or down
+## it, and - for the taxi's cards - that it is a taxi (always the two-cell cab).
+func _creator_model_for(key: String) -> Dictionary:
 	match key:
-		"len2":
-			creator_length = 2
-			creator_taxi = false
-		"len3":
-			creator_length = 3
-			creator_taxi = false
-		"len4":
-			creator_length = 4
-			creator_taxi = false
-		"horiz":
-			creator_horizontal = true
-		"vert":
-			creator_horizontal = false
-		"taxi":
-			creator_taxi = true
-			creator_length = 2
+		"len2_h":
+			return {"length": 2, "horizontal": true}
+		"len2_v":
+			return {"length": 2, "horizontal": false}
+		"len3_h":
+			return {"length": 3, "horizontal": true}
+		"len3_v":
+			return {"length": 3, "horizontal": false}
+		"len4_h":
+			return {"length": 4, "horizontal": true}
+		"len4_v":
+			return {"length": 4, "horizontal": false}
+		"taxi_h":
+			return {"length": 2, "horizontal": true, "taxi": true}
+		"taxi_v":
+			return {"length": 2, "horizontal": false, "taxi": true}
+	return {}
+
+## The colour a piece from the strip wears: one per car length, so the three lengths read apart
+## at a glance, and the taxi's own yellow.
+func _creator_model_color(model: Dictionary) -> String:
+	if bool(model.get("taxi", false)):
+		return TAXI_COLOR
+	return str(CREATOR_LENGTH_COLORS.get(int(model["length"]), "green"))
+
+## Selects a piece model from the strip as the brush. A longer car or a taxi takes over the
+## brush in place of whatever it was set to, and any car that was selected is let go.
+func _creator_pick_brush(key: String) -> void:
+	var model := _creator_model_for(key)
+	if model.is_empty():
+		return
+	creator_selected = -1
+	creator_length = int(model["length"])
+	creator_horizontal = bool(model["horizontal"])
+	creator_taxi = bool(model.get("taxi", false))
+	_creator_say("")
 	play_sfx("press")
 	queue_redraw()
 
-## The anchor nearest the tapped square that sets the car down over it - starting on the square
-## itself and reaching away from the finger, shifting back only when the car would run off the
-## board or into something. -1 when there is no room for it there at all.
-func _creator_anchor_for(block: Dictionary, cell: Vector2i) -> int:
+## The anchor the car in hand would be set down on when held over `cell`: the square the car
+## was taken hold of by - `prefer` squares in from its anchor, 0 for a car that came off the
+## strip - goes under the finger, and the car shifts back only when it would run off the board
+## or into something. A goal car never covers its exit square and stops one square short of
+## it, so a finger over the exit itself reaches back to the last squares the car may stand
+## on. -1 when there is no room for it there at all.
+func _creator_anchor_for(block: Dictionary, cell: Vector2i, prefer := 0) -> int:
 	var length := int(block["length"])
+	var goal := PuzzleRules.is_target(block)
+	var grab := clampi(prefer, 0, length - 1)
 	var at := cell.x if bool(block["horizontal"]) else cell.y
-	for offset in range(length):
-		var anchor_value := at - offset
+	var first := at - grab
+	if goal:
+		first = mini(first, BOARD_SIZE - length - 1)
+	for step in range(length):
+		var anchor_value := first - step
+		if goal and anchor_value > BOARD_SIZE - length - 1:
+			continue
 		if _creator_fits(block, anchor_value, -1):
 			return anchor_value
 	return -1
 
-## Moves the car at `index` to `anchor_value` if it fits there, telling the caller whether it
-## moved. A goal car stops one square short of its exit, since a level cannot start with one
-## of its goal cars already gone.
-func _creator_move_block(index: int, anchor_value: int) -> bool:
-	var block: Dictionary = current_blocks[index]
-	var length := int(block["length"])
-	if anchor_value < 0 or anchor_value + length > BOARD_SIZE:
-		return false
-	if PuzzleRules.is_target(block) and anchor_value > BOARD_SIZE - length - 1:
-		return false
-	if not _creator_fits(block, anchor_value, index):
-		return false
-	PuzzleRules.set_anchor(block, anchor_value)
-	return true
+## The piece of the strip under a touch, or "" for the strip's own edges and the gaps between
+## the pieces. Each piece is touched by its own car, given half the gap round it on top so a
+## narrow one standing up is not hard to take hold of.
+func _creator_strip_card_at(position: Vector2, rects: Dictionary) -> String:
+	var strip: Rect2 = rects["strip"]
+	if not strip.has_point(position):
+		return ""
+	var reach := _creator_strip_cell(strip) * CREATOR_STRIP_GAP * 0.5
+	for key in _creator_palette_keys():
+		if (rects[str(key)] as Rect2).grow(reach).has_point(position):
+			return str(key)
+	return ""
 
-## How far the car at `index` can be pulled back and forward without touching anything, in
-## cells. A goal car stops one square short of its exit.
-func _creator_drag_room(index: int) -> Array:
-	var behind := PuzzleRules.free_run(current_blocks, drag_start_positions, index, -1, {})
-	var ahead := PuzzleRules.free_run(current_blocks, drag_start_positions, index, 1, {})
-	if PuzzleRules.is_target(current_blocks[index]):
-		var last := BOARD_SIZE - int(current_blocks[index]["length"]) - 1
-		ahead = mini(ahead, maxi(0, last - int(drag_start_positions[index])))
-	return [behind, ahead]
+## The square of a car's own grid on the strip: the longest car it shows is four squares, across
+## the board or down it, so the piece gets the plate's inner height over four.
+func _creator_strip_cell(strip: Rect2) -> float:
+	var pad := strip.size.y * CREATOR_STRIP_PAD
+	return (strip.size.y - pad * 2.0) / 4.0
 
-## The preview while a car is held in the creator: it follows the finger along its own lane,
-## but never further than the room it has on the board.
-func _creator_drag(position: Vector2) -> void:
-	var board: Rect2 = _creator_rects(get_viewport_rect().size)["board"]
-	var cell_size := board.size.x / float(BOARD_SIZE)
-	var block: Dictionary = current_blocks[dragging_block]
-	var delta := position.x - pointer_origin.x if bool(block["horizontal"]) else position.y - pointer_origin.y
-	var room := _creator_drag_room(dragging_block)
-	drag_offset = clampf(delta, -float(room[0]) * cell_size, float(room[1]) * cell_size)
+## How many squares a piece takes along the strip: its length lying across the tray, one square
+## wide standing up in it.
+func _creator_model_span(model: Dictionary) -> Vector2:
+	return Vector2(float(model["length"]), 1.0) if bool(model["horizontal"]) else Vector2(1.0, float(model["length"]))
+
+## How far the strip scrolls: its pieces laid out along the plate, each taking only its own
+## length, less the plate's own length. Nothing to scroll once they all fit.
+func _creator_strip_reach(viewport: Vector2) -> float:
+	var strip: Rect2 = _creator_rects(viewport)["strip"]
+	var pad := strip.size.y * CREATOR_STRIP_PAD
+	var cell := _creator_strip_cell(strip)
+	var keys := _creator_palette_keys()
+	var content := cell * CREATOR_STRIP_GAP * float(maxi(0, keys.size() - 1))
+	for key in keys:
+		content += _creator_model_span(_creator_model_for(str(key))).x * cell
+	return maxf(0.0, content + pad * 2.0 - strip.size.x)
+
+func _set_creator_strip_scroll(value: float) -> void:
+	creator_strip_scroll = value
 	queue_redraw()
 
-## Letting go in the creator: a car that was dragged settles into the cell it was pulled to,
-## and anything else is a tap on the board or on one of the controls.
+## A touch on the strip: a sideways drag pulls the cards along, giving a little past either
+## end the way the pages of the world map do, and a pull away from the strip towards the
+## board picks the model under the finger up and carries it.
+func _drag_creator_strip(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	var delta := position - creator_strip_origin
+	if not creator_strip_scrolling:
+		if not creator_strip_press.is_empty() and delta.y < -CREATOR_STRIP_PULL and absf(delta.y) > absf(delta.x):
+			creator_strip_active = false
+			_begin_creator_carry(creator_strip_press, position)
+			return
+		if absf(delta.x) > CREATOR_STRIP_PULL and absf(delta.x) >= absf(delta.y):
+			creator_strip_scrolling = true
+	if not creator_strip_scrolling:
+		return
+	var reach := _creator_strip_reach(viewport)
+	var value := creator_strip_drag - delta.x
+	if value < 0.0:
+		value = -minf(viewport.x * WORLD_OVERSHOOT, -value * 0.3)
+	elif value > reach:
+		value = reach + minf(viewport.x * WORLD_OVERSHOOT, (value - reach) * 0.3)
+	creator_strip_scroll = value
+	queue_redraw()
+
+## Lets go of the strip: a scroll that went past either end slides back inside its reach.
+func _settle_creator_strip() -> void:
+	var reach := _creator_strip_reach(get_viewport_rect().size)
+	var target := clampf(creator_strip_scroll, 0.0, reach)
+	_stop_creator_strip_settle()
+	if is_equal_approx(target, creator_strip_scroll):
+		creator_strip_scroll = target
+		queue_redraw()
+		return
+	var tween := create_tween()
+	tween.tween_method(_set_creator_strip_scroll, creator_strip_scroll, target, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(_stop_creator_strip_settle)
+	creator_strip_settle = tween
+
+func _stop_creator_strip_settle() -> void:
+	if creator_strip_settle != null and creator_strip_settle.is_valid():
+		creator_strip_settle.kill()
+	creator_strip_settle = null
+
+## Leaves the strip: a touch still on it and a scroll tween are both put away.
+func _stop_creator_strip() -> void:
+	creator_strip_active = false
+	creator_strip_press = ""
+	creator_strip_scrolling = false
+	_stop_creator_strip_settle()
+
+## Puts a carried car away without setting it down anywhere, for when the editor leaves the
+## screen by other means than letting go.
+func _stop_creator_carry() -> void:
+	creator_carrying = false
+	creator_carry_block = {}
+	creator_carry_from = -1
+	creator_carry_color = ""
+	creator_carry_grip = Vector2.ZERO
+	creator_carry_grab = 0
+	creator_carry_position = Vector2.ZERO
+	creator_carry_cell = Vector2i(-1, -1)
+	creator_carry_anchor = -1
+	creator_carry_span = Rect2()
+	creator_carry_ghost = Rect2()
+
+## Picks a piece model up out of the strip and carries it under the finger, selecting it as the
+## brush too so the strip keeps it lit while it is in hand.
+func _begin_creator_carry(key: String, position: Vector2) -> void:
+	var model := _creator_model_for(key)
+	if model.is_empty():
+		return
+	_creator_pick_brush(key)
+	creator_carrying = true
+	creator_carry_block = model
+	creator_carry_from = -1
+	creator_carry_color = _creator_model_color(model)
+	creator_carry_grip = Vector2.ZERO
+	creator_carry_grab = 0
+	_move_creator_carry(position)
+
+## Picks a car already on the board up under the finger, the way the strip hands a new one
+## over: it comes off the board so its own squares stop being in the way, keeps the colour it
+## wore, and is carried under the finger - holding it by `position`, so it does not jump - until
+## it is let go. A touch that lets go without moving is only a tap, and `_finish_creator_carry`
+## puts the car straight back and picks it.
+func _creator_lift_block(index: int, position: Vector2) -> void:
+	if index < 0 or index >= current_blocks.size():
+		return
+	var block: Dictionary = current_blocks[index]
+	var viewport := get_viewport_rect().size
+	var board: Rect2 = _creator_rects(viewport)["board"]
+	var cell_size := board.size.x / float(BOARD_SIZE)
+	var middle := _creator_cell_span(board, cell_size, block).get_center()
+	var colour := str(block_colors[index]) if index < block_colors.size() else ""
+	# the square of the car under the finger: it is the square that goes under the finger when
+	# the car is set down again, so the car follows the hand rather than its own middle
+	var grabbed := (position - board.position) / cell_size
+	var length := int(block["length"])
+	var grab := 0
+	if bool(block["horizontal"]):
+		grab = clampi(int(floor(grabbed.x)) - int(block["col"]), 0, length - 1)
+	else:
+		grab = clampi(int(floor(grabbed.y)) - int(block["row"]), 0, length - 1)
+	creator_carrying = true
+	creator_carry_block = block
+	creator_carry_from = index
+	creator_carry_color = colour if not colour.is_empty() else _creator_model_color(block)
+	creator_carry_grip = position - middle
+	creator_carry_grab = grab
+	current_blocks.remove_at(index)
+	# the rest of the traffic keeps the colours it wore while one of its number is in the air
+	if index < block_colors.size():
+		block_colors.remove_at(index)
+	if index < block_shades.size():
+		block_shades.remove_at(index)
+	creator_selected = -1
+	_creator_say("")
+	_move_creator_carry(position)
+
+## The car in hand squared up over `cell` as it would be set down: at the square under the
+## finger, with a goal car kept on its own lane whatever row or column the finger is in.
+func _creator_aimed_block(block: Dictionary, cell: Vector2i) -> Dictionary:
+	var aimed: Dictionary = block.duplicate()
+	aimed["row"] = cell.y
+	aimed["col"] = cell.x
+	if PuzzleRules.is_target(aimed):
+		if bool(aimed["horizontal"]):
+			aimed["row"] = PuzzleRules.EXIT_ROW
+		else:
+			aimed["col"] = PuzzleRules.BOTTOM_EXIT_COL
+	return aimed
+
+## Carries the car in hand to where the finger is: the car itself rides under the finger
+## unsnapped, while the board reads the square under the finger and whether the car would fit
+## with the square it was taken hold of by beneath it - the squares it would snap to when it
+## would, the squares it is over when it would not.
+func _move_creator_carry(position: Vector2) -> void:
+	creator_carry_position = position
+	creator_carry_cell = Vector2i(-1, -1)
+	creator_carry_anchor = -1
+	creator_carry_span = Rect2()
+	var viewport := get_viewport_rect().size
+	var board: Rect2 = _creator_rects(viewport)["board"]
+	var cell_size := board.size.x / float(BOARD_SIZE)
+	# nothing about the car in hand is squared to the grid until it is let go, and the draw of it
+	# is where the finger took hold of it - not the middle - so it follows the hand exactly
+	var held_span := Vector2(float(creator_carry_block["length"]), 1.0) if bool(creator_carry_block["horizontal"]) else Vector2(1.0, float(creator_carry_block["length"]))
+	var ghost_centre := creator_carry_position - creator_carry_grip
+	creator_carry_ghost = Rect2(ghost_centre - held_span * cell_size * 0.5, held_span * cell_size)
+	if not board.has_point(creator_carry_position):
+		queue_redraw()
+		return
+	var offset := (creator_carry_position - board.position) / cell_size
+	var cell := Vector2i(clampi(int(floor(offset.x)), 0, BOARD_SIZE - 1), clampi(int(floor(offset.y)), 0, BOARD_SIZE - 1))
+	creator_carry_cell = cell
+	var probe := _creator_aimed_block(creator_carry_block, cell)
+	var anchor_value := _creator_anchor_for(probe, cell, creator_carry_grab)
+	creator_carry_anchor = anchor_value
+	if anchor_value >= 0:
+		PuzzleRules.set_anchor(probe, anchor_value)
+	else:
+		# no room for it: the car still squares up on the board under the finger, as far in as
+		# it will go, so the squares it cannot have are the ones that show red
+		var length := int(probe["length"])
+		var last := BOARD_SIZE - length - (1 if PuzzleRules.is_target(probe) else 0)
+		var at := cell.x if bool(probe["horizontal"]) else cell.y
+		var want := clampi(at - creator_carry_grab, 0, maxi(0, last))
+		if bool(probe["horizontal"]):
+			probe["col"] = want
+		else:
+			probe["row"] = want
+	creator_carry_span = _creator_cell_span(board, cell_size, probe)
+	queue_redraw()
+
+## The squares a car takes on the board, in screen space.
+func _creator_cell_span(board: Rect2, cell_size: float, block: Dictionary) -> Rect2:
+	var position := Vector2(float(block["col"]), float(block["row"]))
+	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
+	return Rect2(board.position + position * cell_size, span * cell_size)
+
+## Lets go of a carried car at `position`. A car lifted off the board that was only tapped goes
+## straight back where it was and is picked; one carried off the board is taken off the draft.
+## Otherwise the car snaps into the squares it was held over, but only when the finger is over
+## the board and they will take it: a square with no room for it refuses it, and a car that was
+## already on the board goes back where it came from when it cannot land. A car from the strip
+## let go off the board is simply put away.
+func _finish_creator_carry(position: Vector2) -> void:
+	_move_creator_carry(position)
+	var block := creator_carry_block
+	var from := creator_carry_from
+	var cell := creator_carry_cell
+	var anchor_value := creator_carry_anchor
+	creator_carrying = false
+	creator_carry_block = {}
+	creator_carry_from = -1
+	creator_carry_color = ""
+	creator_carry_grip = Vector2.ZERO
+	creator_carry_grab = 0
+	creator_carry_cell = Vector2i(-1, -1)
+	creator_carry_anchor = -1
+	creator_carry_span = Rect2()
+	creator_carry_ghost = Rect2()
+	if from >= 0 and pointer_origin.distance_to(position) < 14.0:
+		# a tap on a car that was already on the board picks it, the way it always did
+		_creator_put_back(block, from)
+		_creator_say("")
+		play_sfx("press")
+		queue_redraw()
+		return
+	if cell.x >= 0 and anchor_value >= 0:
+		var placed := _creator_aimed_block(block, cell)
+		# a piece from the strip is set down in the colour it was picked up in, so the long
+		# four-square van stays the white bus the strip showed instead of taking whatever colour
+		# the board's traffic left free
+		if from < 0 and not PuzzleRules.is_taxi(placed):
+			placed["color"] = _creator_model_color(block)
+		PuzzleRules.set_anchor(placed, anchor_value)
+		current_blocks.append(placed)
+		creator_selected = current_blocks.size() - 1
+		_assign_block_colors()
+		_creator_say("")
+		play_sfx("swipe")
+		queue_redraw()
+		return
+	if from >= 0:
+		if cell.x < 0:
+			# carried off the board: taken off the draft, unless it is a goal car, which
+			# belongs to the ruleset and is only ever slid along its lane
+			if PuzzleRules.is_target(block):
+				_creator_put_back(block, from)
+				_creator_say("GOAL CARS CANNOT BE REMOVED", true)
+			else:
+				creator_selected = -1
+				_assign_block_colors()
+				_creator_say("CAR REMOVED")
+				play_sfx("press")
+			queue_redraw()
+			return
+		_creator_put_back(block, from)
+		_creator_say("NO ROOM THERE", true)
+		queue_redraw()
+		return
+	if cell.x >= 0:
+		_creator_say("NO ROOM THERE", true)
+	queue_redraw()
+
+## Puts a car that was lifted off the board back on the squares it came from, picked again.
+func _creator_put_back(block: Dictionary, from: int) -> void:
+	current_blocks.insert(clampi(from, 0, current_blocks.size()), block)
+	creator_selected = clampi(from, 0, current_blocks.size() - 1)
+	_assign_block_colors()
+
+## Letting go in the creator: a carried car is set down where it was let go, the strip and the
+## pages settle on what a swipe was heading for, and a touch that barely moved is a tap on the
+## board, the strip or one of the controls.
 func _creator_pointer_up(position: Vector2) -> void:
 	if creator_saved_open:
 		if pointer_origin.distance_to(position) < 14.0:
 			_handle_creator_tap(position)
 		return
-	if dragging_block >= 0 and dragging_block < current_blocks.size():
-		var board: Rect2 = _creator_rects(get_viewport_rect().size)["board"]
-		var cell_size := board.size.x / float(BOARD_SIZE)
-		var steps := roundi(drag_offset / cell_size) if pointer_origin.distance_to(position) >= 14.0 else 0
-		if steps != 0 and _creator_move_block(dragging_block, int(drag_start_positions[dragging_block]) + steps):
-			creator_selected = dragging_block
-			_assign_block_colors()
-			_creator_say("")
-			play_sfx("swipe")
-		elif steps != 0:
-			_creator_say("IT DOES NOT FIT THERE", true)
-		else:
-			creator_selected = dragging_block
-			_creator_say("")
-			play_sfx("press")
+	if creator_carrying:
+		_finish_creator_carry(position)
 		return
+	if creator_strip_active:
+		creator_strip_active = false
+		var pressed := creator_strip_press
+		creator_strip_press = ""
+		if creator_strip_scrolling:
+			creator_strip_scrolling = false
+			_settle_creator_strip()
+		elif pointer_origin.distance_to(position) < 14.0 and not pressed.is_empty():
+			_creator_pick_brush(pressed)
+		return
+	_end_creator_swipe(position)
 	if pointer_origin.distance_to(position) < 14.0:
 		_handle_creator_tap(position)
 
-## Tapping the board: on a car it picks that car for ROTATE and DELETE, on an empty square it
-## sets the brush's car down there if it fits.
+## Tapping the board: a square with nothing on it lets the selection go. Cars are picked and
+## moved by touching them, which lifts them off the board (`_creator_lift_block`); new cars
+## are dragged onto the board from the strip of pieces.
 func _creator_tap_board(position: Vector2, board: Rect2) -> void:
-	var cell_size := board.size.x / float(BOARD_SIZE)
-	var offset := (position - board.position) / cell_size
-	var cell := Vector2i(int(floor(offset.x)), int(floor(offset.y)))
-	if cell.x < 0 or cell.y < 0 or cell.x >= BOARD_SIZE or cell.y >= BOARD_SIZE:
-		return
 	var index := _block_at_position(position, board)
 	if index >= 0:
 		creator_selected = index
 		_creator_say("")
 		play_sfx("press")
 		return
-	var block := _creator_brush_block()
-	block["row"] = cell.y
-	block["col"] = cell.x
-	var anchor_value := _creator_anchor_for(block, cell)
-	if anchor_value < 0:
-		_creator_say("NO ROOM THERE", true)
-		return
-	PuzzleRules.set_anchor(block, anchor_value)
-	current_blocks.append(block)
-	creator_selected = current_blocks.size() - 1
-	_assign_block_colors()
-	_creator_say("")
-	play_sfx("swipe")
-
-## Turns the selected car a quarter turn on the square it stands on, when the turned car still
-## fits on the board and clear of the traffic.
-func _creator_rotate() -> void:
-	if creator_selected < 0 or creator_selected >= current_blocks.size():
-		_creator_say("TAP A CAR TO SELECT IT", true)
+	if creator_selected >= 0:
+		creator_selected = -1
+		_creator_say("")
 		queue_redraw()
-		return
-	var block: Dictionary = current_blocks[creator_selected]
-	if PuzzleRules.is_target(block):
-		_creator_say("GOAL CARS STAY ON THEIR LANE", true)
-		queue_redraw()
-		return
-	var turned: Dictionary = block.duplicate()
-	turned["horizontal"] = not bool(block["horizontal"])
-	if not _creator_fits(turned, PuzzleRules.anchor(turned), creator_selected):
-		_creator_say("IT DOES NOT FIT THERE", true)
-		queue_redraw()
-		return
-	current_blocks[creator_selected] = turned
-	_assign_block_colors()
-	_creator_say("")
-	play_sfx("swipe")
-	queue_redraw()
-
-## Takes the selected car off the board. The goal cars belong to the ruleset, so they stay.
-func _creator_delete_selected() -> void:
-	if creator_selected < 0 or creator_selected >= current_blocks.size():
-		_creator_say("TAP A CAR TO SELECT IT", true)
-		queue_redraw()
-		return
-	if PuzzleRules.is_target(current_blocks[creator_selected]):
-		_creator_say("GOAL CARS CANNOT BE REMOVED", true)
-		queue_redraw()
-		return
-	current_blocks.remove_at(creator_selected)
-	creator_selected = -1
-	_assign_block_colors()
-	_creator_say("")
-	play_sfx("press")
-	queue_redraw()
-
-## Back to a clean sheet: the goal cars the ruleset wants, on the squares they start on, and
-## nothing else - ready to be saved as a new level rather than over the one the draft came
-## from.
-func _creator_clear() -> void:
-	creator_selected = -1
-	creator_editing_id = -1
-	creator_name = ""
-	current_blocks.clear()
-	_creator_sync_goals()
-	_assign_block_colors()
-	_creator_say("NEW LEVEL")
-	play_sfx("press")
-	queue_redraw()
 
 ## The name a draft has before the player names it: the name of the saved level it was loaded
 ## from, or the next custom number for a new one.
@@ -4143,13 +4608,22 @@ func _creator_name_from(value: String) -> String:
 			break
 	return kept.strip_edges()
 
+## How many characters the name field itself lets through. On a phone that is none: Android
+## keeps a hidden text box for the keyboard and gives it the name the field opened with, then
+## its own length filter counts that old name as already typed, so the keyboard refuses
+## everything after `limit - existing` characters. The cut is made by
+## `_on_creator_name_changed` on every platform instead, and the field's own limit is left to
+## the desktop where it behaves.
+func _creator_name_field_limit() -> int:
+	return 0 if OS.has_feature("mobile") else CREATOR_NAME_LENGTH
+
 ## The name field the keyboard types into: a bare text field with no box of its own, laid over
 ## the name plate in the header while the name is being edited. Focus opens the on-screen
 ## keyboard on a phone.
 func _build_creator_name_field() -> void:
 	name_field = LineEdit.new()
 	name_field.name = "CreatorName"
-	name_field.max_length = CREATOR_NAME_LENGTH
+	name_field.max_length = _creator_name_field_limit()
 	name_field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_field.select_all_on_focus = true
 	name_field.virtual_keyboard_enabled = true
@@ -4161,9 +4635,36 @@ func _build_creator_name_field() -> void:
 	for colour in ["font_color", "font_selected_color", "font_uneditable_color", "caret_color"]:
 		name_field.add_theme_color_override(colour, Color("#0b2420"))
 	name_field.add_theme_color_override("selection_color", Color("#ffffff", 0.45))
+	name_field.text_changed.connect(_on_creator_name_changed)
 	name_field.text_submitted.connect(_on_creator_name_submitted)
 	name_field.focus_exited.connect(_finish_creator_rename)
 	add_child(name_field)
+
+## Holds the name field to CREATOR_NAME_LENGTH characters as they are typed, keeping the caret
+## where the player was putting it. This is the cut that counts on a phone, where the field's
+## own limit is off (see `_creator_name_field_limit`).
+func _on_creator_name_changed(value: String) -> void:
+	if name_field == null or creator_name_changing or value.length() <= CREATOR_NAME_LENGTH:
+		return
+	var caret := name_field.caret_column
+	creator_name_changing = true
+	name_field.text = value.left(CREATOR_NAME_LENGTH)
+	name_field.caret_column = mini(caret, CREATOR_NAME_LENGTH)
+	creator_name_changing = false
+
+## Lays the name field over the name plate for whatever size the screen is just now.
+func _place_creator_name_field() -> void:
+	var plate: Rect2 = _creator_rects(get_viewport_rect().size)["name"]
+	var inset := plate.size.y * 0.12
+	name_field.position = plate.position + Vector2(inset, 0.0)
+	name_field.size = Vector2(plate.size.x - inset * 2.0, plate.size.y)
+	name_field.add_theme_font_size_override("font_size", int(plate.size.y * 0.42))
+
+## The on-screen keyboard resizes the window when it opens, and with it the name plate the
+## field stands over, so the field follows the plate for as long as it is being typed into.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and creator_renaming:
+		_place_creator_name_field()
 
 ## Starts renaming the draft: the name field is laid over the name plate, filled with the name
 ## the draft has now and given the keyboard's focus.
@@ -4171,11 +4672,7 @@ func _begin_creator_rename() -> void:
 	if name_field == null or creator_renaming:
 		return
 	creator_renaming = true
-	var plate: Rect2 = _creator_rects(get_viewport_rect().size)["name"]
-	var inset := plate.size.y * 0.12
-	name_field.position = plate.position + Vector2(inset, 0.0)
-	name_field.size = Vector2(plate.size.x - inset * 2.0, plate.size.y)
-	name_field.add_theme_font_size_override("font_size", int(plate.size.y * 0.42))
+	_place_creator_name_field()
 	name_field.text = _creator_name()
 	name_field.visible = true
 	name_field.grab_focus()
@@ -4303,8 +4800,9 @@ func _leave_custom_play() -> void:
 	_update_music()
 	queue_redraw()
 
-## What a tap on the creator screen does: the overlay while it is up, the ruleset buttons, the
-## piece palette, the action buttons, or the board itself.
+## What a tap on the creator screen does: the overlay while it is up, the action buttons, or
+## the board itself. The strip of pieces answers its own taps, since a touch there is also the
+## start of a drag of the strip or of a car out of it.
 func _handle_creator_tap(position: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	if creator_saved_open:
@@ -4318,15 +4816,7 @@ func _handle_creator_tap(position: Vector2) -> void:
 	if (rects["name"] as Rect2).has_point(position):
 		_begin_creator_rename()
 		return
-	for index in range(worlds.size()):
-		if (rects["rule%d" % index] as Rect2).has_point(position):
-			_set_creator_ruleset(index)
-			return
-	for key in _creator_palette_keys():
-		if (rects[str(key)] as Rect2).has_point(position):
-			_creator_pick_brush(str(key))
-			return
-	for key in ["rotate", "delete", "clear", "play", "save", "saved"]:
+	for key in ["play", "save", "saved"]:
 		if (rects[str(key)] as Rect2).has_point(position):
 			_creator_action(str(key))
 			return
@@ -4335,12 +4825,6 @@ func _handle_creator_tap(position: Vector2) -> void:
 
 func _creator_action(key: String) -> void:
 	match key:
-		"rotate":
-			_creator_rotate()
-		"delete":
-			_creator_delete_selected()
-		"clear":
-			_creator_clear()
 		"play":
 			_creator_play()
 		"save":
@@ -4387,7 +4871,7 @@ func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
 		var locked := not _creator_ruleset_open(ruleset)
 		if (entry["play"] as Rect2).has_point(position):
 			if locked:
-				creator_saved_message = "%s IS LOCKED" % _creator_rule_label(ruleset)
+				creator_saved_message = "FINISH %s FIRST" % str(worlds[ruleset]["name"])
 				play_sfx("press")
 				queue_redraw()
 				return
@@ -4395,7 +4879,7 @@ func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
 			return
 		if (entry["load"] as Rect2).has_point(position):
 			if locked:
-				creator_saved_message = "%s IS LOCKED" % _creator_rule_label(ruleset)
+				creator_saved_message = "FINISH %s FIRST" % str(worlds[ruleset]["name"])
 				play_sfx("press")
 				queue_redraw()
 				return
@@ -4548,11 +5032,17 @@ func _custom_blocks_from(raw: Variant) -> Array:
 		blocks.append(block)
 	return blocks
 
-## Where everything on the creator screen sits: the back arrow, the level's name plate, the
-## three ruleset buttons, the editing board, the row of piece buttons and the two rows of
-## actions. The board takes whatever room the rows leave it, so it is as big as the screen
-## allows.
-func _creator_rects(viewport: Vector2) -> Dictionary:
+## Where everything on the creator screen sits: the back arrow and the level's name plate at
+## the top, the board under them, and under the board the status line, the strip of pieces,
+## the row of actions - **PLAY**, **SAVE** and **SAVED** - and the page dots at the very foot
+## of the screen. The board takes whatever room the rest leaves it, so it is as big as the
+## screen allows. The top row and the foot keep inside the screen's safe area, clear of a
+## notch above and a home indicator below (`safe_area`). The strip is a plate the length of
+## the board; the piece cards lie along it from its left edge, scrolled by
+## `creator_strip_scroll`, and are cut by its edges where the scroll takes them. `keys` lays
+## the strip out for another page of the carousel than the one in use; empty means the page in
+## use.
+func _creator_rects(viewport: Vector2, keys: Array = []) -> Dictionary:
 	var margin := viewport.x * 0.045
 	var width := viewport.x - margin * 2.0
 	var gap := viewport.x * 0.012
@@ -4562,61 +5052,132 @@ func _creator_rects(viewport: Vector2) -> Dictionary:
 	var name_left := back.end.x + viewport.x * 0.03
 	rects["name"] = Rect2(Vector2(name_left, back.position.y), Vector2(viewport.x - margin - name_left, back.size.y))
 
-	var rules_top := back.end.y + viewport.y * 0.035
-	var rules_height := viewport.y * 0.05
-	var rule_width := (width - gap * 2.0) / 3.0
-	for index in range(worlds.size()):
-		rects["rule%d" % index] = Rect2(Vector2(margin + float(index) * (rule_width + gap), rules_top), Vector2(rule_width, rules_height))
-
-	# the rows of controls stack up from the foot of the screen, and the board takes the room
-	# left between them and the ruleset buttons
-	var bottom := viewport.y - margin
-	var action2_top := bottom - row_height
-	var action1_top := action2_top - gap - row_height
-	var palette_top := action1_top - gap - row_height
+	# the page dots sit at the foot of the screen with the row of three actions just over
+	# them, the strip of pieces over the actions and the status line over the strip
+	var bottom := safe_area(viewport).end.y - margin
+	var dots_height := viewport.y * 0.028
+	var dots_top := bottom - dots_height
+	rects["dots"] = Rect2(Vector2(margin, dots_top), Vector2(width, dots_height))
+	var action_top := dots_top - gap - row_height
+	var action_width := (width - gap * 2.0) / 3.0
+	for slot in range(3):
+		var key: String = ["play", "save", "saved"][slot]
+		rects[key] = Rect2(Vector2(margin + float(slot) * (action_width + gap), action_top), Vector2(action_width, row_height))
+	var strip_height := viewport.y * CREATOR_STRIP_HEIGHT
+	var strip_top := action_top - gap - strip_height
 	var status_height := viewport.y * 0.034
-	var status_top := palette_top - gap - status_height
-	var board_top := rules_top + rules_height + viewport.y * 0.03
-	var board_bottom := status_top - gap
-	var board_size := maxf(minf(width, board_bottom - board_top), 240.0)
-	rects["board"] = Rect2(Vector2((viewport.x - board_size) * 0.5, board_top + maxf(0.0, board_bottom - board_top - board_size) * 0.5), Vector2.ONE * board_size)
+	var status_top := strip_top - gap - status_height
 	rects["status"] = Rect2(Vector2(margin, status_top), Vector2(width, status_height))
 
-	var palette := _creator_palette_keys()
-	var palette_width := (width - gap * float(palette.size() - 1)) / float(palette.size())
-	for slot in range(palette.size()):
-		rects[str(palette[slot])] = Rect2(Vector2(margin + float(slot) * (palette_width + gap), palette_top), Vector2(palette_width, row_height))
+	var board_top := back.end.y + viewport.y * 0.03
+	var board_bottom := status_top - viewport.y * 0.02
+	var board_size := maxf(minf(width, board_bottom - board_top), 240.0)
+	var board := Rect2(Vector2((viewport.x - board_size) * 0.5, board_top + maxf(0.0, board_bottom - board_top - board_size) * 0.5), Vector2.ONE * board_size)
+	rects["board"] = board
 
-	var action_width := (width - gap * 2.0) / 3.0
-	var rows: Array = [["rotate", "delete", "clear"], ["play", "save", "saved"]]
-	for row in range(rows.size()):
-		var top := action1_top if row == 0 else action2_top
-		for slot in range(3):
-			rects[str(rows[row][slot])] = Rect2(Vector2(margin + float(slot) * (action_width + gap), top), Vector2(action_width, row_height))
+	# the strip is a plate the length of the board, so no piece ever scrolls out past the
+	# board's own edges: each piece takes only the room it needs along the inside of it, with a
+	# gap of its own grid between it and the next, and the row is centred while it all fits
+	var strip := Rect2(Vector2(board.position.x, strip_top), Vector2(board.size.x, strip_height))
+	rects["strip"] = strip
+	var pad := strip.size.y * CREATOR_STRIP_PAD
+	var cell := _creator_strip_cell(strip)
+	var spacing := cell * CREATOR_STRIP_GAP
+	var palette: Array = keys if not keys.is_empty() else _creator_palette_keys()
+	var content := spacing * float(maxi(0, palette.size() - 1))
+	for key in palette:
+		content += _creator_model_span(_creator_model_for(str(key))).x * cell
+	var cursor := strip.position.x + maxf(pad, (strip.size.x - content) * 0.5) - creator_strip_scroll
+	var middle := strip.get_center().y
+	for key in palette:
+		var size: Vector2 = _creator_model_span(_creator_model_for(str(key))) * cell
+		rects[str(key)] = Rect2(Vector2(cursor, middle - size.y * 0.5), size)
+		cursor += size.x + spacing
 	return rects
 
-## The creator screen: the draft on the board in the ruleset's own world - its ground, its
-## road, its goal lanes and its cars - with the ruleset buttons above and the piece brush and
-## actions below.
+## The creator screen is a carousel of pages, one per world the draft may be built for: the
+## page in use and any finished neighbour a swipe is bringing in (or carrying out) slide past
+## each other, each in its own world's clothes. A world that has not been finished has no page
+## at all, so a swipe toward it drags the page a sliver and springs back. A car in hand rides
+## over everything, and the page dots and the saved-levels card stand still over the carousel.
 func _draw_creator(viewport: Vector2) -> void:
-	var rects := _creator_rects(viewport)
+	for index in range(worlds.size()):
+		if not _creator_ruleset_open(index):
+			continue
+		var offset := (float(index) - creator_scroll) * viewport.x
+		if absf(offset) >= viewport.x:
+			continue
+		_draw_creator_page(index, viewport, offset)
+	if creator_carrying:
+		_draw_creator_carry(viewport)
+	_draw_creator_dots(viewport)
+	if creator_saved_open:
+		_draw_creator_saved(viewport)
+
+## One world's page of the creator, drawn `offset` pixels across from the middle of the
+## screen. A page that is not the one in use is a preview of what the draft would become under
+## that world's rules (`_creator_blocks_for`), dressed in that world's own look and palette.
+func _draw_creator_page(index: int, viewport: Vector2, offset: float) -> void:
+	var active := index == creator_ruleset
+	var saved_world := world_index
+	var saved_blocks := current_blocks
+	# the preview's colours are built in place, so the page in use needs its own copy kept
+	var saved_colors := block_colors.duplicate()
+	var saved_shades := block_shades.duplicate()
+	world_index = index
+	if not active:
+		current_blocks = _creator_blocks_for(index)
+		_assign_block_colors()
+	var keys := _creator_palette_keys_for(rule() != PuzzleRules.RULE_CLASSIC)
+	var rects := _creator_rects(viewport, keys)
 	var board: Rect2 = rects["board"]
 	var cell_size := board.size.x / float(BOARD_SIZE)
-	_draw_play_ground(viewport, board, cell_size)
-	# the lanes stop at the edge of the board here: the game runs them out of the screen, but
-	# the editor has controls all round the board that they would run across
+	draw_set_transform(Vector2(offset, 0.0), 0.0, Vector2.ONE)
+	# the page's ground and lanes stop at the edges of the page itself: the game runs them out
+	# to the screen, but a page of the carousel owns only its own strip of the screen, with
+	# another page either side of it while they slide
+	_draw_play_ground(viewport, board, cell_size, true)
 	_draw_road(board, cell_size, true)
 	_draw_play_props(board, cell_size)
 	for block_index in range(current_blocks.size()):
 		_draw_block(board, cell_size, block_index, current_blocks[block_index])
-	_draw_creator_selection(board, cell_size)
+	if active:
+		_draw_creator_selection(board, cell_size)
 	_draw_creator_header(rects)
-	_draw_creator_rules(rects)
-	_draw_creator_status(viewport, rects)
-	_draw_creator_palette(rects)
 	_draw_creator_actions(rects)
-	if creator_saved_open:
-		_draw_creator_saved(viewport)
+	_draw_creator_status(viewport, rects, creator_message if active else "", active and creator_message_bad)
+	_draw_creator_palette(rects, keys)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	current_blocks = saved_blocks
+	block_colors = saved_colors
+	block_shades = saved_shades
+	world_index = saved_world
+
+## The page dots, in the map's own ink so they read against the world's ground, standing still
+## at the foot of the screen while the pages slide underneath.
+func _draw_creator_dots(viewport: Vector2) -> void:
+	var dots: Rect2 = _creator_rects(viewport)["dots"]
+	_draw_page_dots(viewport, worlds.size(), creator_scroll, creator_scroll_dir, dots.get_center().y, Color(CITY_INK, 0.3), CITY_INK)
+
+## The car in hand while it is carried out of the strip: the car rides fluidly under the
+## finger, unsnapped, all the way until it is let go, while the squares it would snap onto are
+## lit on the board - green where the board will take it, red where it will not.
+func _draw_creator_carry(viewport: Vector2) -> void:
+	var block := creator_carry_block
+	if block.is_empty():
+		return
+	var board: Rect2 = _creator_rects(viewport)["board"]
+	var cell_size := board.size.x / float(BOARD_SIZE)
+	var over_board := creator_carry_cell.x >= 0
+	var legal := over_board and creator_carry_anchor >= 0
+	var lit := creator_carry_span.grow(-cell_size * 0.04)
+	if over_board:
+		draw_rect(lit, Color(ACCENT, 0.36) if legal else Color("#e0524a", 0.32))
+	var colour := creator_carry_color if not creator_carry_color.is_empty() else _creator_model_color(block)
+	_draw_creator_model(creator_carry_ghost, block, colour, 0.9)
+	# the frame goes over the car, so the squares it would snap to stay lit all round it
+	if over_board:
+		draw_rect(lit, Color("#ffffff", 0.95) if legal else Color("#ffb3ad", 0.95), false, maxf(2.0, cell_size * 0.06))
 
 ## The car the editor's actions would act on, ringed in white and teal so it is clear what
 ## ROTATE and DELETE are about.
@@ -4626,10 +5187,7 @@ func _draw_creator_selection(board: Rect2, cell_size: float) -> void:
 	var block: Dictionary = current_blocks[creator_selected]
 	var position := Vector2(float(block["col"]), float(block["row"]))
 	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
-	var held := Vector2.ZERO
-	if creator_selected == dragging_block and not is_zero_approx(drag_offset):
-		held = Vector2(drag_offset, 0.0) if bool(block["horizontal"]) else Vector2(0.0, drag_offset)
-	var rect := Rect2(board.position + position * cell_size + held, span * cell_size)
+	var rect := Rect2(board.position + position * cell_size, span * cell_size)
 	draw_rect(rect.grow(-cell_size * 0.06), Color("#ffffff", 0.95), false, maxf(2.0, cell_size * 0.05))
 	draw_rect(rect.grow(-cell_size * 0.14), Color("#53ddbf", 0.9), false, maxf(1.5, cell_size * 0.025))
 
@@ -4648,97 +5206,71 @@ func _draw_creator_header(rects: Dictionary) -> void:
 	_draw_road_button(plate)
 	_draw_pixel_text_in(_creator_name(), plate, _play_ink())
 
-## The three rulesets, by the name of the world whose rules they are. The one in use carries
-## the accent colour, so it is plain which world's rules, look and music the draft is under. A
-## ruleset whose world is still locked wears a padlock instead of being offered.
-func _draw_creator_rules(rects: Dictionary) -> void:
-	for index in range(worlds.size()):
-		var rect: Rect2 = rects["rule%d" % index]
-		var label := _creator_rule_label(index)
-		if index == creator_ruleset:
-			_draw_road_button(rect, ACCENT, ACCENT.darkened(0.45))
-			_draw_pixel_text_in(label, rect, Color("#0b2420"))
-			continue
-		_draw_road_button(rect)
-		if not _creator_ruleset_open(index):
-			var ink := Color(_play_ink(), 0.55)
-			var lock := Rect2(Vector2(rect.position.x + rect.size.x * 0.12, rect.get_center().y - rect.size.y * 0.3), Vector2(rect.size.y * 0.6, rect.size.y * 0.6))
-			_draw_pixel_icon(LOCK_ICON, lock, ink, 0.8)
-			var label_rect := Rect2(Vector2(rect.position.x + rect.size.x * 0.3, rect.position.y), Vector2(rect.size.x * 0.62, rect.size.y))
-			_draw_pixel_text_in(label, label_rect, ink)
-			continue
-		_draw_pixel_text_in(label, rect, _play_ink())
-
 ## What the editor is telling the player: how to use it, or why the last thing they tried did
-## not happen.
-func _draw_creator_status(viewport: Vector2, rects: Dictionary) -> void:
+## not happen. A page only being previewed says nothing of the page in use's messages.
+func _draw_creator_status(viewport: Vector2, rects: Dictionary, message: String, bad: bool) -> void:
 	var rect: Rect2 = rects["status"]
-	var message := creator_message if not creator_message.is_empty() else "TAP A SQUARE TO PLACE - TAP A CAR TO SELECT"
-	var pixel := _pixel_fit(message, viewport.x * 0.0062, rect.size.x)
-	var colour := Color("#7a1b1b") if creator_message_bad else CITY_INK
-	_draw_pixel_text_at_centre(message, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, colour)
+	var text := message if not message.is_empty() else "DRAG A CAR ONTO THE BOARD - DRAG IT OFF TO REMOVE IT"
+	var pixel := _pixel_fit(text, viewport.x * 0.0062, rect.size.x)
+	var colour := Color("#7a1b1b") if bad and not message.is_empty() else CITY_INK
+	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, colour)
 
-## The piece palette: the length of the car, the way it lies, and - in a world with taxis -
-## the taxi itself, with the brush in hand picked out in the accent colour.
-func _draw_creator_palette(rects: Dictionary) -> void:
-	for key in _creator_palette_keys():
+## The strip of pieces along the foot of the creator: one plate the length of the board with a
+## card per car model along it - the three lengths lying across the board and lying down it,
+## and the taxi's two ways in a world that has taxis - each drawn as the car itself, with the
+## model in hand picked out in the accent colour. The models need no buttons of their own: the
+## plate is the border round the whole strip, and its edge cuts off the cards scrolling out of
+## it rather than letting them spill over the grass.
+func _draw_creator_palette(rects: Dictionary, keys: Array) -> void:
+	var strip: Rect2 = rects["strip"]
+	_draw_road_surface(strip, strip.size.y * 0.3, maxf(2.0, strip.size.y * 0.07))
+	var inside := strip.grow(-maxf(2.0, strip.size.y * 0.07))
+	var cell := _creator_strip_cell(strip)
+	for key in keys:
 		var name := str(key)
-		var rect: Rect2 = rects[name]
-		var label := _creator_palette_label(name)
-		if _creator_brush_active(name):
-			_draw_road_button(rect, ACCENT, ACCENT.darkened(0.45))
-			_draw_pixel_text_in(label, rect, Color("#0b2420"))
+		var model_rect: Rect2 = rects[name]
+		if not model_rect.intersects(inside):
 			continue
-		_draw_road_button(rect)
-		_draw_pixel_text_in(label, rect, _play_ink())
+		var model := _creator_model_for(name)
+		if model.is_empty():
+			continue
+		if _creator_brush_active(name):
+			var lit := model_rect.grow(cell * 0.22).intersection(inside)
+			if lit.size.x > 1.0 and lit.size.y > 1.0:
+				draw_colored_polygon(_rounded_rect_points(lit, minf(lit.size.x, lit.size.y) * 0.28), ACCENT)
+		_draw_creator_model(model_rect, model, _creator_model_color(model), 1.0, inside)
 
-## What a piece button is called: the three car lengths by their length in squares, the two
-## ways a car can lie by the first letter of each, and the taxi by its name. A taxi is always
-## two squares long, so the two-length button stays lit while the taxi is in hand.
-func _creator_palette_label(key: String) -> String:
-	match key:
-		"len2":
-			return "2"
-		"len3":
-			return "3"
-		"len4":
-			return "4"
-		"horiz":
-			return "H"
-		"vert":
-			return "V"
-		"taxi":
-			return "TAXI"
-	return ""
+## One car drawn for the editor - a piece on the strip or the car in hand - from the sprite of
+## its kind, way round and colour, without the board's own blocks behind it. Given `clip`, the
+## part of the car outside it is left out rather than drawn: a model half scrolled out of the
+## strip is cut off at the plate's edge, not squashed to fit inside it.
+func _draw_creator_model(cell: Rect2, block: Dictionary, color: String, alpha: float, clip := Rect2()) -> void:
+	var texture: Texture2D = vehicle_textures.get(_vehicle_key_for(block, color))
+	var pad := Vector2.ONE * VEHICLE_INSET
+	var whole := Rect2(cell.position + pad, cell.size - pad * 2.0)
+	var cropping := clip.size.x > 0.0 and clip.size.y > 0.0 and not clip.encloses(whole)
+	var face := whole.intersection(clip) if cropping else whole
+	if face.size.x <= 0.0 or face.size.y <= 0.0:
+		return
+	if texture == null:
+		draw_rect(face, Color("#8fb7d6", alpha))
+		return
+	if cropping:
+		var source := Vector2(float(texture.get_width()), float(texture.get_height()))
+		var from := (face.position - whole.position) / whole.size * source
+		draw_texture_rect_region(texture, face, Rect2(from, face.size / whole.size * source), Color(1.0, 1.0, 1.0, alpha))
+		return
+	draw_texture_rect(texture, face, false, Color(1.0, 1.0, 1.0, alpha))
 
+## Whether the brush the strip has selected is the model that card shows.
 func _creator_brush_active(key: String) -> bool:
-	match key:
-		"len2":
-			return creator_length == 2
-		"len3":
-			return creator_length == 3
-		"len4":
-			return creator_length == 4
-		"horiz":
-			return creator_horizontal
-		"vert":
-			return not creator_horizontal
-		"taxi":
-			return creator_taxi
-	return false
+	var model := _creator_model_for(key)
+	if model.is_empty():
+		return false
+	return int(model["length"]) == creator_length and bool(model["horizontal"]) == creator_horizontal and bool(model.get("taxi", false)) == creator_taxi
 
-## The two rows of actions: what ROTATE and DELETE can do to the selected car beside CLEAR,
-## then PLAY, SAVE and the saved-levels card.
+## The row of actions under the board: PLAY, SAVE and the saved-levels card.
 func _draw_creator_actions(rects: Dictionary) -> void:
-	var armed := creator_selected >= 0 and creator_selected < current_blocks.size()
-	for key in ["rotate", "delete", "clear"]:
-		var name := str(key)
-		var rect: Rect2 = rects[name]
-		_draw_road_button(rect)
-		var ink := _play_ink()
-		if name != "clear" and not armed:
-			ink = Color(ink, 0.32)
-		_draw_pixel_text_in(name.to_upper(), rect, ink)
 	var play: Rect2 = rects["play"]
 	_draw_road_button(play, Color("#3f7fbf"), Color("#8fc4f5"))
 	_draw_pixel_text_in("PLAY", play, Color("#0c1c2c"))
@@ -4905,16 +5437,35 @@ func _pointer_down(position: Vector2) -> void:
 			return
 		if creator_saved_open:
 			return
-		var board: Rect2 = _creator_rects(get_viewport_rect().size)["board"]
+		# a page turn already under way lands first, as on the world map, so a touch during
+		# it cannot drag the pages back the way they came
+		if creator_settle_tween != null and creator_settle_tween.is_valid():
+			_stop_creator_settle()
+			creator_scroll = float(creator_ruleset)
+		_stop_creator_strip_settle()
+		creator_drag_start = creator_scroll
+		var rects := _creator_rects(get_viewport_rect().size)
+		creator_strip_active = false
+		creator_strip_press = ""
+		if (rects["strip"] as Rect2).has_point(position):
+			# a touch on the strip of pieces drags the strip along, pulls a model out of it, or
+			# - a tap - selects one; the board and the pages wait until it is let go
+			creator_strip_active = true
+			creator_strip_press = _creator_strip_card_at(position, rects)
+			creator_strip_origin = position
+			creator_strip_drag = creator_strip_scroll
+			creator_strip_scrolling = false
+			return
+		var board: Rect2 = rects["board"]
 		if not board.has_point(position):
+			# anywhere off the board - the name plate, the actions, the status, the margins -
+			# is a swipe or a tap, not a pickup of a car
 			return
 		var grabbed := _block_at_position(position, board)
 		if grabbed < 0:
 			return
-		dragging_block = grabbed
-		drag_offset = 0.0
-		drag_start_positions = PuzzleRules.start_positions(current_blocks)
-		drag_delivered.clear()
+		# a car already on the board is picked up the way a model is pulled from the strip
+		_creator_lift_block(grabbed, position)
 		return
 	if screen != "game" or won or clearing or entering or _moves_exhausted():
 		return
@@ -4941,8 +5492,14 @@ func _pointer_move(position: Vector2) -> void:
 			_drag_level(position)
 		return
 	if screen == "creator":
-		if pointer_active and dragging_block >= 0 and dragging_block < current_blocks.size():
-			_creator_drag(position)
+		if not pointer_active or creator_saved_open:
+			return
+		if creator_carrying:
+			_move_creator_carry(position)
+		elif creator_strip_active:
+			_drag_creator_strip(position)
+		else:
+			_drag_creator(position)
 		return
 	if dragging_block < 0 or won:
 		return
@@ -5106,6 +5663,9 @@ func _drive_taxi(index: int, sign: int) -> bool:
 	if target == anchor:
 		return false
 	play_sfx("swipe")
+	# a taxi is driven down its lane and past the traffic like a car pulling away, so it takes
+	# the car's own drive sound along with the swipe
+	play_car_sfx("drive")
 	move_history.append({"from": {index: anchor}, "delivered": delivered.duplicate()})
 	PuzzleRules.set_anchor(block, target)
 	_play_undo(positions, TAXI_TIME)
@@ -5146,11 +5706,12 @@ func _handle_tap(position: Vector2) -> void:
 	if settings_open:
 		_handle_settings_tap(position, viewport)
 		return
-	if settings_available() and _settings_button_rect(viewport).has_point(position):
+	if settings_available() and settings_button_rect(viewport).has_point(position):
 		open_settings()
 		return
 	if screen == "worlds":
-		if creator_button_rect(viewport).has_point(position):
+		# the pill belongs to this world's page, so only a finished world answers to it
+		if _creator_ruleset_open(world_index) and creator_button_rect(viewport).has_point(position):
 			open_creator()
 			return
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
