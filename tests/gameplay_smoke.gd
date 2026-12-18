@@ -47,6 +47,7 @@ func _process(_delta: float) -> bool:
 	_check_world_gates(scene, worlds)
 	_check_level_map(scene)
 	_check_paging(scene, worlds)
+	_check_level_reveal(scene)
 
 	for world_index in range(worlds.size()):
 		_play_world(scene, world_index, worlds)
@@ -325,6 +326,48 @@ func _check_win_popup(scene: Control) -> void:
 	_settle_animations(scene)
 	_check(scene.won and scene.earned_stars == 3, "a perfect run wins with three stars (%d)" % scene.earned_stars)
 
+	# the card deals its stars one after another and the verdict fades in once they have landed
+	_check(scene.win_verdict_text() == "PERFECT!", "a three-star run reads PERFECT! (%s)" % scene.win_verdict_text())
+	_check(scene.win_reveal_tween != null and is_zero_approx(scene.win_reveal_clock), "the card's reveal starts when the level clears")
+	scene._stop_win_reveal()
+	scene.win_reveal_clock = 0.0
+	_check(is_zero_approx(scene._win_star_scale(0)) and is_zero_approx(scene._win_star_scale(2)) and is_zero_approx(scene._win_text_alpha()), "no star or verdict is up the instant the card appears")
+	scene.win_reveal_clock = scene.WIN_STAR_DELAY + 0.01
+	_check(scene._win_star_scale(0) > 0.0 and is_zero_approx(scene._win_star_scale(1)) and is_zero_approx(scene._win_star_scale(2)), "the first star pops in on its own")
+	scene.win_reveal_clock = scene.WIN_STAR_DELAY + scene.WIN_STAR_STAGGER + 0.01
+	_check(scene._win_star_scale(1) > 0.0 and is_zero_approx(scene._win_star_scale(2)), "then the second follows it")
+	var stars_landed: float = scene.WIN_STAR_DELAY + 2.0 * scene.WIN_STAR_STAGGER + scene.WIN_STAR_POP_TIME
+	scene.win_reveal_clock = stars_landed - 0.01
+	_check(is_zero_approx(scene._win_text_alpha()), "the verdict waits until the last star has landed (%s)" % scene.win_verdict_text())
+	scene.win_reveal_clock = stars_landed + 0.01
+	_check(scene._win_star_scale(2) > 0.9 and scene._win_text_alpha() > 0.0 and scene._win_text_alpha() < 1.0, "and then fades in")
+	scene.win_reveal_clock = scene._win_reveal_time()
+	_check(is_equal_approx(scene._win_star_scale(2), 1.0) and is_equal_approx(scene._win_text_alpha(), 1.0), "until the stars and the verdict are fully shown")
+	scene._restart_win_reveal()
+	scene.win_reveal_tween.custom_step(scene._win_reveal_time() + 0.1)
+	_check(scene.win_reveal_tween == null and is_equal_approx(scene._win_text_alpha(), 1.0), "the reveal plays out on its own clock and tidies up after itself")
+
+	# one or two stars read NICE! with the moves played against the par
+	var saved_stars: int = scene.earned_stars
+	var saved_history: Array = scene.move_history.duplicate()
+	var par: int = scene.par_of(scene.level_index)
+	scene.earned_stars = 2
+	scene.move_history.append({})
+	_check(scene.win_verdict_text() == "NICE! (%d/%d)" % [par + 1, par], "a two-star run says NICE! with its moves and the par (%s)" % scene.win_verdict_text())
+	scene.earned_stars = 1
+	scene.move_history.append({})
+	_check(scene.win_verdict_text() == "NICE! (%d/%d)" % [par + 2, par], "and so does a one-star run (%s)" % scene.win_verdict_text())
+	scene.move_history = saved_history
+	scene.earned_stars = saved_stars
+	scene.custom_play = true
+	scene.custom_par = 0
+	scene.earned_stars = 0
+	_check(scene.win_verdict_text() == "NICE!", "a test run with no par of its own still says NICE! (%s)" % scene.win_verdict_text())
+	scene.custom_play = false
+	scene.custom_par = 0
+	scene.earned_stars = saved_stars
+	scene.win_reveal_clock = 1000000.0
+
 	var replay_center: Vector2 = buttons["replay"].get_center()
 	scene.car_sfx_last = ""
 	scene._pointer_down(replay_center)
@@ -543,6 +586,14 @@ func _check_level_map(scene: Control) -> void:
 		if slot > 0:
 			_check(not rect.intersects(previous), "level boxes %d and %d do not overlap" % [slot, slot + 1])
 		previous = rect
+	# the header stands on a dark shade that fades out down the page, so its white lettering
+	# reads against whatever buildings show through behind it
+	var shade: ImageTexture = scene._level_shade_texture()
+	var shade_image: Image = shade.get_image()
+	_check(shade_image.get_height() == scene.WORLD_SHADE_STEPS, "the level header's shade is a ramp of %d rows (%d)" % [scene.WORLD_SHADE_STEPS, shade_image.get_height()])
+	_check(shade_image.get_pixel(0, 0).a >= 0.8, "darkest at the very top of the screen (%.2f)" % shade_image.get_pixel(0, 0).a)
+	_check(shade_image.get_pixel(0, scene.WORLD_SHADE_STEPS - 1).a <= 0.01, "and fading to nothing at its foot (%.2f)" % shade_image.get_pixel(0, scene.WORLD_SHADE_STEPS - 1).a)
+	_check(scene._world_shade_texture().get_image().get_pixel(0, 0).a < shade_image.get_pixel(0, 0).a, "the level header's shade is deeper than the world select's top ramp")
 	scene.screen = "worlds"
 
 func _check_paging(scene: Control, worlds: Array) -> void:
@@ -634,6 +685,112 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_check(scene.page_count() == 10, "50 dual levels paginate into 10 pages (%d)" % scene.page_count())
 	scene.screen = "worlds"
 
+## Reaching a page of the level select reveals it: every completed level shows its number
+## first, then flips over to its stars one after another, the lowest level leading. The page
+## stays revealed only once the last of its stops has turned.
+func _check_level_reveal(scene: Control) -> void:
+	scene.screen = "worlds"
+	scene._show_world(0)
+	var world_id := str(scene.world()["id"])
+	var saved_stars: Dictionary = scene.level_stars.duplicate()
+	var saved_unlocked: Dictionary = scene.world_unlocked.duplicate()
+	var playtest: bool = scene.playtest_unlock_all
+	scene.playtest_unlock_all = true
+	scene.world_unlocked[world_id] = 1
+	scene.level_stars.clear()
+	# on the first page levels 2, 3 and 5 are completed and levels 1 and 4 are not; level 6 is
+	# the first stop of the page after
+	scene.level_stars["%s/1" % world_id] = 2
+	scene.level_stars["%s/2" % world_id] = 3
+	scene.level_stars["%s/4" % world_id] = 1
+	scene.level_stars["%s/5" % world_id] = 3
+
+	# opening the level select from the world map starts the reveal of the page it opens on
+	_tap_world_card(scene, 0)
+	_check(scene.screen == "levels" and scene.level_page == 0, "the world map opens the level select on the player's page")
+	_check(scene.level_flip_tween != null and is_zero_approx(scene.level_flip_clock), "and the page starts revealing itself")
+	_check(is_zero_approx(scene._level_stop_flip(0, 1)) and is_zero_approx(scene._level_stop_flip(0, 2)) and is_zero_approx(scene._level_stop_flip(0, 4)), "every completed stop shows its number first")
+	_check(is_equal_approx(scene._level_stop_flip(0, 0), 1.0), "a stop with no stars yet is left out of the reveal")
+	var total: float = scene._level_reveal_time()
+	_check(is_equal_approx(total, scene.LEVEL_FLIP_DELAY + 2.0 * scene.LEVEL_FLIP_STAGGER + scene.LEVEL_FLIP_TIME), "the reveal runs through every completed stop in turn (%.2f)" % total)
+
+	# the lowest completed level turns first, each one after the one below it has started
+	scene._stop_level_reveal()
+	scene.level_flip_clock = scene.LEVEL_FLIP_DELAY + 0.01
+	_check(scene._level_stop_flip(0, 1) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 2)) and is_zero_approx(scene._level_stop_flip(0, 4)), "the lowest completed level turns over first")
+	scene.level_flip_clock = scene.LEVEL_FLIP_DELAY + scene.LEVEL_FLIP_STAGGER * 1.5
+	_check(scene._level_stop_flip(0, 1) > scene._level_stop_flip(0, 2) and scene._level_stop_flip(0, 2) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 4)), "and the next level follows once the one before has started")
+	scene.level_flip_clock = total
+	_check(is_equal_approx(scene._level_stop_flip(0, 1), 1.0) and is_equal_approx(scene._level_stop_flip(0, 2), 1.0) and is_equal_approx(scene._level_stop_flip(0, 4), 1.0), "until every completed stop stands as its stars")
+	_check(is_equal_approx(scene._level_stop_flip(1, 0), 1.0), "only the page on show reveals itself")
+
+	# the reveal plays out on its own clock and tidies up once the last stop has turned
+	scene._restart_level_reveal()
+	scene.level_flip_tween.custom_step(scene.LEVEL_FLIP_DELAY + 0.02)
+	_check(scene.level_flip_clock > scene.LEVEL_FLIP_DELAY and scene._level_stop_flip(0, 1) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 2)), "the reveal plays out on its own clock")
+	scene.level_flip_tween.custom_step(total)
+	_check(scene.level_flip_tween == null and is_equal_approx(scene._level_stop_flip(0, 4), 1.0), "and is done once the last stop has turned")
+
+	# turning to another page reveals that page in turn
+	scene._set_level_page(1)
+	_check(scene.level_page == 1 and scene.level_flip_tween != null and is_zero_approx(scene._level_stop_flip(1, 0)), "a page turned to reveals itself too")
+	scene._finish_level_reveal()
+	scene._settle_street_car()
+
+	# the next level up - unlocked but not completed - has its border drawn in clockwise, from
+	# the top middle round to the top middle again; its number stays plain
+	scene._stop_level_reveal()
+	scene.playtest_unlock_all = false
+	scene.world_unlocked[world_id] = 3
+	scene.level_stars.clear()
+	scene.level_stars["%s/0" % world_id] = 2
+	scene.level_stars["%s/1" % world_id] = 3
+	scene.screen = "levels"
+	scene._show_page(0)
+	scene._restart_level_reveal()
+	_check(scene._level_stop_active(2) and not scene._level_stop_active(1), "the next level up is the one unlocked and not completed")
+	_check(is_equal_approx(scene._level_stop_flip(0, 2), 1.0), "the next level up does not flip to stars")
+	var turn: float = scene._level_stop_turn(0, 2)
+	_check(is_equal_approx(turn, scene.LEVEL_FLIP_DELAY + 2.0 * scene.LEVEL_FLIP_STAGGER), "the next level up takes its turn after the completed levels (%.2f)" % turn)
+	_check(is_equal_approx(scene._level_reveal_time(), turn + scene.LEVEL_NEXT_BORDER_TIME), "the reveal runs on until the active level's border is done (%.2f)" % scene._level_reveal_time())
+	scene._stop_level_reveal()
+	scene.level_flip_clock = turn - 0.01
+	_check(is_zero_approx(scene._level_next_border(0, 2)), "its border waits for its turn")
+	scene.level_flip_clock = turn + 0.01
+	_check(scene._level_next_border(0, 2) > 0.0 and scene._level_next_border(0, 2) < 1.0, "then starts being coloured in")
+	scene.level_flip_clock = turn + scene.LEVEL_NEXT_BORDER_TIME
+	_check(is_equal_approx(scene._level_next_border(0, 2), 1.0), "until it has gone all the way round")
+	# the border is red in world 1, whose dirt lane is near gold already, and gold elsewhere
+	scene.world_index = 0
+	var village_border: Color = scene._level_next_border_colour()
+	scene.world_index = 1
+	var town_border: Color = scene._level_next_border_colour()
+	scene.world_index = 2
+	var city_border: Color = scene._level_next_border_colour()
+	scene.world_index = 0
+	_check(village_border == scene.CLOSE_RED, "the active level's border is red in world 1 (%s)" % str(village_border))
+	_check(town_border == scene.STAR and city_border == scene.STAR, "and gold in worlds 2 and 3 (%s, %s)" % [str(town_border), str(city_border)])
+	# the border's path starts at the top middle, runs clockwise and ends back at the top middle
+	var card := Rect2(100.0, 60.0, 120.0, 120.0)
+	var ring: PackedVector2Array = scene._rounded_rect_ring(card.grow(-4.5), 24.0 - 4.5)
+	var top_middle := Vector2(card.get_center().x, card.position.y + 4.5)
+	var right_middle := Vector2(card.end.x - 4.5, card.get_center().y)
+	var bottom_middle := Vector2(card.get_center().x, card.end.y - 4.5)
+	_check(ring[0].distance_to(top_middle) < 0.05 and ring[ring.size() - 1].distance_to(top_middle) < 0.05, "the border path starts and finishes at the top middle")
+	var quarter: PackedVector2Array = scene._ring_prefix(ring, 0.25)
+	_check(quarter[quarter.size() - 1].distance_to(right_middle) < 0.05, "a quarter of the way round is the right middle, so the paint runs clockwise")
+	var half_way: PackedVector2Array = scene._ring_prefix(ring, 0.5)
+	_check(half_way[half_way.size() - 1].distance_to(bottom_middle) < 0.05, "half way round the border reaches the bottom middle")
+	scene._finish_level_reveal()
+
+	scene.level_stars = saved_stars
+	scene.world_unlocked = saved_unlocked
+	scene.playtest_unlock_all = playtest
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene._show_page(0)
+	scene.level_flip_clock = 1000000.0
+
 func _check_persistence(scene: Control, worlds: Array) -> void:
 	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "progress is written")
 	_check(scene.total_stars() > 0, "stars are totalled across worlds (%d)" % scene.total_stars())
@@ -695,7 +852,7 @@ func _check_music(scene: Control) -> void:
 ## The short sounds: the right clip for each thing the player does, silence while the player
 ## has the effects switched off, and nothing taken off the pool of players when muted.
 func _check_sfx(scene: Control) -> void:
-	var wanted := {"select": "click1.ogg", "swipe": "rollover6.ogg", "press": "mouseclick1.ogg", "toggle": "switch33.ogg"}
+	var wanted := {"select": "click1.ogg", "swipe": "rollover6.ogg", "press": "mouseclick1.ogg", "toggle": "switch33.ogg", "error": "back_001.ogg"}
 	for key in wanted.keys():
 		_check(scene.sfx_clips.has(key), "the %s sound is loaded" % key)
 		scene.play_sfx(key)
@@ -758,6 +915,22 @@ func _check_sfx(scene: Control) -> void:
 	scene.play_sfx("select")
 	_tap_block(scene, 0)
 	_check(_last_sfx(scene) == "click1.ogg", "a tap that moves no car makes no swipe (%s)" % _last_sfx(scene))
+
+	# with the move budget spent, taking hold of a car answers with the out-of-moves sound
+	scene._start_level(0, false)
+	_settle_animations(scene)
+	var limit: int = scene.move_limit()
+	scene.move_history.resize(limit)
+	_check(scene._moves_exhausted(), "the move budget is spent (%d of %d)" % [scene.moves_used(), limit])
+	scene.play_sfx("select")
+	var spent: int = scene.current_blocks.size() - 1
+	var spent_board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
+	var spent_centre := _block_center(scene.current_blocks[spent], PuzzleRules.anchor(scene.current_blocks[spent]), spent_board, _board_cell(scene))
+	scene._pointer_down(spent_centre)
+	_check(_last_sfx(scene) == "back_001.ogg", "trying to move with no moves left plays back_001 (%s)" % _last_sfx(scene))
+	_check(scene.dragging_block < 0, "and the car does not come away with the finger")
+	scene._pointer_up(spent_centre)
+	scene.move_history.clear()
 
 	# driving a taxi down its lane is a move too, and the taxi takes the car's drive sound with it
 	scene.screen = "worlds"
@@ -1433,8 +1606,10 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	_check(str(scene.current_blocks[before].get("color", "")) == "white" and scene.block_colors[before] == "white" and scene._vehicle_key_for(scene.current_blocks[before], scene.block_colors[before]) == "bus_white_h", "and the long four-square van keeps the strip's white bus on the board (%s, %s)" % [str(scene.current_blocks[before].get("color", "")), str(scene.block_colors[before])])
 	_creator_hold(scene, "len4_h", 4, 5)
 	_check(scene.creator_carrying and scene.creator_carry_cell == Vector2i(5, 4) and scene.creator_carry_anchor < 0, "a square with no room around it refuses the car in hand (anchor %d)" % scene.creator_carry_anchor)
+	scene.play_sfx("select")
 	scene._pointer_up(_creator_board_point(scene, 4, 5))
 	_check(scene.current_blocks.size() == before + 1 and scene.creator_message_bad, "and letting go there places nothing (%s)" % scene.creator_message)
+	_check(_last_sfx(scene) == "back_001.ogg", "and the refusal sounds the error sound (%s)" % _last_sfx(scene))
 	_creator_hold_block(scene, before, 4, 0)
 	scene._pointer_up((rects["status"] as Rect2).get_center())
 	_check(scene.current_blocks.size() == before, "and the four-square car can be dragged off the board again")
@@ -1477,9 +1652,11 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	var neighbour := _creator_last_block(scene)
 	_creator_hold_block(scene, neighbour, 4, 1)
 	_check(scene.creator_carrying and scene.creator_carry_anchor < 0, "a placed car carried onto squares that are taken has no room (%d)" % scene.creator_carry_anchor)
+	scene.play_sfx("select")
 	scene._pointer_up(_creator_board_point(scene, 4, 1))
 	_check(scene.current_blocks.size() == before + 2 and scene.creator_selected == neighbour and PuzzleRules.anchor(scene.current_blocks[neighbour]) == 2, "and letting go puts it back where it came from (%d)" % PuzzleRules.anchor(scene.current_blocks[neighbour]))
 	_check(scene.creator_message_bad, "with a word in the status line (%s)" % scene.creator_message)
+	_check(_last_sfx(scene) == "back_001.ogg", "and the refusal sounds the error sound (%s)" % _last_sfx(scene))
 	_creator_hold_block(scene, neighbour, 4, 1)
 	scene._pointer_up((rects["status"] as Rect2).get_center())
 	_check(not scene.creator_carrying and scene.current_blocks.size() == before + 1 and not scene.creator_message_bad, "and a placed car let go off the board is taken off the draft (%d left)" % scene.current_blocks.size())
@@ -1496,8 +1673,10 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	_creator_tap_cell(scene, board, PuzzleRules.EXIT_ROW, 0)
 	_check(scene.creator_selected == red, "tapping a goal car selects it (%d)" % scene.creator_selected)
 	_creator_hold_block(scene, red, 0, 4)
+	scene.play_sfx("select")
 	scene._pointer_up((rects["status"] as Rect2).get_center())
 	_check(scene.current_blocks.size() == before and int(scene.current_blocks[red]["row"]) == PuzzleRules.EXIT_ROW and PuzzleRules.anchor(scene.current_blocks[red]) == 0 and scene.creator_message_bad, "a goal car dragged off the board is put back, not removed (%s)" % scene.creator_message)
+	_check(_last_sfx(scene) == "back_001.ogg", "and that refusal sounds the error sound too (%s)" % _last_sfx(scene))
 	# carried towards its exit, a goal car stays on its lane and stops one square short of it
 	var red_length := int(scene.current_blocks[red]["length"])
 	_creator_hold_block(scene, red, 0, PuzzleRules.BOARD_SIZE - 1)

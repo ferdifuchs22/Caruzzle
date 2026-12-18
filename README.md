@@ -174,7 +174,8 @@ sliver (`WORLD_OVERSHOOT`) and springs back to the page it started from. While t
 switch (`playtest_unlock_all`) is on, everything - the pill on every page and every page of
 the carousel - is open, as the rest of the game is.
 
-The screen is arranged round the board: the back arrow and the name plate at the top, the
+The screen is arranged round the board: the back button (the same close X as the gameplay
+screen carries) and the name plate at the top, the
 board under them, and under the board the status line, the strip of pieces, the row of
 actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`, `_draw_creator_actions`) - and
 the page dots at the very foot, so the actions stand just above the dots. The header row and
@@ -212,14 +213,15 @@ it would snap onto are highlighted - teal and framed in white where the car will
 where the board will not have it (`_move_creator_carry`, `_draw_creator_carry`,
 `_creator_anchor_for`). The car snaps onto those squares only when the finger lets go
 (`_finish_creator_carry`): over a square that fits it lands there and is picked; over a
-square with no room it is refused with a message in the status line and nothing is placed;
+square with no room it is refused with a message in the status line, the `error` sound and
+nothing is placed - as is a goal car carried off the board (`GOAL CARS CANNOT BE REMOVED`);
 off the board it is simply put away. A piece from the strip is set down in the colour the
 strip showed it in - the block carries that colour (`color`), so the long four-square van goes
 on as the white bus it was picked up as rather than taking whatever colour the board's traffic
 left free, and keeps it through a move, a save and a test run (the board resolves a clash of
 two touching cars of one colour by recolouring the later one, as it always has).
 
-The level's **name** stands on the name plate beside the back arrow (`_creator_name`: the
+The level's **name** stands on the name plate beside the back button (`_creator_name`: the
 automatic `CUSTOM n`, or the name the player gave it). Tapping the plate opens the name field
 (`_begin_creator_rename`): a `LineEdit` laid over the plate and given the keyboard's focus,
 which brings up the on-screen keyboard on a phone (`virtual_keyboard_enabled`,
@@ -272,7 +274,7 @@ Saved levels live in `user://custom_levels.json` (`custom_levels_path`,
 `_load_custom_levels`, `_save_custom_levels`) as `{"levels": [{"id", "name", "ruleset", "par",
 "blocks"}]}`, the blocks in the same shape as `scripts/level_data.gd`; a draft loaded from the
 list is updated in place when saved again, a new one becomes the next `CUSTOM n`. Leaving the
-editor (`_leave_creator`, the back arrow) puts a draft that has been saved away for good: the
+editor (`_leave_creator`, the back button) puts a draft that has been saved away for good: the
 next visit to the creator starts a new level with the goal cars on a clean board and a name of
 its own, so another level can be built and saved beside the first. A draft that was never
 saved is kept for the next visit. **SAVED**
@@ -408,11 +410,17 @@ they keep well clear of the board and of the exits along its edges. Icons are pi
 (`_draw_pixel_icon`), so the controls match the header.
 
 Finishing a level dims the screen and raises a card (`_draw_win_popup`): **LEVEL CLEAR**,
-the three stars earned as pixel stars, and the run that was actually played - `_play_plate`
+the three stars earned as pixel stars, and the run's verdict under them - `_play_plate`
 takes the world's road colour down dark enough that white text and gold stars read on it,
-which the pale dirt would not. Under the stars it prints the player's own moves against the
-level's par (`6 MOVES   PAR 5`), so the card reports what happened rather than the perfect
-run. The buttons run replay first, then the primary action on the right: **NEXT** - or
+which the pale dirt would not. The card reveals itself (`_restart_win_reveal`, started by
+`_complete_level`): the three stars pop in one after another - `WIN_STAR_DELAY` of nothing,
+then each star `WIN_STAR_STAGGER` after the one before, each popping in over
+`WIN_STAR_POP_TIME` with a little bounce (`_win_star_scale`), gold if earned and faint if not
+(`_draw_win_star`) - and the verdict fades in over `WIN_TEXT_FADE_TIME` once the last star has
+landed (`_win_text_alpha`). The verdict is `win_verdict_text`: **PERFECT!** for a three-star
+run, and **NICE! (y/z)** for one or two stars with the run's own moves against the level's par
+(`NICE! (6/5)`), or just **NICE!** for a test run of a draft with no par of its own. The
+buttons run replay first, then the primary action on the right: **NEXT** - or
 **LEVELS** on the last level of a page of five or of the world, which drops back to the level
 list on the right page - cut in the meadow's green (`WIN_NEXT_FACE`, rimmed in
 `WIN_NEXT_RIM`) so it is plainly the button to press, with **REPLAY** beside it in a quiet
@@ -511,7 +519,11 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   stops;
 - the header carries a back button, then the world's name with the gold star and the count of
   the stars gathered in that world beside it - the same `_draw_star_count` badge the world
-  select tallies every world with, so the two screens count stars the same way;
+  select tallies every world with, so the two screens count stars the same way. The writing is
+  white, rimmed with a dark shadow, and the head of the screen carries a dark shade behind it
+  (`_draw_level_shade`, `_level_shade_texture`) that is darkest along the very top and fades
+  out before the first row of stops, so the name and count read against any bright facades
+  showing through behind them;
 - the pages of the street are swiped between exactly like the worlds, and there are no
   arrow buttons: `_draw_level_select` draws every page within a screen of `level_scroll`
   (the page under the middle of the screen, fractional while dragging) at its own offset,
@@ -530,6 +542,24 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   are, and the street turns to that page when the finger is lifted. The row answers across
   the whole width of the foot (`_dots_touch_rect`, `_page_dot_for_x` picks the nearest dot),
   while the settings cog keeps its corner.
+- a page reveals itself when it is reached - opened from the world map, returned to from a
+  level, or turned to (`_restart_level_reveal`, started by `_set_level_page` and by the
+  three ways back onto the screen): every completed stop shows its level number first and
+  then flips over to its stars, lowest completed level first (`_level_stop_flip`,
+  `_level_stop_order`). The turn is a card flip about the stop's own middle - the number
+  narrowing away, the stars opening out of the same middle (`_draw_level_stop_face`) - and
+  the completed stops follow one another at `LEVEL_FLIP_STAGGER` after `LEVEL_FLIP_DELAY`
+  of numbers alone, each turn taking `LEVEL_FLIP_TIME`; a page with nothing to reveal is left
+  as it is.
+- the next level up - unlocked but not completed yet (`_level_stop_active`) - takes the last
+  turn of its own, and only its border moves: its number stays plain while the thick border is
+  drawn in clockwise from the top middle, right round to the top middle again, over
+  `LEVEL_NEXT_BORDER_TIME` (`_level_next_border`, `_draw_level_stop_next_face`). The border
+  follows `_rounded_rect_ring`, the rounded outline of the stop's card started and finished at
+  its top middle, and `_ring_prefix` lays the border's colour along the first part of it over
+  the plain kerb colour the rest still wears. That colour is `_level_next_border_colour`: red
+  (`CLOSE_RED`) in BUSY VILLAGE, whose dirt lane is a warm gold already and would swallow a
+  gold border, and `STAR` gold in TRAFFIC TOWN and CROWDED CITY.
 
 Each world's map has a look of its own, picked by world id in `CITY_WORLD_THEMES` through
 `_city_theme()` and described in `CITY_THEMES` (which fronts it builds, whether its street
@@ -649,7 +679,7 @@ The headless test runs have no one to listen, and a playback started there outli
 the music is only ever put on the player's stream in them (`headless_audio`) - everything that
 decides what should be playing still runs, which is what the smoke test checks.
 
-The short sounds are four one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played on a pool of
+The short sounds are five one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played on a pool of
 `SFX_VOICES` players so a tap that lands while another sound is ringing is still heard
 (`_load_sfx`, `play_sfx`):
 
@@ -657,8 +687,9 @@ The short sounds are four one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played
 | --- | --- | --- |
 | `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**/**CREATE**), the **DONE** that puts the settings away, **SAVE** and a loaded level |
 | `swipe` | `rollover6.ogg` | turning a page, on the world map, the level map or the creator's worlds, moving a car on the board — dragging one along its lane or swiping a taxi — and setting a car down or moving one in the level creator |
-| `press` | `mouseclick1.ogg` | opening the settings, the back arrow on the level map, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
+| `press` | `mouseclick1.ogg` | opening the settings, the back button on the level map, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
 | `toggle` | `switch33.ogg` | throwing either switch in the settings menu |
+| `error` | `back_001.ogg` | something the game cannot do: taking hold of a car on the board once the move budget is spent (`_pointer_down`), and setting a car down in the level creator where it is refused — no room for it, or a goal car carried off the board (`_finish_creator_carry`) |
 
 `play_sfx` does nothing while the SFX switch is off - and the switch's own click is started
 before the effects are muted going off, and the switch is opened before it sounds coming back on,
@@ -714,7 +745,8 @@ the top wall, crosses the red lane and finishes at the chequered line on the bot
 edge). Delivered cars leave the board and the level ends when both are gone.
 
 The move counter in the header shows `used/limit`. Once the limit is spent the counter
-turns orange and you can no longer drag anything, so you have to undo or reset. The
+turns orange and you can no longer drag anything, so you have to undo or reset; taking hold of
+a car anyway answers with the `error` sound and leaves it where it is. The
 undo and reset buttons sit in the two bottom corners of the screen, below the board and clear
 of its exits; undo puts the model straight back where it
 was but eases the cars across to their old cells over `UNDO_TIME` instead of snapping,
@@ -737,7 +769,7 @@ coordinates against the window the game is stretched over; a reading that is not
 inset inside the window - every desktop, whose "safe area" is a whole screen a window only
 partly covers - gives the whole screen back, and so does the headless test run. The rows that
 stand at the top start below the notch: the world map's title and star total, the headers and
-back arrows of the level select and the creator (`_back_button_rect`, `_creator_rects`), and
+back buttons of the level select and the creator (`_back_button_rect`, `_creator_rects`), and
 the level's close button, name, move counter and settings cog (`game_button_rects`,
 `_draw_header`). The rows at the foot stand above the home indicator: undo and reset
 (`game_button_rects`), the page dots of both carousels (`_world_dots_baseline`,

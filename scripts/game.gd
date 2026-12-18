@@ -264,18 +264,17 @@ const WIN_NEXT_INK := Color("#10281a")
 const WIN_QUIET_FACE := Color("#414c66")
 const WIN_QUIET_RIM := Color("#6f7d99")
 const WIN_QUIET_INK := Color("#dfe7f2")
+## The level-clear card's reveal: the three stars pop in one after another - the first
+## `WIN_STAR_DELAY` after the card appears, each the next `WIN_STAR_STAGGER` after the one
+## before and taking `WIN_STAR_POP_TIME` to land - and the verdict under them fades in over
+## `WIN_TEXT_FADE_TIME` once the last star has landed.
+const WIN_STAR_DELAY := 0.2
+const WIN_STAR_STAGGER := 0.22
+const WIN_STAR_POP_TIME := 0.22
+const WIN_TEXT_FADE_TIME := 0.3
 ## Icons are pixel art like the header text, so the controls match the rest of the
-## screen: every "#" is one square, scaled to fit the button.
-const UNDO_ICON := [
-	"...#....",
-	"..##....",
-	".###....",
-	"########",
-	"########",
-	".###....",
-	"..##....",
-	"...#....",
-]
+## screen: every "#" is one square, scaled to fit the button. `CLOSE_ICON` is the X that
+## closes a level and the X on the back button of the level select and the creator alike.
 const CLOSE_ICON := [
 	"##...##",
 	"###.###",
@@ -317,12 +316,15 @@ const MUSIC_TRACKS := [
 ]
 ## The short sounds the taps and swipes make. `select` is picking a world and leaving a level,
 ## `swipe` turning a page, `press` opening the settings and working its buttons, `toggle` the
-## switches in the settings menu.
+## switches in the settings menu, and `error` the answer when something cannot be done - taking
+## hold of a car with no moves left to spend on it, or setting a car down where the level
+## creator cannot take it.
 const SFX_CLIPS := {
 	"select": "res://assets/audio/sfx/click1.ogg",
 	"swipe": "res://assets/audio/sfx/rollover6.ogg",
 	"press": "res://assets/audio/sfx/mouseclick1.ogg",
 	"toggle": "res://assets/audio/sfx/switch33.ogg",
+	"error": "res://assets/audio/sfx/back_001.ogg",
 }
 ## How many of the short sounds may be in the air at once, and how loud they play.
 const SFX_VOICES := 4
@@ -380,6 +382,10 @@ var level_scroll := 0.0
 var level_scroll_dir := 1.0
 var level_drag_start := 0.0
 var level_settle_tween: Tween
+## How long the level select has been on show since its page was reached: the completed
+## stops of the page flip from their numbers to their stars on this clock (`_level_stop_flip`).
+var level_flip_clock := 1000000.0
+var level_flip_tween: Tween
 ## Each page of the street baked into one image, and the size those bakes were made for.
 var page_textures: Dictionary = {}
 var page_size := Vector2i.ZERO
@@ -394,6 +400,10 @@ var vehicle_textures: Dictionary = {}
 var block_colors: Array = []
 var block_shades: Array = []
 var won := false
+## How long the level-clear card has been up, driving its star pops and the fade-in of the
+## verdict under them (`_win_star_scale`, `_win_text_alpha`). Large means fully shown.
+var win_reveal_clock := 1000000.0
+var win_reveal_tween: Tween
 var pointer_active := false
 var pointer_origin := Vector2.ZERO
 var dragging_block := -1
@@ -485,6 +495,8 @@ var world_scenes: Dictionary = {}
 var world_scene_size := Vector2i.ZERO
 ## The shade at the top and foot of the world select, and the rows it is made of.
 var world_shade: ImageTexture
+## The shade down the head of the level select, behind the header's white lettering.
+var level_shade: ImageTexture
 ## Which world's map is being painted, when it is not the one on show.
 var paint_world := -1
 ## The level creator. `creator_ruleset` is the world whose rules the draft is built under, and
@@ -893,11 +905,14 @@ func _show_page(page: int) -> void:
 	_set_level_page(clampi(page, 0, page_count() - 1), false)
 
 ## Land on a page at once, as opening a level on it does, or slide to it as a swipe does. A
-## page arrived at brings the red Civic down the street.
+## page arrived at brings the red Civic down the street and reveals its stops again - numbers
+## first, then their stars flipping over one level after another (`_restart_level_reveal`).
 func _set_level_page(page: int, animate := true) -> void:
 	var landed := page != level_page
 	level_page = clampi(page, 0, page_count() - 1)
 	_stop_level_settle()
+	if landed and screen == "levels":
+		_restart_level_reveal()
 	if landed and animate:
 		# turning the pages of the street sounds the same as turning the worlds, and the car
 		# drives onto the page that comes in - unless its first level is still shut, in which
@@ -931,6 +946,95 @@ func _stop_level_settle() -> void:
 	if level_settle_tween != null and level_settle_tween.is_valid():
 		level_settle_tween.kill()
 	level_settle_tween = null
+
+## Reveals the page on show from the start: its completed levels show their numbers first,
+## then flip over to their stars one after another, the lowest level leading. The next level
+## up - unlocked but not completed yet - takes the last turn of its own, its border being
+## drawn in while its number stays plain. A page with nothing to reveal is left as it is.
+func _restart_level_reveal() -> void:
+	_stop_level_reveal()
+	var total := _level_reveal_time()
+	level_flip_clock = 0.0
+	if total <= 0.0:
+		level_flip_clock = 1000000.0
+		queue_redraw()
+		return
+	var tween := create_tween()
+	tween.tween_method(_set_level_flip_clock, 0.0, total, total).set_trans(Tween.TRANS_LINEAR)
+	tween.finished.connect(_finish_level_reveal)
+	level_flip_tween = tween
+	queue_redraw()
+
+func _set_level_flip_clock(value: float) -> void:
+	level_flip_clock = value
+	queue_redraw()
+
+## The reveal has run its course: every completed stop stands as its stars.
+func _finish_level_reveal() -> void:
+	level_flip_clock = 1000000.0
+	level_flip_tween = null
+	queue_redraw()
+
+func _stop_level_reveal() -> void:
+	if level_flip_tween != null and level_flip_tween.is_valid():
+		level_flip_tween.kill()
+	level_flip_tween = null
+
+## The level the player has unlocked and not finished yet: the next one up. Its stop is the
+## one whose border is coloured in when the reveal reaches it.
+func _level_stop_active(index: int) -> bool:
+	return index == unlocked_levels() - 1 and level_star_count(index) <= 0
+
+## The colour the next level up's border is drawn in: gold, except in BUSY VILLAGE, whose
+## dirt lane is a warm gold already - there the border is red so it stands out.
+func _level_next_border_colour() -> Color:
+	return CLOSE_RED if _city_theme() == "village" else STAR
+
+## Whether the stop at `index` takes a turn in the page's reveal: completed stops flip over to
+## their stars, and the next level up has its border drawn in.
+func _level_stop_animated(index: int) -> bool:
+	return level_star_count(index) > 0 or _level_stop_active(index)
+
+## How many stops on the page take a turn before `slot`: this is the stop's place in the
+## reveal, so the lowest level turns first.
+func _level_stop_order(page: int, slot: int) -> int:
+	var order := 0
+	for before in range(slot):
+		if _level_stop_animated(page_start(page) + before):
+			order += 1
+	return order
+
+## When the stop at `slot` takes its turn in the reveal, in seconds after the page is reached.
+func _level_stop_turn(page: int, slot: int) -> float:
+	return LEVEL_FLIP_DELAY + float(_level_stop_order(page, slot)) * LEVEL_FLIP_STAGGER
+
+## How long the page takes to reveal itself: every stop that takes a turn, the last of them
+## finishing its own turn at the end.
+func _level_reveal_time() -> float:
+	var total := 0.0
+	for slot in range(page_level_count(level_page)):
+		var index := page_start(level_page) + slot
+		if not _level_stop_animated(index):
+			continue
+		var span := LEVEL_FLIP_TIME
+		if _level_stop_active(index):
+			span = LEVEL_NEXT_BORDER_TIME
+		total = maxf(total, _level_stop_turn(level_page, slot) + span)
+	return total
+
+## How far the stop at `slot` has turned over from its number (0) to its stars (1). Stops
+## that are not completed, or belong to a page not on show, stand as their stars already.
+func _level_stop_flip(page: int, slot: int) -> float:
+	if page != level_page or level_star_count(page_start(page) + slot) <= 0:
+		return 1.0
+	return clampf((level_flip_clock - _level_stop_turn(page, slot)) / LEVEL_FLIP_TIME, 0.0, 1.0)
+
+## How much of the next level up's border has been drawn in (0 to 1), clockwise from the top
+## middle and on round to the top middle again. Its number stays plain; only the border moves.
+func _level_next_border(page: int, slot: int) -> float:
+	if page != level_page or not _level_stop_active(page_start(page) + slot):
+		return 1.0
+	return clampf((level_flip_clock - _level_stop_turn(page, slot)) / LEVEL_NEXT_BORDER_TIME, 0.0, 1.0)
 
 ## Whether the car belongs on the page on show: it only drives onto a page whose first level
 ## is open, so a page of nothing but shut levels is left without traffic on it.
@@ -1943,6 +2047,28 @@ func _stop_world_settle() -> void:
 ## The level select is a street that runs across the world's pages: each page is a full
 ## screen of the city, swiped between exactly like the world select, with dots at the foot
 ## of the screen marking the page on show.
+## A dark shade across the head of the level select, so the world's name and the stars beside
+## it read in white rather than blending into the buildings showing through there. It fades
+## out before the first row of stops.
+func _draw_level_shade(viewport: Vector2) -> void:
+	var shade := _level_shade_texture()
+	if shade == null:
+		return
+	draw_texture_rect_region(shade, Rect2(0.0, 0.0, viewport.x, viewport.y * 0.24), Rect2(0, 0, 1, WORLD_SHADE_STEPS))
+
+## The level header's shade ramp: `WORLD_SHADE_STEPS` rows, darkest along the very top so the
+## world's name stands out even over a row of bright facades, fading to nothing at the foot.
+func _level_shade_texture() -> ImageTexture:
+	if level_shade != null:
+		return level_shade
+	var image := Image.create_empty(1, WORLD_SHADE_STEPS, false, Image.FORMAT_RGBA8)
+	var ink := Color("#08111b")
+	for step in range(WORLD_SHADE_STEPS):
+		var down := 1.0 - float(step) / float(WORLD_SHADE_STEPS)
+		image.set_pixel(0, step, Color(ink, 0.82 * down * down))
+	level_shade = ImageTexture.create_from_image(image)
+	return level_shade
+
 func _draw_level_select(viewport: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport), BACKGROUND)
 	var last := float(maxi(0, page_count() - 1))
@@ -1962,8 +2088,9 @@ func _draw_level_select(viewport: Vector2) -> void:
 		if int(entry["page"]) == level_page:
 			_draw_street_car(viewport, shift)
 		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
-		_draw_level_stops(viewport, int(entry["page"]))
+		_draw_level_stops(viewport, int(entry["page"]), shift)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_level_shade(viewport)
 	_draw_level_header(viewport)
 	if page_count() > 1:
 		_draw_level_dots(viewport)
@@ -2417,6 +2544,17 @@ const WORLD_SWIPE_TIME := 0.32
 const DOT_GROW_SCALE := 0.9
 const DOT_GROW_TIME := 0.16
 const DOTS_TOUCH_HALF := 0.022
+## A page of the level select reveals itself when it is reached: its completed levels show
+## their numbers for `LEVEL_FLIP_DELAY` - long enough to read them all across the page - and
+## then flip over to their stars one after another, lowest level first - each turn taking
+## `LEVEL_FLIP_TIME`, starting `LEVEL_FLIP_STAGGER` after the one before.
+const LEVEL_FLIP_DELAY := 0.8
+const LEVEL_FLIP_STAGGER := 0.16
+const LEVEL_FLIP_TIME := 0.22
+## The next level up - unlocked but not completed yet - takes a longer turn in the reveal:
+## its number stays plain while its border is drawn in clockwise from the top middle, right
+## round to the top middle again (`LEVEL_NEXT_BORDER_TIME`).
+const LEVEL_NEXT_BORDER_TIME := 0.55
 
 ## The game's name in fat block letters with a bevelled extrusion, the only thing at the top
 ## of the world select, and the flat lettering used under the cities.
@@ -2554,11 +2692,13 @@ func _city_road_stops(page: int, columns := CITY_PAGE_TILES.x, rows := CITY_PAGE
 
 ## Back to the world map on the left, then the world's name with the stars gathered in that
 ## world beside it, in the same pixel lettering as the level screen and the same gold star
-## badge the world select counts every world with.
+## badge the world select counts every world with. The writing is white, rimmed with a dark
+## shadow, over the shade across the head of the screen (`_draw_level_shade`), so it reads
+## against any buildings showing through behind it.
 func _draw_level_header(viewport: Vector2) -> void:
 	var button := _back_button_rect(viewport)
 	_draw_road_button(button)
-	_draw_pixel_icon(UNDO_ICON, button, Color("#ffffff", 0.9), 0.62)
+	_draw_pixel_icon(CLOSE_ICON, button, CLOSE_RED)
 
 	var centre_y := button.get_center().y
 	var left := button.end.x + viewport.x * 0.035
@@ -2573,8 +2713,10 @@ func _draw_level_header(viewport: Vector2) -> void:
 	var title_width := _pixel_text_size(title, title_pixel).x
 	var width := title_width + gap + star_size.x
 	var start := (left + right) * 0.5 - width * 0.5
-	_draw_pixel_text(title, start, centre_y - float(GLYPH_HEIGHT) * title_pixel * 0.5, title_pixel, CITY_INK)
-	_draw_star_count(start + title_width + gap, centre_y, count, star_pixel, CITY_INK, Color("#ffffff", 0.55))
+	var top := centre_y - float(GLYPH_HEIGHT) * title_pixel * 0.5
+	_draw_pixel_text(title, start + title_pixel, top + title_pixel, title_pixel, Color("#0b1220", 0.68))
+	_draw_pixel_text(title, start, top, title_pixel, Color.WHITE)
+	_draw_star_count(start + title_width + gap, centre_y, count, star_pixel, Color.WHITE, Color("#0b1220", 0.68))
 
 ## The street for this page, as a right-angled centreline in screen pixels. The first
 ## page runs in from the left edge and out of the right edge in an S; every page after
@@ -2622,7 +2764,7 @@ func level_box_size(viewport: Vector2) -> Vector2:
 ## page - each a rounded square showing the stars earned so far, or a padlock while the
 ## level is still shut. A small traffic light stands beside it, its colour naming the band
 ## the level sits in: green for easy, amber for medium, red for hard.
-func _draw_level_stops(viewport: Vector2, page: int) -> void:
+func _draw_level_stops(viewport: Vector2, page: int, shift := 0.0) -> void:
 	for slot in range(page_level_count(page)):
 		var index := page_start(page) + slot
 		var rect := level_card_rect(slot, page)
@@ -2635,13 +2777,17 @@ func _draw_level_stops(viewport: Vector2, page: int) -> void:
 			_draw_pixel_icon(LOCK_ICON, rect, Color("#93a4bd"), 0.44)
 			continue
 		var next_up := index == unlocked_levels() - 1
+		if next_up and _level_stop_active(index):
+			# the next level up has its thick border drawn in as the reveal reaches it
+			_draw_level_stop_next_face(rect, radius, edge * 1.9, index, _level_next_border(page, slot))
+			continue
 		if next_up:
-			_draw_road_surface(rect, radius, edge * 1.9, CITY_STOP_FACE.lightened(0.12), STAR)
+			_draw_road_surface(rect, radius, edge * 1.9, CITY_STOP_FACE.lightened(0.12), _level_next_border_colour())
 		else:
 			_draw_road_surface(rect, radius, edge, CITY_STOP_FACE, CITY_STOP_RIM)
 		var stars := level_star_count(index)
 		if stars > 0:
-			_draw_level_stop_stars(rect, stars)
+			_draw_level_stop_face(rect, index, stars, _level_stop_flip(page, slot), shift)
 		else:
 			_draw_level_stop_number(rect, index + 1)
 
@@ -2702,6 +2848,99 @@ func _draw_level_stop_stars(rect: Rect2, earned: int) -> void:
 	for index in range(3):
 		var star := Rect2(spots[index], Vector2.ONE * size)
 		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned else Color("#ffffff", 0.18), 0.98)
+
+## A completed stop's face while the page reveals itself: it shows its number until its turn
+## comes round (`flip`, 0 to 1), then turns over about its own middle - the number narrowing
+## away to nothing, the stars opening out of the same middle - and settles as the stars. The
+## page-wide scale has to be put back on top of the page's own `shift` after the turn.
+func _draw_level_stop_face(rect: Rect2, index: int, stars: int, flip: float, shift: float) -> void:
+	if flip >= 1.0:
+		_draw_level_stop_stars(rect, stars)
+		return
+	if flip <= 0.0:
+		_draw_level_stop_number(rect, index + 1)
+		return
+	var narrow := absf(cos(flip * PI))
+	var centre := rect.get_center()
+	draw_set_transform(Vector2(shift + centre.x * (1.0 - narrow), 0.0), 0.0, Vector2(narrow, 1.0))
+	if flip >= 0.5:
+		_draw_level_stop_stars(rect, stars)
+	else:
+		_draw_level_stop_number(rect, index + 1)
+	draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
+
+## The next level up's stop as the reveal reaches it: its number stands plain while its thick
+## border is drawn in clockwise from the top middle (`border`, 0 to 1).
+func _draw_level_stop_next_face(rect: Rect2, radius: float, edge: float, index: int, border: float) -> void:
+	draw_colored_polygon(_rounded_rect_points(rect, radius), CITY_STOP_FACE.lightened(0.12))
+	_draw_level_stop_next_border(rect, radius, edge, border)
+	_draw_level_stop_number(rect, index + 1)
+
+## The next level up's border, in its own colour (`_level_next_border_colour`): the whole rim
+## stands in the ordinary kerb colour until the paint reaches it, and the part drawn in so far
+## is laid on clockwise from the top middle across the first `border` of the ring.
+func _draw_level_stop_next_border(rect: Rect2, radius: float, edge: float, border: float) -> void:
+	var ring := _rounded_rect_ring(rect.grow(-edge * 0.5), radius - edge * 0.5)
+	var colour := _level_next_border_colour()
+	if border >= 1.0:
+		draw_polyline(ring, colour, edge, true)
+		return
+	draw_polyline(ring, CITY_STOP_RIM, edge, true)
+	if border <= 0.0:
+		return
+	var painted := _ring_prefix(ring, border)
+	if painted.size() < 2:
+		return
+	draw_polyline(painted, colour, edge, true)
+	# round ends, so the paint reads as a brush line rather than a cut stroke
+	draw_circle(painted[0], edge * 0.5, colour)
+	draw_circle(painted[painted.size() - 1], edge * 0.5, colour)
+
+## The outline of a rounded rectangle as one closed clockwise path that starts and ends at the
+## top middle, where the next-up stop's border is drawn in from.
+func _rounded_rect_ring(rect: Rect2, radius: float, segments := 8) -> PackedVector2Array:
+	var r := minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
+	var top := Vector2(rect.get_center().x, rect.position.y)
+	var points := PackedVector2Array([top])
+	# corner centres and the angle each arc starts from, walking clockwise on screen
+	var corners := [
+		[Vector2(rect.end.x - r, rect.position.y + r), -PI * 0.5],
+		[Vector2(rect.end.x - r, rect.end.y - r), 0.0],
+		[Vector2(rect.position.x + r, rect.end.y - r), PI * 0.5],
+		[Vector2(rect.position.x + r, rect.position.y + r), PI],
+	]
+	for corner in corners:
+		var centre: Vector2 = corner[0]
+		var start: float = corner[1]
+		for step in range(segments + 1):
+			var angle := start + PI * 0.5 * float(step) / float(segments)
+			var point := Vector2(snappedf(centre.x + cos(angle) * r, 0.01), snappedf(centre.y + sin(angle) * r, 0.01))
+			if points[points.size() - 1].distance_squared_to(point) < 1e-6:
+				continue
+			points.append(point)
+	points.append(top)
+	return points
+
+## The first `amount` (0 to 1) of a closed path's length, as a path of its own.
+func _ring_prefix(ring: PackedVector2Array, amount: float) -> PackedVector2Array:
+	var total := 0.0
+	for index in range(1, ring.size()):
+		total += ring[index - 1].distance_to(ring[index])
+	var wanted := total * clampf(amount, 0.0, 1.0)
+	var prefix := PackedVector2Array()
+	if ring.is_empty():
+		return prefix
+	prefix.append(ring[0])
+	var run := 0.0
+	for index in range(1, ring.size()):
+		var step := ring[index - 1].distance_to(ring[index])
+		if run + step >= wanted:
+			var ratio := (wanted - run) / maxf(step, 0.0001)
+			prefix.append(ring[index - 1].lerp(ring[index], ratio))
+			return prefix
+		run += step
+		prefix.append(ring[index])
+	return prefix
 
 ## Where a level's stop stands on its page: pinned to that corner of the street, or to the
 ## spot on the last run that is short of the page's edge.
@@ -2792,6 +3031,8 @@ const PIXEL_GLYPHS := {
 	"!": ["..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."],
 	"'": ["..#..", "..#..", ".....", ".....", ".....", ".....", "....."],
 	"/": ["....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."],
+	"(": ["..##.", ".#...", "#....", "#....", "#....", ".#...", "..##."],
+	")": [".##..", "...#.", "....#", "....#", "....#", "...#.", ".##.."],
 }
 const GLYPH_WIDTH := 5
 const GLYPH_HEIGHT := 7
@@ -3174,6 +3415,76 @@ func _win_button_rects(panel: Rect2, cell_size: float) -> Dictionary:
 		"primary": Rect2(Vector2(left + width + gap, top), Vector2(width, height)),
 	}
 
+## How long the level-clear card's reveal runs in all: the three stars, then the verdict
+## fading in under them.
+func _win_reveal_time() -> float:
+	return WIN_STAR_DELAY + 2.0 * WIN_STAR_STAGGER + WIN_STAR_POP_TIME + WIN_TEXT_FADE_TIME
+
+## Starts the card's reveal from the top: the stars pop in one after another and the verdict
+## under them fades in once they have all landed.
+func _restart_win_reveal() -> void:
+	_stop_win_reveal()
+	win_reveal_clock = 0.0
+	var tween := create_tween()
+	tween.tween_method(_set_win_reveal_clock, 0.0, _win_reveal_time(), _win_reveal_time()).set_trans(Tween.TRANS_LINEAR)
+	tween.finished.connect(_finish_win_reveal)
+	win_reveal_tween = tween
+	queue_redraw()
+
+func _set_win_reveal_clock(value: float) -> void:
+	win_reveal_clock = value
+	queue_redraw()
+
+## The reveal has run its course: every star has landed and the verdict stands fully shown.
+func _finish_win_reveal() -> void:
+	win_reveal_clock = 1000000.0
+	win_reveal_tween = null
+	queue_redraw()
+
+func _stop_win_reveal() -> void:
+	if win_reveal_tween != null and win_reveal_tween.is_valid():
+		win_reveal_tween.kill()
+	win_reveal_tween = null
+
+## How big star `index` is as the card reveals itself: 0 before its turn, then a pop that
+## overshoots a touch and lands at 1.
+func _win_star_scale(index: int) -> float:
+	var start := WIN_STAR_DELAY + float(index) * WIN_STAR_STAGGER
+	var pop := clampf((win_reveal_clock - start) / WIN_STAR_POP_TIME, 0.0, 1.0)
+	if pop <= 0.0:
+		return 0.0
+	if pop >= 1.0:
+		return 1.0
+	var back := 1.70158
+	var t := pop - 1.0
+	return 1.0 + t * t * ((back + 1.0) * t + back)
+
+## How far the verdict under the stars has faded in: nothing until the last star has landed,
+## then all the way in over `WIN_TEXT_FADE_TIME`.
+func _win_text_alpha() -> float:
+	var start := WIN_STAR_DELAY + 2.0 * WIN_STAR_STAGGER + WIN_STAR_POP_TIME
+	return clampf((win_reveal_clock - start) / WIN_TEXT_FADE_TIME, 0.0, 1.0)
+
+## What the card says under the stars: "PERFECT!" for a three-star run, otherwise "NICE!" with
+## the run's own moves against the level's par. A test run of a draft with no par of its own
+## just says "NICE!".
+func win_verdict_text() -> String:
+	if earned_stars >= 3:
+		return "PERFECT!"
+	if par_of(level_index) > 0:
+		return "NICE! (%d/%d)" % [moves_used(), par_of(level_index)]
+	return "NICE!"
+
+## One of the card's three stars: it pops in on its turn, gold for a star earned and faint for
+## one that was not.
+func _draw_win_star(star: Rect2, index: int) -> void:
+	var pop := _win_star_scale(index)
+	if pop <= 0.0:
+		return
+	var colour := STAR if index < earned_stars else Color("#ffffff", 0.16)
+	var shown := Rect2(star.get_center() - star.size * pop * 0.5, star.size * pop)
+	_draw_pixel_icon(STAR_ICON, shown, colour, 0.96)
+
 func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 	var screen := Rect2(Vector2.ZERO, get_viewport_rect().size)
 	draw_rect(screen, Color("#0d1208", 0.58))
@@ -3192,11 +3503,13 @@ func _draw_win_popup(board: Rect2, cell_size: float) -> void:
 	var star_left := inner.get_center().x - (star_size * 3.0 + star_gap * 2.0) * 0.5
 	for index in range(3):
 		var star := Rect2(Vector2(star_left + float(index) * (star_size + star_gap), cursor), Vector2.ONE * star_size)
-		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned_stars else Color("#ffffff", 0.16), 0.96)
+		_draw_win_star(star, index)
 	cursor += star_size + cell_size * 0.22
 
-	var run := "%d MOVES   PAR %d" % [moves_used(), par_of(level_index)] if par_of(level_index) > 0 else "%d MOVES" % moves_used()
-	_draw_pixel_text_at_centre(run, inner.get_center().x, cursor, _pixel_fit(run, cell_size * 0.05, inner.size.x), Color("#ffffff", 0.82))
+	var verdict := win_verdict_text()
+	var fade := _win_text_alpha()
+	if fade > 0.0:
+		_draw_pixel_text_at_centre(verdict, inner.get_center().x, cursor, _pixel_fit(verdict, cell_size * 0.05, inner.size.x), Color("#ffffff", 0.82 * fade))
 
 	_draw_road_button(buttons["replay"], WIN_QUIET_FACE, WIN_QUIET_RIM)
 	_draw_pixel_text_in("REPLAY", buttons["replay"], WIN_QUIET_INK)
@@ -3230,6 +3543,7 @@ func _win_primary() -> void:
 	if next < level_list().size():
 		_show_page(level_page_for(next))
 	screen = "levels"
+	_restart_level_reveal()
 	_start_street_car()
 	_announce_street_car()
 	queue_redraw()
@@ -3277,8 +3591,9 @@ func moves_used() -> int:
 func _moves_exhausted() -> bool:
 	return moves_remaining() == 0
 
-## The back arrow in the top-left corner of the level select and the level creator, clear of a
-## notch above it (`safe_area`).
+## The back button in the top-left corner of the level select and the level creator, carrying
+## the same close X as the gameplay screen's close button, clear of a notch above it
+## (`safe_area`).
 func _back_button_rect(viewport: Vector2) -> Rect2:
 	var margin := viewport.x * 0.045
 	return Rect2(Vector2(margin, margin + safe_area(viewport).position.y), Vector2.ONE * viewport.x * 0.10)
@@ -4627,6 +4942,7 @@ func _finish_creator_carry(position: Vector2) -> void:
 			if PuzzleRules.is_target(block):
 				_creator_put_back(block, from)
 				_creator_say("GOAL CARS CANNOT BE REMOVED", true)
+				play_sfx("error")
 			else:
 				creator_selected = -1
 				_assign_block_colors()
@@ -4636,10 +4952,12 @@ func _finish_creator_carry(position: Vector2) -> void:
 			return
 		_creator_put_back(block, from)
 		_creator_say("NO ROOM THERE", true)
+		play_sfx("error")
 		queue_redraw()
 		return
 	if cell.x >= 0:
 		_creator_say("NO ROOM THERE", true)
+		play_sfx("error")
 	queue_redraw()
 
 ## Puts a car that was lifted off the board back on the squares it came from, picked again.
@@ -5139,7 +5457,7 @@ func _custom_blocks_from(raw: Variant) -> Array:
 		blocks.append(block)
 	return blocks
 
-## Where everything on the creator screen sits: the back arrow and the level's name plate at
+## Where everything on the creator screen sits: the back button and the level's name plate at
 ## the top, the board under them, and under the board the status line, the strip of pieces,
 ## the row of actions - **PLAY**, **SAVE** and **SAVED** - and the page dots at the very foot
 ## of the screen. The board takes whatever room the rest leaves it, so it is as big as the
@@ -5298,14 +5616,14 @@ func _draw_creator_selection(board: Rect2, cell_size: float) -> void:
 	draw_rect(rect.grow(-cell_size * 0.06), Color("#ffffff", 0.95), false, maxf(2.0, cell_size * 0.05))
 	draw_rect(rect.grow(-cell_size * 0.14), Color("#53ddbf", 0.9), false, maxf(1.5, cell_size * 0.025))
 
-## The back arrow and the level's name plate, on the line of the arrow. The plate is the
+## The back button and the level's name plate, on the line of the button. The plate is the
 ## level's name, and tapping it opens the keyboard to rename the level; while the name is being
 ## typed the plate carries the accent colour and the name field sits over it, drawing the
 ## letters.
 func _draw_creator_header(rects: Dictionary) -> void:
 	var back: Rect2 = rects["back"]
 	_draw_road_button(back)
-	_draw_pixel_icon(UNDO_ICON, back, _play_ink(), 0.62)
+	_draw_pixel_icon(CLOSE_ICON, back, CLOSE_RED)
 	var plate: Rect2 = rects["name"]
 	if creator_renaming:
 		_draw_road_button(plate, ACCENT, ACCENT.darkened(0.45))
@@ -5575,13 +5893,18 @@ func _pointer_down(position: Vector2) -> void:
 		# a car already on the board is picked up the way a model is pulled from the strip
 		_creator_lift_block(grabbed, position)
 		return
-	if screen != "game" or won or clearing or entering or _moves_exhausted():
+	if screen != "game" or won or clearing or entering:
 		return
 	var board := _board_rect(get_viewport_rect().size)
 	if not board.has_point(position):
 		return
 	var index := _block_at_position(position, board)
 	if index < 0 or delivered.has(index):
+		return
+	if _moves_exhausted():
+		# the budget is spent: the car will not budge, so taking hold of it answers with the
+		# error sound instead
+		play_sfx("error")
 		return
 	dragging_block = index
 	drag_offset = 0.0
@@ -5834,6 +6157,7 @@ func _handle_tap(position: Vector2) -> void:
 			# onto the street before the page is set, so the car arrives with its engine
 			screen = "levels"
 			_show_page(progress_page())
+			_restart_level_reveal()
 			_announce_street_car()
 			queue_redraw()
 		return
@@ -5859,6 +6183,7 @@ func _handle_tap(position: Vector2) -> void:
 			_leave_custom_play()
 			return
 		screen = "levels"
+		_restart_level_reveal()
 		_start_street_car()
 		_announce_street_car()
 		queue_redraw()
@@ -5996,6 +6321,8 @@ func _begin_level(blocks: Array, animate: bool) -> void:
 	earned_stars = 0
 	drag_pending = false
 	won = false
+	_stop_win_reveal()
+	win_reveal_clock = 1000000.0
 	pointer_active = false
 	dragging_block = -1
 	drag_offset = 0.0
@@ -6057,6 +6384,7 @@ func _complete_level() -> void:
 	if won:
 		return
 	won = true
+	_restart_win_reveal()
 	if custom_play:
 		# a test run belongs to the creator, not to a world: nothing is banked or unlocked, and
 		# the run is only scored against the draft's own par when the creator found one
