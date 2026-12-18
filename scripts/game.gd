@@ -369,7 +369,7 @@ const CREATOR_LENGTH_COLORS := {2: "green", 3: "magenta", 4: "white"}
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := true
+var playtest_unlock_all := false
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
@@ -453,6 +453,14 @@ var world_scroll := 0.0
 var world_scroll_dir := 1.0
 var world_drag_start := 0.0
 var world_settle_tween: Tween
+## The level select's dot strip quick scroll: while the finger is held on the dots row
+## `dots_scrub_target` is the page it points at, and that dot swells by `dots_grow`. The
+## street stays where it is until the finger is lifted, then turns to that page.
+var dots_scrub := false
+var dots_scrub_target := -1
+var dots_grow_page := -1
+var dots_grow := 0.0
+var dots_grow_tween: Tween
 ## How far the call to play has swollen, 0 to 1, stepped for the pixel art.
 var tap_pulse := 0.0
 var tap_pulse_step := -1
@@ -1605,7 +1613,91 @@ func _draw_world_dots(viewport: Vector2) -> void:
 ## The dots that mark which page of the street is on screen, in the map's own ink so they
 ## read against the light ground.
 func _draw_level_dots(viewport: Vector2) -> void:
-	_draw_page_dots(viewport, page_count(), level_scroll, level_scroll_dir, _level_dots_baseline(viewport), Color(CITY_INK, 0.3), CITY_INK)
+	_draw_page_dots(viewport, page_count(), level_scroll, level_scroll_dir, _level_dots_baseline(viewport), Color(CITY_INK, 0.3), CITY_INK, dots_grow_page, dots_grow)
+
+## The strip of screen that answers as the level select's dots-row scrubber, the dots' own
+## band across the whole width so a finger can press anywhere along the foot and slide right
+## across the row. A page without dots - a world of a single page - has nothing to scrub, and
+## the settings cog keeps its corner of the foot to itself.
+func _dots_touch_rect(viewport: Vector2) -> Rect2:
+	if page_count() <= 1:
+		return Rect2()
+	var baseline := _level_dots_baseline(viewport)
+	var half := maxf(viewport.x * 0.011 * 3.0, viewport.y * DOTS_TOUCH_HALF)
+	return Rect2(Vector2(0.0, baseline - half), Vector2(viewport.x, half * 2.0))
+
+## The page a finger at `x` points at: the dot nearest it, with the screen beyond either end
+## of the row counting as the first and the last dot.
+func _page_dot_for_x(viewport: Vector2, count: int, x: float) -> int:
+	if count <= 1:
+		return 0
+	var gap := _page_dot_gap(viewport)
+	var index := float(count - 1) * 0.5 + (x - viewport.x * 0.5) / gap
+	return clampi(roundi(index), 0, count - 1)
+
+## Pressing the dots row starts the quick scroll: the dot under the finger begins to swell
+## and the page it marks becomes the one letting go will turn to. The street itself stays
+## where it is until the finger is lifted. The cog keeps its corner of the foot.
+func _begin_dots_scrub(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	if not _dots_touch_rect(viewport).has_point(position):
+		return
+	if settings_available() and settings_button_rect(viewport).has_point(position):
+		return
+	dots_scrub = true
+	_scrub_dots_to(_page_dot_for_x(viewport, page_count(), position.x))
+
+## The finger has slid along the dots row: the swelling dot follows it to the page it marks.
+func _move_dots_scrub(position: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	_scrub_dots_to(_page_dot_for_x(viewport, page_count(), position.x))
+
+## Points the quick scroll at `page`: the dot swells so the finger can see which page
+## letting go will turn to, while the pages themselves do not move yet.
+func _scrub_dots_to(page: int) -> void:
+	var target := clampi(page, 0, page_count() - 1)
+	if dots_scrub_target == target:
+		return
+	dots_scrub_target = target
+	_grow_dots_target(target)
+
+## Swells the dot the scrub points at: every dot the finger reaches swells from its own
+## plain size, so sliding along the row reads as one dot after another popping up.
+func _grow_dots_target(page: int) -> void:
+	dots_grow_page = page
+	_stop_dots_grow()
+	dots_grow = 0.0
+	var tween := create_tween()
+	tween.tween_method(_set_dots_grow, 0.0, 1.0, DOT_GROW_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(_finish_dots_grow)
+	dots_grow_tween = tween
+	queue_redraw()
+
+func _set_dots_grow(value: float) -> void:
+	dots_grow = value
+	queue_redraw()
+
+func _finish_dots_grow() -> void:
+	dots_grow = 1.0
+	queue_redraw()
+
+func _stop_dots_grow() -> void:
+	if dots_grow_tween != null and dots_grow_tween.is_valid():
+		dots_grow_tween.kill()
+	dots_grow_tween = null
+
+## Letting go of the dots: the street turns to the page the finger picked - the same landing
+## a swipe gives, with its sound and its car - and the dot settles back down to plain size.
+func _end_dots_scrub() -> void:
+	var target := dots_scrub_target
+	dots_scrub = false
+	dots_scrub_target = -1
+	_stop_dots_grow()
+	dots_grow = 0.0
+	dots_grow_page = -1
+	if target >= 0:
+		_set_level_page(target)
+	queue_redraw()
 
 ## The cog that opens the settings, in the page's bottom-right corner - clear of the title and
 ## of the world's name, and of the page dots which mark the middle of the foot - and inside the
@@ -1734,8 +1826,10 @@ func _settings_rows(viewport: Vector2) -> Dictionary:
 
 ## A row of dots marking the page on show. The active dot bleeds into a capsule reaching
 ## for the dot being navigated to, and stays solid the whole way, so a swipe reads as one
-## dot stretching into the next rather than two dots fading through grey.
-func _draw_page_dots(viewport: Vector2, count: int, scroll_value: float, direction: float, baseline: float, dim: Color, bright: Color) -> void:
+## dot stretching into the next rather than two dots fading through grey. `grow_page` is the
+## dot the dots-row scrub is pointing at, which swells by `grow` - a scrub skips the swipe
+## altogether, and the swelling dot says which page letting go will land on.
+func _draw_page_dots(viewport: Vector2, count: int, scroll_value: float, direction: float, baseline: float, dim: Color, bright: Color, grow_page := -1, grow := 0.0) -> void:
 	var radius := viewport.x * 0.011
 	for index in range(count):
 		draw_circle(_page_dot_position(viewport, float(index), count, baseline), radius, dim)
@@ -1743,17 +1837,23 @@ func _draw_page_dots(viewport: Vector2, count: int, scroll_value: float, directi
 	if bleed.is_empty():
 		var scroll := clampf(scroll_value, 0.0, float(maxi(0, count - 1)))
 		draw_circle(_page_dot_position(viewport, float(roundi(scroll)), count, baseline), radius, bright)
-		return
-	var tail: Vector2 = bleed[0]
-	var head: Vector2 = bleed[1]
-	if absf(head.x - tail.x) > radius * 0.5:
-		draw_line(tail, head, bright, radius * 2.0, true)
-	draw_circle(tail, radius, bright)
-	draw_circle(head, radius, bright)
+	else:
+		var tail: Vector2 = bleed[0]
+		var head: Vector2 = bleed[1]
+		if absf(head.x - tail.x) > radius * 0.5:
+			draw_line(tail, head, bright, radius * 2.0, true)
+		draw_circle(tail, radius, bright)
+		draw_circle(head, radius, bright)
+	if grow_page >= 0 and grow_page < count and grow > 0.0:
+		draw_circle(_page_dot_position(viewport, float(grow_page), count, baseline), radius * (1.0 + DOT_GROW_SCALE * grow), bright)
+
+## The distance from one dot to the next.
+func _page_dot_gap(viewport: Vector2) -> float:
+	return viewport.x * 0.04
 
 ## Where a dot sits, counted in pages so it can be taken fractionally.
 func _page_dot_position(viewport: Vector2, index: float, count: int, baseline: float) -> Vector2:
-	var gap := viewport.x * 0.04
+	var gap := _page_dot_gap(viewport)
 	return Vector2(viewport.x * 0.5 + gap * (index - float(count - 1) * 0.5), baseline)
 
 ## The capsule the active dot bleeds into: the dot being left and the head reaching for the
@@ -2310,6 +2410,13 @@ const WORLD_SEAM := 0.16
 const WORLD_OVERSHOOT := 0.07
 ## How long the world select takes to settle onto the world a swipe was heading for.
 const WORLD_SWIPE_TIME := 0.32
+## The dots at the foot of the level select double as a scrubber: press the row and slide
+## along it to pick a page, which the street turns to when the finger is lifted. The dot the
+## scrub would land on swells by `DOT_GROW_SCALE` of its radius over `DOT_GROW_TIME`, and the
+## strip answers to the finger `DOTS_TOUCH_HALF` of the screen's height either side of it.
+const DOT_GROW_SCALE := 0.9
+const DOT_GROW_TIME := 0.16
+const DOTS_TOUCH_HALF := 0.022
 
 ## The game's name in fat block letters with a bevelled extrusion, the only thing at the top
 ## of the world select, and the flat lettering used under the cities.
@@ -5428,6 +5535,7 @@ func _pointer_down(position: Vector2) -> void:
 			_stop_level_settle()
 			level_scroll = float(level_page)
 		level_drag_start = level_scroll
+		_begin_dots_scrub(position)
 		return
 	if screen == "creator":
 		if creator_renaming:
@@ -5489,7 +5597,10 @@ func _pointer_move(position: Vector2) -> void:
 		return
 	if screen == "levels":
 		if pointer_active:
-			_drag_level(position)
+			if dots_scrub:
+				_move_dots_scrub(position)
+			else:
+				_drag_level(position)
 		return
 	if screen == "creator":
 		if not pointer_active or creator_saved_open:
@@ -5641,9 +5752,12 @@ func _pointer_up(position: Vector2) -> void:
 		if pointer_origin.distance_to(position) < 14.0:
 			_handle_tap(position)
 	elif screen == "levels":
-		_end_level_swipe(position)
-		if pointer_origin.distance_to(position) < 14.0:
-			_handle_tap(position)
+		if dots_scrub:
+			_end_dots_scrub()
+		else:
+			_end_level_swipe(position)
+			if pointer_origin.distance_to(position) < 14.0:
+				_handle_tap(position)
 	elif pointer_origin.distance_to(position) < 14.0:
 		_handle_tap(position)
 	pointer_active = false

@@ -523,7 +523,13 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   pages on screen at once never crowd their stops together at the seam. A row of dots at the
   foot of the screen marks the page - `_draw_level_dots`, in the map's ink so
   they read on the light ground - with the same bleeding capsule as the world select, both
-  drawn by `_draw_page_dots`.
+  drawn by `_draw_page_dots`. The row is also a quick scroll (`_begin_dots_scrub`,
+  `_scrub_dots_to`, `_end_dots_scrub`): press it and, holding, slide left or right along it
+  to pick the page under the finger instead of swiping page by page. The dot the finger
+  points at swells (`DOT_GROW_SCALE`, `_grow_dots_target`) while the pages stay where they
+  are, and the street turns to that page when the finger is lifted. The row answers across
+  the whole width of the foot (`_dots_touch_rect`, `_page_dot_for_x` picks the nearest dot),
+  while the settings cog keeps its corner.
 
 Each world's map has a look of its own, picked by world id in `CITY_WORLD_THEMES` through
 `_city_theme()` and described in `CITY_THEMES` (which fronts it builds, whether its street

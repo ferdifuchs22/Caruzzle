@@ -587,6 +587,41 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_swipe_scene(scene, Vector2(page_viewport.x * 0.18, middle.y), Vector2(page_viewport.x * 0.62, middle.y))
 	_check(scene.level_page == 0, "swiping right returns to page 1 (%d)" % (scene.level_page + 1))
 
+	# the dots at the foot of the street are a scrubber: press the row and slide along it to
+	# pick a page, the dot the finger points at swelling until it is let go - the pages only
+	# turn once the finger is lifted
+	scene._show_page(0)
+	var page_baseline: float = scene._level_dots_baseline(page_viewport)
+	var third_dot: Vector2 = scene._page_dot_position(page_viewport, 2.0, scene.page_count(), page_baseline)
+	var seventh_dot: Vector2 = scene._page_dot_position(page_viewport, 6.0, scene.page_count(), page_baseline)
+	_check(scene._dots_touch_rect(page_viewport).has_point(third_dot) and scene._dots_touch_rect(page_viewport).has_point(seventh_dot), "the level dots row answers to the finger")
+	scene._pointer_down(third_dot)
+	_check(scene.dots_scrub and scene.dots_scrub_target == 2, "pressing the third dot picks page 3 (%d)" % (scene.dots_scrub_target + 1))
+	_check(is_zero_approx(scene.level_scroll) and scene.level_page == 0, "the street stays on its page while the dots are held (%.2f)" % scene.level_scroll)
+	_check(scene.dots_grow_page == 2 and scene.dots_grow_tween != null, "the dot it would land on begins to swell")
+	scene.dots_grow_tween.custom_step(0.08)
+	_check(scene.dots_grow > 0.0 and scene.dots_grow < 1.0, "and it grows while the finger is held (%.2f)" % scene.dots_grow)
+	scene.dots_grow_tween.custom_step(1.0)
+	_check(is_equal_approx(scene.dots_grow, 1.0), "until it has swollen to its full size (%.2f)" % scene.dots_grow)
+	scene._pointer_move(seventh_dot)
+	_check(scene.dots_scrub_target == 6 and is_zero_approx(scene.level_scroll), "sliding along the row picks the page under the finger without turning it yet (%.2f)" % scene.level_scroll)
+	_check(scene.dots_grow_page == 6, "the swelling dot follows it (%d)" % scene.dots_grow_page)
+	scene._pointer_up(seventh_dot)
+	_check(scene.level_page == 6, "letting go turns the street to the page the finger picked (%d)" % (scene.level_page + 1))
+	_check(scene.level_scroll < 1.0 and scene.level_settle_tween != null, "and the pages slide there rather than jump (%.2f)" % scene.level_scroll)
+	_check(not scene.dots_scrub and scene.dots_grow_page < 0 and is_zero_approx(scene.dots_grow), "and the dot settles back down")
+	_check(scene.screen == "levels", "the scrub turns the pages without opening a level (%s)" % scene.screen)
+	_check(_last_sfx(scene) == "rollover6.ogg", "the jump rolls over like a swipe (%s)" % _last_sfx(scene))
+	# the settings cog keeps its corner of the foot: pressing it opens the settings, not a scrub
+	scene._show_page(0)
+	var cog: Vector2 = scene._settings_button_rect(page_viewport).get_center()
+	scene._pointer_down(cog)
+	_check(not scene.dots_scrub, "the settings cog is no part of the dots row")
+	scene._pointer_up(cog)
+	_check(scene.settings_open, "and still opens the settings")
+	scene.close_settings()
+	scene._show_page(0)
+
 	scene.screen = "worlds"
 	_tap_world_card(scene, 1)
 	_check(scene.screen == "levels" and scene.world_index == 1, "world 2 opens from the map")
@@ -1072,7 +1107,15 @@ func _check_world_swiping(scene: Control, worlds: Array) -> void:
 	scene._pointer_up(Vector2(viewport.x * 0.1, middle))
 	_check(scene.world_index == worlds.size() - 1, "pulling past the last world stays on it")
 
+	# the world select keeps its plain swipes on the dots: the scrub belongs to the street
 	scene.screen = "worlds"
+	scene._show_world(0)
+	var dots_baseline: float = scene._world_dots_baseline(viewport)
+	var last_dot: Vector2 = scene._page_dot_position(viewport, float(worlds.size() - 1), worlds.size(), dots_baseline)
+	scene._pointer_down(last_dot)
+	_check(not scene.dots_scrub and scene.dots_grow_page < 0, "the world select's dots are no scrubber")
+	scene._pointer_move(last_dot + Vector2(viewport.x * 0.4, 0.0))
+	scene._pointer_up(last_dot + Vector2(viewport.x * 0.4, 0.0))
 	scene._show_world(0)
 
 ## Drags across the screen: down at `from`, partway along on the way, then up at `to`, which
