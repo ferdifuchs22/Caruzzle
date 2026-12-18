@@ -3,7 +3,8 @@
 Each world is built from the same shape: an easy run, a medium run and a hard run, so a
 player who has cleared level 20 of one world meets much the same difficulty as on level 20
 of another. Boards are taken from the levels already in `scripts/level_data.gd` and from the
-pools the old generator left behind; where a band has too few boards, one is grown to fit it
+pools the old generator left behind; a board where a goal car could leave in a single drag is
+never taken (`goal_leaves_at_once`). Where a band has too few boards, one is grown to fit it
 - a car at a time, every step verified by breadth-first search - so the extra difficulty is
 real and not just a bigger number.
 
@@ -173,6 +174,10 @@ def dedupe(pools):
         for blocks in pools[par]:
             if not inside(blocks):
                 continue
+            # a goal car with a clear run to its exit is no puzzle at all, so a board that
+            # would let one leave in a single drag is never put into a world
+            if gen.goal_leaves_at_once(blocks):
+                continue
             key = gen.signature(blocks)
             if key in seen:
                 continue
@@ -246,6 +251,8 @@ def _job(job):
         while time.time() < deadline:
             for _ in range(20):
                 blocks = layout(rng)
+                if gen.goal_leaves_at_once(blocks):
+                    continue
                 par = gen.solve(blocks)
                 if par is not None and low <= par <= high and gen.signature(blocks) not in held:
                     return par, blocks

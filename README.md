@@ -8,7 +8,8 @@ The game ships with **150 levels across three worlds**, each world changing the 
 Every level's minimum solution is verified by breadth-first search under that world's
 own rules, and the three worlds are built to the same shape so their difficulty curves
 match: **15 easy levels (par 5-9), 20 medium (par 10-14) and 15 hard (par 15-25)**,
-easiest first, in every world.
+easiest first, in every world. No level opens with a goal car that could be dragged
+straight out: every exit car needs at least two moves to leave.
 
 ## Worlds
 
@@ -110,6 +111,11 @@ it is perfect. An unfinished world shows no stars under its name at all.
 The bands are the same in all three worlds - 15 easy, 20 medium, 15 hard - so the difficulty
 climbs at the same rate wherever you play. Several of the opening TRAFFIC TOWN levels cannot be
 solved without driving at least one taxi, so the new mechanic matters immediately.
+
+In CROWDED CITY neither exit car ever stands with a clear lane: every goal car is held back
+by at least one other car and takes at least two moves to leave the level
+(`_goal_leaves_at_once` in the validator), so no level opens with a car that can be dragged
+straight out and half the puzzle already done.
 
 A bay a goal car has driven out of stays ordinary road: another car may slide onto the
 square it left and is picked up and dragged as usual, because the departed car is off the
@@ -797,7 +803,10 @@ own validator over the result.
 `generate_playtest_levels.py` remains the raw generator and pool builder: it collects
 verified boards per rule (`POOL_TARGETS`) into `tools/.pool_play_<rule>.json`, including
 the taxi levels that cannot be solved without driving a taxi (`TAXI_FEATURE_SLOTS`, held
-in `.pool_play_taxi_feature.json`), and can regenerate a whole file on its own:
+in `.pool_play_taxi_feature.json`), and can regenerate a whole file on its own. Neither
+tool ever keeps a board where a goal car could leave in a single drag
+(`goal_leaves_at_once`) - the validator rejects one too - so the dual world's two exit
+cars always have to be worked out:
 
 ```powershell
 python tools/generate_playtest_levels.py
@@ -815,9 +824,9 @@ $godot = "C:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe
 # every level for its shortest solution, so run it when levels or rules change)
 & $godot --headless --path . --script res://tests/validate_levels.gd
 
-# Same checks without the search: layout, par floor, difficulty ramp, colours and
-# rule-specific shape. Fast, so use it for changes that cannot affect gameplay such
-# as art, layout or UI work
+# Same checks without the search: layout, par floor, difficulty ramp, colours,
+# rule-specific shape and goal cars held back. Fast, so use it for changes that
+# cannot affect gameplay such as art, layout or UI work
 & $godot --headless --path . --script res://tests/validate_levels.gd -- --quick
 
 # Gameplay: level selection, drag input, win detection, the level creator and custom levels

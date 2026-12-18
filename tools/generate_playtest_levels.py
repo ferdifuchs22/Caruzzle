@@ -9,7 +9,9 @@ dual     the taxi rule still applies, and two goal cars must escape: the red Civ
          exit column and leaves through the bottom wall.
 
 Every level is verified by breadth-first search under its own rules, has a par of at
-least MIN_PAR, and the picked sets climb in difficulty. The opening taxi levels are
+least MIN_PAR, and the picked sets climb in difficulty. No goal car starts with a clear
+run to its exit: every one of them must take at least two moves to leave the level, so a
+board cannot be solved by dragging a goal car straight out. The opening taxi levels are
 generated so that at least one taxi must be tapped to solve them. No car other than a
 goal car or a taxi may wear red, blue or yellow.
 
@@ -89,6 +91,20 @@ def solved(blocks, state, gone):
         if block.get("target") and index not in gone and not delivered(block, state[index]):
             return False
     return True
+
+
+def goal_leaves_at_once(blocks):
+    """True when a goal car can reach its exit in a single drag from the opening board -
+    the blue Civic of the dual world with a clear column under it, say. Such a car is no
+    part of the puzzle, so boards like that are never kept."""
+    state = tuple(b["col"] if b["horizontal"] else b["row"] for b in blocks)
+    for index, block in enumerate(blocks):
+        if not block.get("target"):
+            continue
+        run = free_run(blocks, state, index, 1, frozenset())
+        if state[index] + run + block["length"] >= SIZE:
+            return True
+    return False
 
 
 def new_deliveries(blocks, state, gone):
@@ -209,6 +225,8 @@ def _collect_batch(job):
     found = []
     for _ in range(attempts):
         blocks = layout_fn(rng)
+        if goal_leaves_at_once(blocks):
+            continue
         par = solve(blocks)
         if par is None or par < low or par > high:
             continue

@@ -43,6 +43,7 @@ func _initialize() -> void:
 			if rule == "dual":
 				_check(_dual_is_sane(levels[index]), "%s: has a red exit car and a blue car in the bottom exit column" % label)
 				_check(_taxi_count(levels[index]) >= 1, "%s: keeps the taxi rule (%d taxis)" % [label, _taxi_count(levels[index])])
+			_check(not _goal_leaves_at_once(levels[index]), "%s: no goal car can leave the level in one move" % label)
 			if quick:
 				var layout_error := PuzzleSolver.validate(levels[index], rule)
 				_check(layout_error.is_empty(), "%s: layout is valid (%s)" % [label, layout_error])
@@ -111,6 +112,20 @@ func _taxi_count(level: Dictionary) -> int:
 		if PuzzleRules.is_taxi(block):
 			count += 1
 	return count
+
+## A goal car parked with a clear run to its exit would be dragged straight out in one move,
+## leaving the opening board no puzzle at all - the blue Civic of the dual world sits in the
+## bottom exit column, so a clear lane under it is enough. Every goal car has to be held back
+## by at least one other car and take at least two moves to leave.
+func _goal_leaves_at_once(level: Dictionary) -> bool:
+	var blocks: Array = level["blocks"]
+	var positions := PuzzleRules.start_positions(blocks)
+	for index in PuzzleRules.target_indices(blocks):
+		var block: Dictionary = blocks[index]
+		var run := PuzzleRules.free_run(blocks, positions, index, 1)
+		if int(positions[index]) + run + int(block["length"]) >= PuzzleRules.BOARD_SIZE:
+			return true
+	return false
 
 func _dual_is_sane(level: Dictionary) -> bool:
 	var reds := 0
