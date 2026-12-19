@@ -46,6 +46,7 @@ func _process(_delta: float) -> bool:
 	_check_world_swiping(scene, worlds)
 	_check_world_gates(scene, worlds)
 	_check_level_map(scene)
+	_check_scenery(scene)
 	_check_paging(scene, worlds)
 	_check_level_reveal(scene)
 
@@ -605,6 +606,93 @@ func _check_level_map(scene: Control) -> void:
 	_check(shade_image.get_pixel(0, scene.WORLD_SHADE_STEPS - 1).a <= 0.01, "and fading to nothing at its foot (%.2f)" % shade_image.get_pixel(0, scene.WORLD_SHADE_STEPS - 1).a)
 	_check(scene._world_shade_texture().get_image().get_pixel(0, 0).a < shade_image.get_pixel(0, 0).a, "the level header's shade is deeper than the world select's top ramp")
 	scene.screen = "worlds"
+
+## The scenery's trees and lanterns: drawn well above the pack's own scale, stood centred on
+## the tile they are planted on with their feet on its bottom edge, left at their own size for
+## the bins and hydrants - and only what each world actually uses.
+func _check_scenery(scene: Control) -> void:
+	var atlas := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	atlas.fill_rect(Rect2i(0, 0, 9, 32), Color.WHITE)
+	var page := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	scene._city_blit_prop(page, atlas, Rect2(0, 0, 9, 32), Vector2i(2, 3), 2.0)
+	# a 9x32 lamp scaled twice stands 18x64 with its feet on the bottom of tile (2, 3),
+	# centred across that tile
+	_check(_opaque_bounds(page) == Rect2i(31, 0, 18, 64), "a prop stands centred on its tile at the scale it is given (%s)" % str(_opaque_bounds(page)))
+	var grid: Vector2i = scene._city_page_grid(scene.get_viewport_rect().size)
+	var runs: Array = scene._city_roads(0, grid.x, grid.y)
+	var road: Dictionary = scene._city_road_cells(runs)
+	# the village carries no lanterns, bins or hydrants: trees are its only props
+	_check(scene._city_furniture_layout(0, road, grid.x).is_empty(), "the village's kerb carries no lanterns, bins or hydrants")
+	var layout: Dictionary = scene._city_building_layout(0, road, grid.x, runs)
+	var on_road := false
+	for spot: Dictionary in layout["placed"]:
+		var base: Vector2i = spot["base"]
+		var size: Vector2i = spot["size"]
+		for dy in range(size.y):
+			for dx in range(size.x):
+				if road.has(base + Vector2i(dx, -dy)):
+					on_road = true
+	_check(not on_road, "no front is built over a tile of street")
+	_check(not (layout["trees"] as Array).is_empty(), "the village plants trees between its streets (%d)" % (layout["trees"] as Array).size())
+	# the town and the city carry lanterns at the scenery's larger scale and bins and hydrants
+	# at their own, and keep a square clear between their buildings and the road for them
+	scene.world_index = 1
+	var lamps := 0
+	var sized := true
+	for item: Dictionary in scene._city_furniture_layout(0, road, grid.x):
+		var lantern: bool = scene.CITY_LANTERNS.values().has(item["sprite"])
+		if lantern:
+			lamps += 1
+		sized = sized and is_equal_approx(float(item["scale"]), scene.CITY_LANTERN_SCALE if lantern else 1.0)
+	_check(lamps > 0 and sized, "the lanterns stand at the scenery's larger scale and the bins at their own (%d lanterns)" % lamps)
+	for world in [1, 2]:
+		scene.world_index = world
+		var placed: Dictionary = scene._city_building_layout(0, road, grid.x, runs)
+		var clear := true
+		for spot: Dictionary in placed["placed"]:
+			var base: Vector2i = spot["base"]
+			var size: Vector2i = spot["size"]
+			for dy in range(size.y):
+				for dx in range(size.x):
+					var cell := Vector2i(base.x + dx, base.y - dy)
+					for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						if road.has(cell + step):
+							clear = false
+		_check(clear, "world %d keeps a square clear between its buildings and the road for its props" % (world + 1))
+	# the city builds on its vertical stretches instead of planting them
+	var city_blocked := {}
+	for cell: Vector2i in road.keys():
+		city_blocked[cell] = true
+	scene.world_index = 2
+	_check(scene._city_tree_spots(city_blocked, grid.x, 0, runs).is_empty(), "the city leaves its blocks to the buildings, with no trees among them")
+	scene.world_index = 0
+	# the street and the scenery standing over it are baked as two layers: the fronts, trees
+	# and furniture go down over the road and over the traffic on it, so a house or a lantern
+	# near the road covers part of the road instead of being cut off by it
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var page_front: ImageTexture = scene._city_page_front_texture(viewport, 0)
+	var page_back: ImageTexture = scene._city_page_texture(viewport, 0)
+	_check(page_front != null and page_front.get_image().get_size() == page_back.get_image().get_size() and page_front.get_image().get_used_rect().size.x > 0, "a page's scenery is baked as a layer of its own over the street")
+	_check(page_front.get_image().get_pixel(0, 0).a < 0.01, "with nothing painted where nothing stands in front of the road")
+	var world_front: ImageTexture = scene._world_front_texture(0, viewport)
+	var world_back: ImageTexture = scene._world_scene_texture(0, viewport)
+	_check(world_front != null and world_front.get_image().get_size() == world_back.get_image().get_size() and world_front.get_image().get_used_rect().size.x > 0, "and a world's scene is dressed the same way")
+	scene.world_index = 0
+
+## The bounding box of the painted pixels of an image, or an empty rect when it is blank.
+func _opaque_bounds(image: Image) -> Rect2i:
+	var from := Vector2i(image.get_width(), image.get_height())
+	var to := Vector2i(-1, -1)
+	for y in range(image.get_height()):
+		for x in range(image.get_width()):
+			if image.get_pixel(x, y).a > 0.0:
+				from.x = mini(from.x, x)
+				from.y = mini(from.y, y)
+				to.x = maxi(to.x, x)
+				to.y = maxi(to.y, y)
+	if to.x < from.x:
+		return Rect2i()
+	return Rect2i(from, to - from + Vector2i.ONE)
 
 func _check_paging(scene: Control, worlds: Array) -> void:
 	scene.screen = "worlds"

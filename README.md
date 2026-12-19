@@ -34,21 +34,24 @@ the street and one short of where it leaves the page - swiped between like the w
 
 The world map is a sideways carousel of one screen per world, and every screen is that
 world's own scenery - the village lane, the low-rise town or the city - painted from the
-same tiles and palette the level select uses (`_world_scene_texture`), so the two screens
-are cut from the same cloth. Each scene is baked once per world at one tile per
-`CITY_TILE_SOURCE` pixels, its full size, and the scenes either side are baked a frame at a
-time while the carousel sits still (`_prefetch_world_scenes`), so a swipe never waits for a
-city to be built mid-gesture. `WORLD_SEAM` puts a soft shadow over each join so two streets
-meet in shade rather than at a hard cut.
+same tiles and palette the level select uses (`_world_scene_texture`, `_world_front_texture`),
+so the two screens are cut from the same cloth. Each scene is baked once per world at one
+tile per `CITY_TILE_SOURCE` pixels, its full size - the ground and streets behind the
+traffic in one image and the scenery standing over them in another - and the scenes either
+side are baked a frame at a time while the carousel sits still (`_prefetch_world_scenes`), so
+a swipe never waits for a city to be built mid-gesture. `_draw_world_backdrop` draws each
+scene, its traffic, then its scenery layer over both, so the houses, trees and lanterns near
+a street stand in front of the road and of the cars on it. `WORLD_SEAM` puts a soft shadow
+over each join so two streets meet in shade rather than at a hard cut.
 
 Every scene is laid out as a **grid of streets** (`_world_street_runs`, painted by
-`_city_paint_grid_page`): three running up the screen and four across it
-(`WORLD_STREETS_ACROSS`, `WORLD_STREETS_DOWN`), the first and last of each along the very
-edge and the rest spaced between, so every street reaches an edge and the blocks between are
-wide enough for the world's own buildings, trees, lanterns and meadow. The grid is painted
-by the same painters as the level select - ground, kerbed pavement, fronts, furniture and
-street - with the runs handed in place of the page's winding S, so both screens are built
-from one set of rules.
+`_city_paint_grid_page` and `_city_paint_grid_front`): three running up the screen and four
+across it (`WORLD_STREETS_ACROSS`, `WORLD_STREETS_DOWN`), the first and last of each along
+the very edge and the rest spaced between, so every street reaches an edge and the blocks
+between are wide enough for the world's own buildings, trees, lanterns and meadow. The grid
+is painted by the same painters as the level select - ground and kerbed pavement, street,
+then fronts, trees and furniture - with the runs handed in place of the page's winding S, so
+both screens are built from one set of rules.
 
 Traffic runs **along those streets, edge to edge** (`WORLD_TRAFFIC`, `_draw_world_traffic`):
 each car starts off one edge of the scene, drives the length of its street and leaves at the
@@ -175,12 +178,15 @@ switch (`playtest_unlock_all`) is on, everything - the pill on every page and ev
 the carousel - is open, as the rest of the game is.
 
 The screen is arranged round the board: the back button (the same close X as the gameplay
-screen carries) and the name plate at the top, the
-board under them, and under the board the status line, the strip of pieces, the row of
-actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`, `_draw_creator_actions`) - and
-the page dots at the very foot, so the actions stand just above the dots. The header row and
-the foot keep inside the screen's safe area, clear of a notch and a home indicator
-(`safe_area`).
+screen carries) and the name plate at the top, the world's own building fronts and props
+standing in the strip under them (`_draw_city_fronts`, the same scenery the level itself is
+dressed in), the board under those, and under the board the status line, the strip of
+pieces, the row of actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`,
+`_draw_creator_actions`) - and the page dots at the very foot, so the actions stand just above
+the dots. The board leaves a strip of `CREATOR_FRONT_ROOM` over it for the scenery and sits
+at the foot of the rest, so the fronts stand at the size they do on the level; nothing lines
+the board's own sides. The header row and the foot keep inside the screen's safe area, clear
+of a notch and a home indicator (`safe_area`).
 
 The strip is the palette (`_draw_creator_palette`): one plate the length of the board
 (`_creator_rects`, `CREATOR_STRIP_HEIGHT`) with a piece per car model along it - the three
@@ -325,20 +331,21 @@ rounded plaza in the world's road material - the village plays on its dirt lane,
 buttons and the result panel are cut from the same material, so the whole screen sits in
 one palette. The goal cars' lanes are drawn as
 full-width bands that run from one edge of the screen to the other, so the roads read
-as passing through the level. `_draw_road()` in `game.gd` does this in layers:
+as passing through the level. `_draw_game()` in `game.gd` does this in layers:
 
-1. the screen is grass;
-2. each goal lane is painted at full length (`_draw_screen_lane`): a tinted band, edge
-   to edge;
-3. the board is drawn over it as a rounded rectangle in the world's road material, and the
-   lanes are re-tinted inside the play area. A lane is one opaque colour from edge to edge
+1. the screen is grass (`_draw_play_ground`);
+2. each goal lane is painted at full length (`_draw_screen_lanes`, `_draw_screen_lane`): a
+   tinted band, edge to edge;
+3. the street furniture stands over the lane paint (`_draw_play_props`, below);
+4. the board is drawn over them as a rounded rectangle in the world's road material
+   (`_draw_road`), and the lanes are re-tinted inside the play area. A lane is one opaque colour from edge to edge
    (`_play_lane_colour`): the world's road blended with its wash and forced opaque, so the
    lane reads the same on the grass, through the play area and off the far side, with no
    step where it crosses a wall and no translucent band left over the meadow. The wash is
    the world's own (`_play_lane_wash`): the city's red and blue, or for the village its kerb
    rose and shade teal at 0.2, so the lane tints the dirt instead of laying grey over it.
    The drive apron at the exit takes the same colour (`_bay_fill`);
-4. a kerb and painted line outline the play area, cut open where a lane runs through a
+5. a kerb and painted line outline the play area, cut open where a lane runs through a
    wall - the red car's entry and exit on the left and right, and the blue lane's
    opening over the top wall and its exit through the bottom one. The kerb straddles
    the plate's edge, the same way the kerb along a drive straddles the road's edge, so
@@ -349,17 +356,17 @@ as passing through the level. `_draw_road()` in `game.gd` does this in layers:
    stroke running from the wall, round the curve and on to the drive's cheek, so the edge
    has no join in it and nothing grey is left at the corner. The kerbs carried along a
    drive are the world's kerb too (`_drive_edges`);
-5. the solid white edges of the marked lanes are drawn from one edge of the screen to
+6. the solid white edges of the marked lanes are drawn from one edge of the screen to
    the other (`_draw_lane_edges`), so the paint runs the whole length of the level, thin
    enough to sit well next to the border. At the cell where the red and blue runs meet
    each pair stops on the junction's corner, so neither lane's paint lands on the other
    while the two outlines still join up;
-6. a dotted centre line is laid down the middle of every marked lane
+7. a dotted centre line is laid down the middle of every marked lane
    (`_draw_lane_centre_lines`) and runs unbroken from the entry, straight through the
    junction, to the finish line - the village leaves it out, since its lane is bare dirt;
-7. a chequered finish line runs from the play area to the edge of the screen across
+8. a chequered finish line runs from the play area to the edge of the screen across
    every exit drive (not the entry or the top opening);
-8. dashed lane lines fill in the rest of the grid, per cell, along the arms that
+9. dashed lane lines fill in the rest of the grid, per cell, along the arms that
    `_road_arms()` reports as open. Cells on a marked lane are left blank so no dash
    ever crosses it, and a dash pointing at a lane stops dead on its edge. Only the city
    draws these (`_play_grid`); the village and the low-rise town leave their road bare.
@@ -385,16 +392,26 @@ front is drawn whole - a stretch never cuts one off. A stretch too narrow for an
 world's fronts at that scale takes one front at the street's own scale, running off the side
 of the screen where that is where the stretch ends (the city's corner beside its exit road),
 or shrunk to fill it where it is not; whatever a row leaves over is lined with street
-furniture instead (`_draw_front_gaps`): lanterns, trees or the city's bins and hydrants. The city stands a second row behind the first, at two thirds
-the size, its rooflines showing over the front ones. The stretch is split around any goal
-lane that leaves through the top wall, so no front is ever stood on a drive.
+furniture instead (`_draw_front_gaps`): lanterns and trees (and, in the city, its bins and
+hydrants in place of the trees - the city has none; in the village, trees only, since the
+village has no lanterns) at their full size - `LAMP_SCALE` / `TREE_SCALE` / `KERB_PROP_SCALE`
+- set side by side along the gap. The strip above the play
+area has nothing in its way, so a prop wider than the gap is not shrunk for it: it is simply
+overrun by the prop, over the front beside it or off the edge of the screen.
+The city stands a second row behind the first at the very same scale, a step higher, so its
+rooflines show over the front ones. The stretch is split around any goal lane that leaves
+through the top wall, so no front is ever stood on a drive.
 
-A few props line the level on both sides (`_draw_play_props`), stood directly against the play
-area: a lantern and a tree alternating down each side of the street (`LAMP_SCALE`,
-`TREE_SCALE`, each shrunk to whatever the strip beside the level can hold), or the city's bins
-and hydrants in place of the trees. Anything that would stand in the mouth of a goal lane is
-dropped, the way the map keeps its street corners clear. The play area leaves a wider strip
-than it used to either side so the furniture has somewhere to stand.
+The town and the city line both sides of the board with lanterns, one above the exit lane
+and one below it on each side (`_draw_play_props`, `LAMP_SCALE`). The village leaves the
+sides of its board clear: its scenery - the fronts in the strip above the play area and the
+trees in the gaps between them (`_draw_front_gaps`, `TREE_SCALE`) - is all up there, and only
+trees, since its map carries no lanterns. The lanterns stand tall enough to read true beside
+the cars, so the scenery is drawn *before* the road: the goal lanes' paint goes down first
+(`_draw_screen_lanes`), the lanterns over it, and the board plate over any part of a lantern
+that reaches past the strip beside the level. Anything that would stand in the mouth of a
+goal lane is dropped, the way the map keeps its street corners clear. The play area leaves a
+wider strip than it used to either side so the furniture has somewhere to stand.
 
 `PIXEL_GLYPHS` is a 5x7 bitmap font drawn as solid rectangles
 (`_draw_pixel_text`), sized so both strings fit between the board's edges, so the text
@@ -444,14 +461,20 @@ The level select is a continuous street across the world's pages, built from the
 Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid at 2×
 (`CITY_TILE`):
 
-- each page is baked once into a single image (`_city_page_texture`) and then only
-  blitted, so a page turn costs a couple of texture draws rather than a whole city. The
-  bake is made at the pack's own pixel scale - one atlas pixel to one image pixel - and
-  drawn at `CITY_ART_SCALE`, so it looks exactly as it would drawn tile by tile, and it is
-  cached per world and page until the viewport changes. `_prefetch_pages` bakes the
-  neighbouring pages a frame at a time while the map sits still, so a swipe never has to
-  wait for a city to be built mid-gesture. The level stops are deliberately left out of the
-  bake and drawn on top afterwards, so stars and locks stay live while the pages slide;
+- each page is baked once into **two** images and then only blitted, so a page turn costs
+  a few texture draws rather than a whole city: the ground and street behind the traffic
+  (`_city_page_texture`, `_city_paint_page`) and the fronts, trees and street furniture
+  standing over the road (`_city_page_front_texture`, `_city_paint_page_front`, painted by
+  `_city_paint_scenery`). Both are made at the pack's own pixel scale - one atlas pixel to
+  one image pixel - and drawn at `CITY_ART_SCALE`, so they look exactly as they would drawn
+  tile by tile, and they are cached per world and page until the viewport changes.
+  `_draw_level_select` draws the street, then the red Civic on it, then the scenery layer
+  over both - each page's layer sliding with its own page - so a lantern, tree or house near
+  the road stands in front of the road instead of being cut off by it, and the houses stand
+  in front of the car; the stops are left out of the bake and drawn on top of everything, so
+  stars and locks stay live while the pages slide. `_prefetch_pages` bakes the neighbouring
+  pages a frame at a time while the map sits still, so a swipe never has to wait for a city
+  to be built mid-gesture;
 - the street is a four-tile-wide carriageway of the pack's asphalt tiles: plain asphalt
   (`CITY_ROAD_FILL`) with a marked lane down each side (`CITY_ROAD_DASH_H`, turned a
   quarter turn - baked once by `_city_dash_turned_image` - for the vertical runs), laid out
@@ -474,13 +497,19 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   with the road instead of stopping short;
 - buildings fill the ground the theme gives them (the fronts come from `CITY_THEMES`,
   packed by `_city_building_layout`): fronts stand shoulder to shoulder wherever there is
-  room, walking the pack so neighbours differ, always a slab of pavement clear of the road
-  (`CITY_BUILDING_SETBACK`) and never on tiles another building stands on. Each strip is
-  packed from the road below it upwards and may go as many fronts deep as the theme allows,
-  so where a strip is tall enough a second row stands behind the first and shows over its
-  roofline; nothing is built below the lowest run of street, which leaves the strip along
+  room, walking the pack so neighbours differ, and never on tiles another building stands on.
+  They never stand on the street itself either: `_city_fits` refuses a front whose footprint
+  touches a road tile, so a house's feet are always on the ground beside the road. The town
+  and the city keep one square clear beside every road for their props to stand on
+  (`_city_setback` = 1), while the village builds right up to the edge of its lane
+  (`_city_setback` = 0). Each
+  strip is packed from the road below it upwards and may go as many fronts deep as the theme
+  allows, so where a strip is tall enough a second row stands behind the first and shows over
+  its roofline; nothing is built below the lowest run of street, which leaves the strip along
   the foot of the page open for the dots, and nothing reaches the header
-  (`CITY_BUILDING_TOP_ROW`).
+  (`CITY_BUILDING_TOP_ROW`). The fronts, trees and furniture are painted together in one
+  pass (`_city_paint_scenery`), sorted by the row their feet stand on, so where two sprites
+  share the same ground the one from below covers the one above it.
   `_city_repeats_above` turns down a front that would stack directly on its own kind, so
   the same sprite never stamps its way up a narrow strip - the spot is left empty instead,
   which keeps the rows broken up. Which front is tried at a spot comes from how far that
@@ -488,25 +517,35 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   the right edge of one page are the same fronts that carry on at the left edge of the
   next;
 - the vertical stretches are planted rather than built: `_city_tree_spots()` runs a line of
-  trees down each side of a vertical run, a slab back from the kerb and every other row, and
-  those tiles are reserved so no building stands on them or hides them;
+  trees down each side of a vertical run, `CITY_TREE_SETBACK` tiles back from the kerb
+  (clear of the lanterns on it) and every `CITY_TREE_SPACING` rows, and the tiles the scaled
+  tree covers are reserved so no building stands on them or hides them. CROWDED CITY plants
+  none - its blocks are left to the buildings. Trees and lanterns are drawn at
+  `CITY_TREE_SCALE` / `CITY_LANTERN_SCALE` times the pack's own scale (`_city_blit_prop`
+  resizes the sprite by nearest neighbour and stands it centred on its tile), so a tree
+  stands as tall as a house and a lantern as tall as its eaves rather than as specks beside
+  the roofs;
 - street furniture stands on the kerb (`_city_furniture_layout`): a lantern every
   `CITY_LANTERN_SPACING` tiles (`CITY_LANTERNS`) and now and then a bin or a fire hydrant
   (`CITY_KERB_PROPS`) every `CITY_KERB_PROP_SPACING`, both on the pavement edge right beside
-  the road. A kerb on the far side of a street is skipped, since a lantern there would stand
-  in front of the blacktop;
+  the road, every kerb of it, in the square `_city_setback` keeps clear of the frontages - a
+  lantern on the kerb below a street stands in front of the road, since the furniture is
+  painted over the street, and its head covers part of the road. BUSY VILLAGE carries none of
+  it (`props` is false for the village): its only props are trees;
 - the page's five levels sit as stops on the street (`_city_road_stops` /
   `level_stop_point`, drawn by `_draw_level_stops`): one pinned to each of its four corners
   and one on the last run, short of where the road leaves the page. Their order follows the
   road from one page into the next. Each is a rounded square in the road's own
   materials, carrying the stars earned so far (from `level_star_count`), the level's number
   while it has not been played yet, or a padlock while it is still shut. The next level to
-  play - the highest one unlocked in the world - is picked out with a gold rim. Beside every
-  stop stands a little traffic light (`_draw_level_stop_light`), on the side of the card that
-  faces the street so it never runs off the page, with one lamp lit for the band the level
-  sits in (`level_band`, from its par): **green** for easy (par 5-9), **amber** for medium
-  (10-14) and **red** for hard (15 and up). On a shut level the lamps are dimmed so the
-  padlock still reads as the state of the stop;
+  play - the highest one unlocked in the world - is picked out with a gold rim. An unlocked
+  stop showing its number carries the level's band *inside* the card, under the number
+  (`_draw_level_stop_number`, `_draw_level_stop_light`): a horizontal traffic light in a dark
+  pill across the foot of the card - **green** on the left, **amber** in the middle and
+  **red** on the right - with one lamp lit for the band the level sits in (`level_band`, from
+  its par): green for easy (par 5-9), amber for medium (10-14) and red for hard (15 and up).
+  It is drawn with the number, so it turns away with it when the stop flips over to its stars
+  and never shows on a shut level, which carries only its padlock;
 - the red Civic cruises the street (`_draw_street_car`): it waits parked just onto the first
   stretch of the road, and every page that is opened or swiped to sends it in again from off
   the edge of the page, following the centreline (`STREET_CAR_SCALE`, `STREET_CAR_TIME`,
@@ -575,7 +614,8 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
 Each world's map has a look of its own, picked by world id in `CITY_WORLD_THEMES` through
 `_city_theme()` and described in `CITY_THEMES` (which fronts it builds, whether its street
 carries lane paint, how many tiles of footway ring the road before meadow takes over, how
-deep fronts may stack, and whether the kerb gets bins and hydrants):
+deep fronts may stack, whether the kerb carries street furniture at all, and how many tiles
+of ground beside the road are kept clear of buildings for it):
 
 - **BUSY VILLAGE** is a village (`village`). The carriageway becomes a dirt lane
   (`_city_paint_lane`) laid from the pack's dirt-and-grass set: plain yellow fill
@@ -584,17 +624,22 @@ deep fronts may stack, and whether the kerb gets bins and hydrants):
   into the meadow and no kerb is needed. The lane runs off the page at either side, so its
   edges never close there and the road carries on from page to page without a seam. The ground is the pack's plain grass
   (`CITY_FIELD`) everywhere the lane is not, buildings are small houses only
-  (`CITY_VILLAGE_BUILDINGS`, one deep rather than `CITY_MAX_DEPTH` so they never pile up),
-  and the bins and hydrants are left out - village lamps and trees still line the way.
+  (`CITY_VILLAGE_BUILDINGS`, one deep rather than `CITY_MAX_DEPTH` so they never pile up)
+  and stand right at the edge of the lane (`setback` 0), and there is no street furniture at
+  all - no lanterns, bins or hydrants: trees are the village's only props.
 - **TRAFFIC TOWN** is the low-rise town (`lowrise`): the towers are gone and only the
   two-storey fronts are built (`CITY_LOW_BUILDINGS`, weighted towards the warm red and plum
   roofs and away from the blue ones), one front deep like the village so the rows stay
   sparse; the street is bare asphalt with no lane paint, since one lane needs no dividing
-  line; and the footway is only `verge` = 2 tiles wide around the road, with grass
-  (`CITY_FIELD`) beyond it, so the page is no longer paved wall to wall.
-- **CROWDED CITY** keeps the city - asphalt with lane paint, kerbed pavement, two fronts deep -
-  but builds predominantly in blue (`CITY_BLUE_BUILDINGS`: the teal and glass fronts, with
-  the red tower as the odd accent).
+  line; its buildings stand a square back from the road (`setback` 1), leaving the pavement
+  edge to its lanterns, bins and hydrants; and the footway is only `verge` = 2 tiles wide
+  around the road, with grass (`CITY_FIELD`) beyond it, so the page is no longer paved wall
+  to wall.
+- **CROWDED CITY** keeps the city - asphalt with lane paint, kerbed pavement, two fronts
+  deep, the fronts a square back from the road (`setback` 1) - but builds predominantly in
+  blue (`CITY_BLUE_BUILDINGS`: the teal and glass fronts, with the red tower as the odd
+  accent). It plants no trees: its vertical stretches are built on like the rest of the
+  blocks, and its kerbs carry lanterns, bins and hydrants.
 
 
 ## Vehicle sprites

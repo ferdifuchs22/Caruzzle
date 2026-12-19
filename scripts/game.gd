@@ -97,10 +97,14 @@ const CITY_TILE := 16 * CITY_ART_SCALE
 ## The level screen's skyline may stand larger than the map's own art scale, so its fronts
 ## read bigger than the cars parked below them.
 const PLAY_FRONT_SCALE := 3.6
-## The packs' lanterns and trees are drawn well above their own scale so they read at a
-## glance, then trimmed to whatever the strip beside the level can hold.
-const LAMP_SCALE := 3.0
-const TREE_SCALE := 3.5
+## The packs' lanterns and trees are drawn well above their own scale so they stand at a
+## believable size beside the cars and the fronts. The scenery about the level is drawn
+## before the road, so a prop wider than the strip beside it is simply covered by the board
+## rather than spilling over the play area. Bins and hydrants keep the smaller scale they
+## always had.
+const LAMP_SCALE := 4.5
+const TREE_SCALE := 5.0
+const KERB_PROP_SCALE := 3.5
 ## The pack's own pixel scale, which is the scale a page is baked at before being drawn.
 const CITY_TILE_SOURCE := CITY_TILE / CITY_ART_SCALE
 const CITY_INK := Color("#21263f")
@@ -203,9 +207,15 @@ const CITY_LOW_BUILDINGS := ["shop_f", "shop_c", "shop_f", "shop_a", "house_a", 
 const CITY_BLUE_BUILDINGS := [
 	"tower_b", "shop_b", "tower_c", "shop_d", "tower_e", "tower_d", "shop_a", "tower_a",
 ]
-## Buildings always stand this many tiles back from the road, so a slab of pavement is left
-## between a front and the blacktop.
-const CITY_BUILDING_SETBACK := 1
+## How many tiles back from the kerb the trees stand: clear of the kerb along the road.
+const CITY_TREE_SETBACK := 2
+## The map's own trees and lanterns stand well above the pack's pixel scale so they read at
+## the size the buildings around them give them rather than as specks beside the roofs.
+const CITY_TREE_SCALE := 2.0
+const CITY_LANTERN_SCALE := 2.0
+## How many rows apart the trees stand down each side of a vertical stretch: enough for the
+## scaled trees to stand without their canopies crowding one another.
+const CITY_TREE_SPACING := 6
 ## Buildings also stop below this row, which keeps the world's name and its buttons clear.
 const CITY_BUILDING_TOP_ROW := 4
 ## How many building fronts may stand over the same tile, so a row behind another still
@@ -214,12 +224,15 @@ const CITY_MAX_DEPTH := 2
 ## What each look is built from: the fronts it uses, whether its street carries lane paint,
 ## how many tiles of footway ring the road before the ground turns to meadow (`verge` - 0
 ## paves the whole page, and the village needs none because its lane tiles carry their own
-## grass edge), how many fronts may stand over one another, and whether the kerb gets the
-## bins and hydrants.
+## grass edge), how many fronts may stand over one another, whether the kerb carries street
+## furniture at all (`props` - lanterns, and the bins and hydrants among them; the village
+## keeps only its trees), and how many tiles of the ground beside the road are kept clear of
+## buildings for that furniture to stand on (`setback` - the town and the city leave a square,
+## the village builds right at the edge of its lane).
 const CITY_THEMES := {
-	"city": {"buildings": CITY_BLUE_BUILDINGS, "paint": true, "verge": 0, "depth": CITY_MAX_DEPTH, "props": true, "grid": true, "lane_paint": true},
-	"lowrise": {"buildings": CITY_LOW_BUILDINGS, "paint": false, "verge": 2, "depth": 1, "props": true, "grid": false, "lane_paint": true},
-	"village": {"buildings": CITY_VILLAGE_BUILDINGS, "paint": false, "verge": 0, "depth": 1, "props": false, "grid": false, "lane_paint": false},
+	"city": {"buildings": CITY_BLUE_BUILDINGS, "paint": true, "verge": 0, "depth": CITY_MAX_DEPTH, "props": true, "setback": 1, "grid": true, "lane_paint": true},
+	"lowrise": {"buildings": CITY_LOW_BUILDINGS, "paint": false, "verge": 2, "depth": 1, "props": true, "setback": 1, "grid": false, "lane_paint": true},
+	"village": {"buildings": CITY_VILLAGE_BUILDINGS, "paint": false, "verge": 0, "depth": 1, "props": false, "setback": 0, "grid": false, "lane_paint": false},
 }
 ## The stops on the street: a raised face with a light rim, dimmed while the level is shut.
 const CITY_STOP_FACE := Color("#2b3550")
@@ -227,8 +240,9 @@ const CITY_STOP_RIM := Color("#c8d8e2")
 const CITY_STOP_SHUT := Color("#1d2437")
 const CITY_STOP_SHUT_RIM := Color("#4c5a78")
 ## One street lantern every this many kerb tiles, and one bin or hydrant every
-## CITY_KERB_PROP_SPACING, so there are only a few of them along the whole street.
-const CITY_LANTERN_SPACING := 5
+## CITY_KERB_PROP_SPACING, so there are only a few of them along the whole street. The
+## lanterns are set further apart than they once were: they stand twice as tall now.
+const CITY_LANTERN_SPACING := 8
 const CITY_KERB_PROP_SPACING := 21
 ## The trees that line the vertical stretches.
 const CITY_TREES := {
@@ -362,6 +376,9 @@ const CREATOR_NAME_LENGTH := 10
 const CREATOR_STRIP_HEIGHT := 0.11
 const CREATOR_STRIP_PAD := 0.1
 const CREATOR_STRIP_GAP := 0.8
+## The strip left clear over the editor's board for the world's fronts and props to stand in,
+## as a fraction of the screen's height.
+const CREATOR_FRONT_ROOM := 0.16
 ## How far a touch on a piece card has to pull away from the strip before the model comes with
 ## it, and how far a sideways drag has to go before it turns the strip instead.
 const CREATOR_STRIP_PULL := 14.0
@@ -374,7 +391,7 @@ const CREATOR_LENGTH_COLORS := {2: "green", 3: "magenta", 4: "white"}
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
 ## gates. Keep it false for the progression players see.
-var playtest_unlock_all := false
+var playtest_unlock_all := true
 var screen := "worlds"
 var world_index := 0
 var level_index := 0
@@ -397,8 +414,11 @@ var level_flip_tween: Tween
 ## long as the level select is on show (`_start_level_sheen`).
 var level_sheen := 0.0
 var level_sheen_tween: Tween
-## Each page of the street baked into one image, and the size those bakes were made for.
+## Each page of the street baked once: the ground and street in one image, and the fronts,
+## trees and street furniture that stand in front of the road in another, and the size those
+## bakes were made for.
 var page_textures: Dictionary = {}
+var page_front_textures: Dictionary = {}
 var page_size := Vector2i.ZERO
 var city_atlas: Image
 var city_dash_turned: Image
@@ -501,8 +521,10 @@ var world_traffic := 0.0
 var world_traffic_clock := 0.0
 var world_car_runs: Array = []
 var world_traffic_tween: Tween
-## Each world's scene baked once, and the size it was baked at.
+## Each world's scene baked once - the street, and the scenery standing in front of it - and
+## the size those bakes were made for.
 var world_scenes: Dictionary = {}
+var world_front_scenes: Dictionary = {}
 var world_scene_size := Vector2i.ZERO
 ## The shade at the top and foot of the world select, and the rows it is made of.
 var world_shade: ImageTexture
@@ -1208,9 +1230,11 @@ func _prefetch_world_scenes() -> void:
 		var index: int = world_index + int(offset)
 		if index < 0 or index >= worlds.size():
 			continue
-		if world_scenes.has(str(worlds[index].get("id", ""))):
+		var key := str(worlds[index].get("id", ""))
+		if world_scenes.has(key) and world_front_scenes.has(key):
 			continue
 		_world_scene_texture(index, viewport)
+		_world_front_texture(index, viewport)
 		queue_redraw()
 		return
 
@@ -1311,6 +1335,9 @@ func _draw_world_backdrop(viewport: Vector2) -> void:
 			continue
 		draw_texture_rect(scene, Rect2(Vector2(offset, 0.0), viewport), false)
 		_draw_world_traffic(viewport, offset, index)
+		var front := _world_front_texture(index, viewport)
+		if front != null:
+			draw_texture_rect(front, Rect2(Vector2(offset, 0.0), viewport), false)
 	_draw_world_seams(viewport)
 
 ## A soft shadow over each join, so two streets meet in shade rather than at a hard cut.
@@ -1331,6 +1358,7 @@ func _world_scene_texture(index: int, viewport: Vector2) -> ImageTexture:
 	var size := world_scene_size_for(viewport)
 	if world_scene_size != size:
 		world_scenes.clear()
+		world_front_scenes.clear()
 		world_scene_size = size
 	var key := str(worlds[index].get("id", ""))
 	var cached: ImageTexture = world_scenes.get(key)
@@ -1342,6 +1370,28 @@ func _world_scene_texture(index: int, viewport: Vector2) -> ImageTexture:
 	paint_world = -1
 	var texture := ImageTexture.create_from_image(image)
 	world_scenes[key] = texture
+	return texture
+
+## The fronts, trees and street furniture of one world's scene, baked on their own with
+## nothing on them but those sprites. It is drawn over the street and over the traffic on it,
+## so a house, tree or lantern standing just below a road covers part of the road rather than
+## being cut off by it, and the houses close to the road stand in front of the cars.
+func _world_front_texture(index: int, viewport: Vector2) -> ImageTexture:
+	var size := world_scene_size_for(viewport)
+	if world_scene_size != size:
+		world_scenes.clear()
+		world_front_scenes.clear()
+		world_scene_size = size
+	var key := str(worlds[index].get("id", ""))
+	var cached: ImageTexture = world_front_scenes.get(key)
+	if cached != null:
+		return cached
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	paint_world = index
+	_city_paint_grid_front(image, size)
+	paint_world = -1
+	var texture := ImageTexture.create_from_image(image)
+	world_front_scenes[key] = texture
 	return texture
 
 ## The size a world's scenery is baked at: the whole screen at one tile per CITY_TILE_SOURCE
@@ -2220,13 +2270,22 @@ func _draw_level_select(viewport: Vector2) -> void:
 			continue
 		on_screen.append({"page": page, "shift": shift})
 		draw_texture_rect(_city_page_texture(viewport, page), Rect2(Vector2(shift, 0.0), viewport), false)
-	# the car and the stops are placed on top of the baked maps, never into them, so a car
-	# driving in and the stars and locks stay live while the pages slide
+	# the car rides the street, never baked into it, and the fronts, trees and furniture stand
+	# over the road and over the car, so a house or lantern near the road covers part of it
+	for entry: Dictionary in on_screen:
+		var shift := float(entry["shift"])
+		if int(entry["page"]) != level_page:
+			continue
+		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
+		_draw_street_car(viewport, shift)
 	for entry: Dictionary in on_screen:
 		var shift := float(entry["shift"])
 		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
-		if int(entry["page"]) == level_page:
-			_draw_street_car(viewport, shift)
+		# the page's own shift is already in the transform, so the layer is drawn at the origin
+		draw_texture_rect(_city_page_front_texture(viewport, int(entry["page"])), Rect2(Vector2.ZERO, viewport), false)
+	# the stops are the last thing on the street, above the scenery the street is dressed in
+	for entry: Dictionary in on_screen:
+		var shift := float(entry["shift"])
 		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
 		_draw_level_stops(viewport, int(entry["page"]), shift)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -2251,9 +2310,10 @@ func _prefetch_pages() -> void:
 		var page: int = level_page + int(offset)
 		if page < 0 or page >= page_count():
 			continue
-		if page_textures.has("%s/%d" % [world_id, page]):
+		if page_textures.has("%s/%d" % [world_id, page]) and page_front_textures.has("%s/%d" % [world_id, page]):
 			continue
 		_city_page_texture(viewport, page)
+		_city_page_front_texture(viewport, page)
 		queue_redraw()
 		return
 
@@ -2304,6 +2364,7 @@ func _city_page_texture(viewport: Vector2, page: int) -> ImageTexture:
 	var size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
 	if page_size != size:
 		page_textures.clear()
+		page_front_textures.clear()
 		page_size = size
 	var key := "%s/%d" % [str(world().get("id", "")), page]
 	var cached: ImageTexture = page_textures.get(key)
@@ -2315,7 +2376,28 @@ func _city_page_texture(viewport: Vector2, page: int) -> ImageTexture:
 	page_textures[key] = texture
 	return texture
 
-## Everything on a page that does not change while the pages slide.
+## The fronts, trees and street furniture of a page, baked on their own: drawn over the
+## street and over the red Civic on it, so a lantern or a house close to the road covers part
+## of the road rather than being cut off by it.
+func _city_page_front_texture(viewport: Vector2, page: int) -> ImageTexture:
+	var size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
+	if page_size != size:
+		page_textures.clear()
+		page_front_textures.clear()
+		page_size = size
+	var key := "%s/%d" % [str(world().get("id", "")), page]
+	var cached: ImageTexture = page_front_textures.get(key)
+	if cached != null:
+		return cached
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	_city_paint_page_front(image, size, page)
+	var texture := ImageTexture.create_from_image(image)
+	page_front_textures[key] = texture
+	return texture
+
+## Everything on a page that stands behind the car: the ground and the street itself. The
+## fronts, trees and street furniture that stand over the road are baked into an image of
+## their own (`_city_paint_page_front`), drawn over the car afterwards.
 func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
 	var atlas := _city_atlas_image()
 	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
@@ -2323,13 +2405,24 @@ func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
 	var runs: Array = _city_roads(page, columns, rows)
 	var road := _city_road_cells(runs)
 	_city_paint_ground(image, atlas, road, columns, rows)
-	_city_paint_fronts(image, atlas, _city_building_layout(page, road, columns, runs))
-	_city_paint_furniture(image, atlas, page, road, columns)
 	_city_paint_street(image, atlas, page, road, columns, runs)
+
+## The fronts, trees and street furniture of a page, with nothing on the image but those
+## sprites: drawn over the street and over the car on it, so a house or lantern near the road
+## covers part of the road rather than being cut off by it, and the houses stand in front of
+## the cars.
+func _city_paint_page_front(image: Image, size: Vector2i, page: int) -> void:
+	var atlas := _city_atlas_image()
+	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var runs: Array = _city_roads(page, columns, rows)
+	var road := _city_road_cells(runs)
+	_city_paint_scenery(image, atlas, page, road, columns, runs)
 
 ## The world select's own scenery: the grid of streets rather than the level select's
 ## winding S, so the world on show reads as a city block seen from above with its own
-## buildings and meadow between the roads.
+## buildings and meadow between the roads. The street is baked behind the traffic, the
+## scenery standing over it in front (`_city_paint_grid_front`).
 func _city_paint_grid_page(image: Image, size: Vector2i) -> void:
 	var atlas := _city_atlas_image()
 	var runs := _world_street_runs(size)
@@ -2337,9 +2430,15 @@ func _city_paint_grid_page(image: Image, size: Vector2i) -> void:
 	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
 	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
 	_city_paint_ground(image, atlas, road, columns, rows)
-	_city_paint_fronts(image, atlas, _city_building_layout(0, road, columns, runs))
-	_city_paint_furniture(image, atlas, 0, road, columns)
 	_city_paint_street(image, atlas, 0, road, columns, runs)
+
+func _city_paint_grid_front(image: Image, size: Vector2i) -> void:
+	var atlas := _city_atlas_image()
+	var runs := _world_street_runs(size)
+	var road := _city_road_cells(runs)
+	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	_city_paint_scenery(image, atlas, 0, road, columns, runs)
 
 ## The ground under everything: meadow for the village, and for the city the pavement, kerbed
 ## wherever it borders the road, with meadow beyond the theme's verge.
@@ -2378,20 +2477,35 @@ func _city_paint_ground(image: Image, atlas: Image, road: Dictionary, columns: i
 				key = "r"
 			_city_blit(image, atlas, CITY_PAVE[key], spot)
 
-## The fronts and the trees, nearest the bottom of the page first so a row behind shows over
-## the roofline of the one in front.
-func _city_paint_fronts(image: Image, atlas: Image, layout: Dictionary) -> void:
-	var placed: Array = layout["placed"]
-	for spot: Dictionary in placed:
-		_city_blit_sprite(image, atlas, CITY_SPRITES[str(spot["name"])], spot["base"])
+## Everything that stands in front of the street, painted in one pass: the fronts, the trees
+## and the street furniture together, each with the height its feet stand at. They are sorted
+## by that height, the nearest the top of the page first, so where two sprites share the same
+## ground the one from below covers the one above it - a row behind shows over the roofline of
+## the one in front, a tree covers the building behind it and a lantern covers what stands
+## further back than it does.
+func _city_paint_scenery(image: Image, atlas: Image, page: int, road: Dictionary, columns: int, runs: Array = []) -> void:
+	var layout := _city_building_layout(page, road, columns, runs)
+	var sprites: Array = []
+	for spot: Dictionary in layout["placed"]:
+		sprites.append({"sprite": CITY_SPRITES[str(spot["name"])], "base": spot["base"], "scale": 1.0, "prop": false})
 	for spot: Vector2i in layout["trees"]:
 		var name := "tree_a" if (spot.x + spot.y) % 2 == 0 else "tree_b"
-		_city_blit_sprite(image, atlas, CITY_TREES[name], spot)
-
-## Street furniture on the kerb.
-func _city_paint_furniture(image: Image, atlas: Image, page: int, road: Dictionary, columns: int) -> void:
+		sprites.append({"sprite": CITY_TREES[name], "base": spot, "scale": CITY_TREE_SCALE, "prop": true})
 	for item: Dictionary in _city_furniture_layout(page, road, columns):
-		_city_blit_sprite(image, atlas, item["sprite"], item["spot"])
+		sprites.append({"sprite": item["sprite"], "base": item["spot"], "scale": float(item["scale"]), "prop": true})
+	sprites.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var first: Vector2i = a["base"]
+		var second: Vector2i = b["base"]
+		if first.y != second.y:
+			return first.y < second.y
+		if bool(a["prop"]) != bool(b["prop"]):
+			return not bool(a["prop"])
+		return first.x < second.x)
+	for entry: Dictionary in sprites:
+		if bool(entry["prop"]):
+			_city_blit_prop(image, atlas, entry["sprite"], entry["base"], float(entry["scale"]))
+		else:
+			_city_blit_sprite(image, atlas, entry["sprite"], entry["base"])
 
 ## The street itself: the village lane, or the city's asphalt with its lane paint.
 func _city_paint_street(image: Image, atlas: Image, page: int, road: Dictionary, columns: int, runs: Array = []) -> void:
@@ -2468,10 +2582,35 @@ func _city_dash_turned_image(atlas: Image) -> Image:
 func _city_blit(image: Image, atlas: Image, tile: Rect2, cell: Vector2i) -> void:
 	_city_blit_rect(image, atlas, Rect2i(tile), cell * CITY_TILE_SOURCE)
 
-## Sprites stand on the bottom edge of their base tile.
+## Building fronts stand on the bottom edge of their base tile and run right from its left
+## edge, as wide as their footprint.
 func _city_blit_sprite(image: Image, atlas: Image, sprite: Rect2, base: Vector2i) -> void:
 	var top_left := Vector2i(base.x * CITY_TILE_SOURCE, (base.y + 1) * CITY_TILE_SOURCE - int(sprite.size.y))
 	_city_blit_rect(image, atlas, Rect2i(sprite), top_left)
+
+## A prop - a tree, a lantern, a bin - stood on its base tile: centred across the tile with
+## its feet on the tile's bottom edge, scaled about that foot so it stays planted on the spot
+## it was placed on.
+func _city_blit_prop(image: Image, atlas: Image, sprite: Rect2, base: Vector2i, scale: float) -> void:
+	var width := maxi(1, roundi(sprite.size.x * scale))
+	var height := maxi(1, roundi(sprite.size.y * scale))
+	var piece := atlas.get_region(Rect2i(sprite))
+	if width != piece.get_width() or height != piece.get_height():
+		piece.resize(width, height, Image.INTERPOLATE_NEAREST)
+	var left := base.x * CITY_TILE_SOURCE + (CITY_TILE_SOURCE - width) / 2
+	var top := (base.y + 1) * CITY_TILE_SOURCE - height
+	_city_blit_piece(image, piece, Vector2i(left, top))
+
+## Blends a piece of art taken from the pack into the page at `destination`, clipped to the
+## page's edges.
+func _city_blit_piece(image: Image, piece: Image, destination: Vector2i) -> void:
+	var size := piece.get_size()
+	var to := destination + size
+	var clip_from := Vector2i(maxi(destination.x, 0), maxi(destination.y, 0))
+	var clip_to := Vector2i(mini(to.x, image.get_width()), mini(to.y, image.get_height()))
+	if clip_to.x <= clip_from.x or clip_to.y <= clip_from.y:
+		return
+	image.blend_rect(piece, Rect2i(clip_from - destination, clip_to - clip_from), clip_from)
 
 ## Blends a piece of the pack into the page, clipped to the page's edges.
 func _city_blit_rect(image: Image, atlas: Image, source: Rect2i, destination: Vector2i) -> void:
@@ -2510,28 +2649,32 @@ func _city_reach(road: Dictionary, reach: int, columns: int, rows: int) -> Dicti
 	return cells
 
 ## Where the fronts and the trees stand on one page. Fronts stand shoulder to shoulder
-## wherever there is room, always a slab clear of the road (CITY_BUILDING_SETBACK) and never
-## on tiles another front stands on; each strip is packed from the road below it upwards and
-## may go as many fronts deep as the theme allows, so a row behind the first shows over its
-## roofline. The vertical stretches are planted with trees instead. Nothing is built below
-## the lowest run of street, which leaves the strip along the foot of the page open for the
-## dots, and nothing reaches the header.
+## wherever there is room, never on a tile of road and never on tiles another front stands
+## on; each strip is packed from the road below it upwards and may go as many fronts deep as
+## the theme allows, so a row behind the first shows over its roofline. The vertical stretches
+## are planted with trees instead - except in the city, which builds on them. Nothing is built
+## below the lowest run of street, which leaves the strip along the foot of the page open for
+## the dots, and nothing reaches the header.
 ## Which front is tried at a spot comes from how far that spot is from the page's edge and
 ## which row it stands on, so the fronts cut off by the right edge of one page are the same
 ## fronts that carry on at the left edge of the next.
 func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Array = []) -> Dictionary:
+	var setback := _city_setback()
 	var blocked := {}
 	for cell: Vector2i in road.keys():
-		for dy in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
-			for dx in range(-CITY_BUILDING_SETBACK, CITY_BUILDING_SETBACK + 1):
+		for dy in range(-setback, setback + 1):
+			for dx in range(-setback, setback + 1):
 				blocked[cell + Vector2i(dx, dy)] = true
 	var last_base := 0
 	for cell: Vector2i in road.keys():
 		last_base = maxi(last_base, cell.y)
 	var trees := _city_tree_spots(blocked, columns, page, runs)
+	# a scaled tree stands taller and wider than its own tile, so the tiles its canopy and
+	# trunk cover are kept clear of buildings too
 	for spot: Vector2i in trees:
-		blocked[spot] = true
-		blocked[spot - Vector2i(0, 1)] = true
+		for dy in range(-3, 1):
+			for dx in range(-1, 2):
+				blocked[spot + Vector2i(dx, dy)] = true
 	var stands := {}
 	var depth := {}
 	var placed: Array = []
@@ -2580,22 +2723,26 @@ func _city_repeats_above(placed: Array, name: String, base: Vector2i, size: Vect
 	return false
 
 ## The trees planted along the vertical stretches: one line on each side of a vertical run,
-## a slab back from the kerb and every other row.
+## `CITY_TREE_SETBACK` tiles back from the kerb so their canopies clear the lanterns on it,
+## and every `CITY_TREE_SPACING` rows.
 func _city_tree_spots(blocked: Dictionary, columns: int, page: int, runs: Array = []) -> Array:
 	var spots: Array = []
+	# the city is built, not planted: its blocks are packed with fronts instead of trees
+	if _city_theme() == "city":
+		return spots
 	var seen := {}
 	var roads: Array = runs if not runs.is_empty() else _city_roads(page)
 	for rect: Rect2i in roads:
 		if rect.size.y <= rect.size.x:
 			continue
 		for side in range(2):
-			var col := rect.position.x - CITY_BUILDING_SETBACK - 1
+			var col := rect.position.x - 1 - CITY_TREE_SETBACK
 			if side == 1:
-				col = rect.end.x + CITY_BUILDING_SETBACK
+				col = rect.end.x + CITY_TREE_SETBACK
 			if col < 0 or col >= columns:
 				continue
 			for row in range(rect.position.y + 1, rect.end.y - 1):
-				if (row + page) % 2 != 0:
+				if (row + page) % CITY_TREE_SPACING != 0:
 					continue
 				var spot := Vector2i(col, row)
 				if seen.has(spot) or spot.y - 1 < CITY_BUILDING_TOP_ROW:
@@ -2608,10 +2755,14 @@ func _city_tree_spots(blocked: Dictionary, columns: int, page: int, runs: Array 
 
 ## Street furniture on the kerb: lanterns every few tiles along the edge of the pavement that
 ## runs beside the road, standing on the kerb slab itself, and now and then a bin or a fire
-## hydrant between them. A kerb on the far side of a street is skipped, because a lantern
-## there would stand in front of the blacktop.
+## hydrant between them. They stand on the square the buildings leave clear beside the road
+## (`_city_setback`). A lantern on the kerb below a street stands in front of the road, since
+## the furniture is painted over the street (`_city_paint_page_front`). The village carries
+## none of it: its only props are the trees.
 func _city_furniture_layout(page: int, road: Dictionary, columns: int) -> Array:
 	var items: Array = []
+	if not bool(_city_look()["props"]):
+		return items
 	var seen := {}
 	for cell: Vector2i in road.keys():
 		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -2619,21 +2770,20 @@ func _city_furniture_layout(page: int, road: Dictionary, columns: int) -> Array:
 			if kerb.x < 0 or kerb.y < 0 or kerb.x >= columns or road.has(kerb) or seen.has(kerb):
 				continue
 			seen[kerb] = true
-			if road.has(kerb - Vector2i(0, 1)) or kerb.y - 1 < CITY_BUILDING_TOP_ROW:
+			if kerb.y - 1 < CITY_BUILDING_TOP_ROW:
 				continue
 			var roll := kerb.x * 7 + kerb.y * 11 + page * 3
 			var scatter := kerb.x * 8 + kerb.y * 11 + page * 3
 			var sprite := Rect2()
+			var scale := 1.0
 			if scatter % CITY_KERB_PROP_SPACING == 0:
-				# bins and hydrants belong to the city; the village keeps its lamps
-				if not bool(_city_look()["props"]):
-					continue
 				sprite = CITY_KERB_PROPS["hydrant" if (kerb.x + kerb.y) % 2 == 0 else "bin"]
 			elif roll % CITY_LANTERN_SPACING == 0:
 				sprite = CITY_LANTERNS[CITY_LANTERNS.keys()[(kerb.x + kerb.y) % CITY_LANTERNS.size()]]
+				scale = CITY_LANTERN_SCALE
 			else:
 				continue
-			items.append({"sprite": sprite, "spot": kerb})
+			items.append({"sprite": sprite, "spot": kerb, "scale": scale})
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["spot"] as Vector2i).y < (b["spot"] as Vector2i).y)
 	return items
 
@@ -2657,6 +2807,12 @@ func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, colu
 ## up only reads as a pile, so the village keeps one deep.
 func _city_max_depth() -> int:
 	return int(_city_look()["depth"])
+
+## How many tiles of ground beside the road no front may stand on, reserved for the lanterns,
+## bins and hydrants that line the kerb. The town and the city leave a square; the village
+## builds right up to the edge of its lane.
+func _city_setback() -> int:
+	return int(_city_look()["setback"])
 
 ## How long the cars take to slide back to their old cells on an undo, how long the goal cars
 ## take to drive in at the start of a level, and how long the escaped cars take to drive off
@@ -2902,8 +3058,9 @@ func level_box_size(viewport: Vector2) -> Vector2:
 
 ## The page's stops - one on each corner of the street and one short of where it leaves the
 ## page - each a rounded square showing the stars earned so far, or a padlock while the
-## level is still shut. A small traffic light stands beside it, its colour naming the band
-## the level sits in: green for easy, amber for medium, red for hard.
+## level is still shut. An unlocked stop showing its number carries the level's band inside
+## the card, under the number: a horizontal traffic light, green for easy, amber for medium
+## and red for hard.
 func _draw_level_stops(viewport: Vector2, page: int, shift := 0.0) -> void:
 	for slot in range(page_level_count(page)):
 		var index := page_start(page) + slot
@@ -2911,7 +3068,6 @@ func _draw_level_stops(viewport: Vector2, page: int, shift := 0.0) -> void:
 		var radius := rect.size.x * 0.2
 		var edge := maxf(2.0, rect.size.x * 0.045)
 		var shut := not level_is_unlocked(index)
-		_draw_level_stop_light(viewport, rect, index, shut)
 		if shut:
 			_draw_road_surface(rect, radius, edge, CITY_STOP_SHUT, CITY_STOP_SHUT_RIM)
 			_draw_pixel_icon(LOCK_ICON, rect, Color("#93a4bd"), 0.44)
@@ -2923,7 +3079,7 @@ func _draw_level_stops(viewport: Vector2, page: int, shift := 0.0) -> void:
 		if stars > 0 or _level_stop_active(index):
 			_draw_level_stop_face(rect, index, stars, _level_stop_flip(page, slot), shift)
 		else:
-			_draw_level_stop_number(rect, index + 1)
+			_draw_level_stop_number(rect, index)
 		# the furthest level reached catches the eye with a pale sheen, for as long as its
 		# world is unfinished
 		if _level_stop_sheen(index):
@@ -2938,39 +3094,39 @@ func level_band(index: int) -> String:
 		return "medium"
 	return "hard"
 
-## A three-lamp traffic light beside a level's stop, standing against the side of the card
-## that faces the street so it never runs off the page. Only the lamp for the level's band
-## is lit; the others stay dark.
-func _draw_level_stop_light(viewport: Vector2, rect: Rect2, index: int, shut: bool) -> void:
-	var width := rect.size.x * 0.24
-	var height := width * 2.9
-	var margin := maxf(3.0, rect.size.x * 0.06)
-	var at := rect.get_center().x < viewport.x * 0.5
-	var left := rect.end.x + margin if at else rect.position.x - margin - width
-	left = clampf(left, margin, viewport.x - margin - width)
-	var top := clampf(rect.get_center().y - height * 0.5, margin, viewport.y - margin - height)
-	var body := Rect2(Vector2(left, top), Vector2(width, height))
-	draw_colored_polygon(_rounded_rect_points(body, width * 0.42), CITY_INK)
-	draw_polyline(_rounded_rect_points(body.grow(-1.5), width * 0.36), Color(CITY_STOP_RIM, 0.5), 2.0, true)
+## The level's band as a horizontal traffic light inside its stop: three lamps in a dark pill
+## across the foot of the card, green on the left, amber in the middle and red on the right,
+## with only the lamp for the level's band lit. It is drawn with the stop's number, so it
+## shows while the number does - never while the stop shows its stars, and never on a shut
+## level, which shows a padlock instead.
+func _draw_level_stop_light(rect: Rect2, index: int) -> void:
+	var size := rect.size.x
+	var width := size * 0.70
+	var height := size * 0.24
+	var body := Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y + size * 0.655), Vector2(width, height))
+	draw_colored_polygon(_rounded_rect_points(body, height * 0.42), CITY_INK)
+	draw_polyline(_rounded_rect_points(body.grow(-1.5), maxf(height * 0.36 - 1.5, 1.0)), Color(CITY_STOP_RIM, 0.5), 2.0, true)
 	var band := level_band(index)
 	var lamps := [
-		["hard", Color("#e2544a")],
-		["medium", Color("#f6c453")],
 		["easy", Color("#38b764")],
+		["medium", Color("#f6c453")],
+		["hard", Color("#e2544a")],
 	]
-	var radius := width * 0.29
+	var radius := height * 0.29
 	for lamp in range(3):
 		var lit: bool = str(lamps[lamp][0]) == band
 		var shade: Color = lamps[lamp][1]
-		var colour := Color(shade, 0.95 if lit else 0.16) if not shut else Color(shade, 0.28 if lit else 0.1)
-		var centre := Vector2(body.get_center().x, body.position.y + height * (0.22 + 0.28 * float(lamp)))
-		draw_circle(centre, radius, colour)
+		var centre := Vector2(body.position.x + width * (0.22 + 0.28 * float(lamp)), body.get_center().y)
+		draw_circle(centre, radius, Color(shade, 0.95 if lit else 0.16))
 
-## The level's number, for a stop that has not been played yet.
-func _draw_level_stop_number(rect: Rect2, number: int) -> void:
-	var text := str(number)
-	var pixel := _pixel_fit(text, rect.size.x * 0.34, rect.size.x * 0.56)
-	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, Color("#ffffff"))
+## The level's number and its traffic light: the number sits in the upper part of the card,
+## clear of the light strip across the foot of it.
+func _draw_level_stop_number(rect: Rect2, index: int) -> void:
+	var size := rect.size.x
+	var text := str(index + 1)
+	var pixel := _pixel_fit(text, size * 0.08, size * 0.8)
+	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.position.y + size * 0.06 + (size * 0.56 - float(GLYPH_HEIGHT) * pixel) * 0.5, pixel, Color("#ffffff"))
+	_draw_level_stop_light(rect, index)
 
 ## Three stars set in a triangle - one above, two below - so they have room to breathe,
 ## lit up to the number earned.
@@ -2996,7 +3152,7 @@ func _draw_level_stop_face(rect: Rect2, index: int, stars: int, flip: float, shi
 		_draw_level_stop_stars(rect, stars)
 		return
 	if flip <= 0.0:
-		_draw_level_stop_number(rect, index + 1)
+		_draw_level_stop_number(rect, index)
 		return
 	var narrow := absf(cos(flip * PI))
 	var centre := rect.get_center()
@@ -3004,7 +3160,7 @@ func _draw_level_stop_face(rect: Rect2, index: int, stars: int, flip: float, shi
 	if flip >= 0.5:
 		_draw_level_stop_stars(rect, stars)
 	else:
-		_draw_level_stop_number(rect, index + 1)
+		_draw_level_stop_number(rect, index)
 	draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
 
 ## Where a level's stop stands on its page: pinned to that corner of the street, or to the
@@ -3103,16 +3259,20 @@ const GLYPH_WIDTH := 5
 const GLYPH_HEIGHT := 7
 const GLYPH_GAP := 1
 
-## The world's ground, the fronts of its own buildings set back above the play area, the
-## props about the street, the road with its cars, the pixel header and the controls.
+## The world's ground, the goal lanes' tint, the lanterns about the street, the road with its
+## cars, the fronts of its own buildings set back above the play area, the pixel header and
+## the controls. The lanterns go down before the road so the board covers any part of one
+## that reaches past the strip beside the level; the village has none beside its board, its
+## whole scenery standing in the strip above the play area.
 func _draw_game(viewport: Vector2) -> void:
 	var board := _board_rect(viewport)
 	var cell_size := board.size.x / BOARD_SIZE
 	var controls := game_button_rects(viewport, board)
 	_draw_play_ground(viewport, board, cell_size)
+	_draw_screen_lanes(board, cell_size)
+	_draw_play_props(board, cell_size)
 	_draw_road(board, cell_size)
 	_draw_city_fronts(viewport, board, cell_size)
-	_draw_play_props(board, cell_size)
 	for block_index in range(current_blocks.size()):
 		_draw_block(board, cell_size, block_index, current_blocks[block_index])
 	_draw_header(viewport, board, cell_size)
@@ -3147,8 +3307,8 @@ func _footway_rect(viewport: Vector2, board: Rect2, cell_size: float, confined :
 ## Rows of fronts out of the world's own set, stood against the top wall of the play area so
 ## the level reads as a street walled in by its buildings, the way the map shows it. A
 ## stretch of that wall that a goal lane leaves through the top is left open, the way the map
-## keeps its buildings clear of its streets. The city stands a second row behind the first,
-## its rooflines showing over the front ones.
+## keeps its buildings clear of its streets. The city stands a second row behind the first at
+## the very same scale, a step higher, so its rooflines show over the front ones.
 func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float) -> void:
 	var set := _city_building_set()
 	var baseline := board.position.y
@@ -3157,13 +3317,14 @@ func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float) -> voi
 	var tallest := 1.0
 	for name: String in set:
 		tallest = maxf(tallest, (CITY_SPRITES[name] as Rect2).size.y)
-	var scale := minf(PLAY_FRONT_SCALE, room / tallest)
+	var back := _city_theme() == "city"
+	# the city's row behind stands a step higher than the front one, at the same size, so the
+	# room both rows have to share is the strip less that step up
+	var rise := cell_size * 0.22 if back else 0.0
+	var scale := minf(PLAY_FRONT_SCALE, maxf(48.0, room - rise) / tallest)
 	var spans := _front_spans(board, cell_size)
-	if _city_theme() == "city":
-		# the row behind stands high enough for its roofline to clear the one in front
-		var back_scale := scale * 0.66
-		var foot := baseline - tallest * scale + tallest * back_scale - cell_size * 0.22
-		_draw_front_row(set, spans, foot, back_scale, cell_size, 1)
+	if back:
+		_draw_front_row(set, spans, baseline - rise, scale, cell_size, 1)
 	var spare := _draw_front_row(set, spans, baseline, scale, cell_size, 0)
 	_draw_front_gaps(spare, baseline, cell_size)
 
@@ -3232,22 +3393,41 @@ func _draw_front(name: String, left: float, foot_y: float, scale: float) -> void
 	draw_texture_rect_region(city_texture, Rect2(Vector2(left, foot_y - size.y), size), sprite)
 
 ## Street furniture stood in the gaps a row of fronts leaves, so a stretch with no room for a
-## whole building is lined with lanterns, trees, bins and hydrants instead of standing empty.
+## whole building is lined with lanterns and trees instead of standing empty. They stand at
+## their full size in the strip above the play area, where nothing can be in their way: a gap
+## narrower than the prop is overrun by it, over the front beside it or off the edge of the
+## screen.
 func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float) -> void:
-	var pavement := _city_theme() == "city"
 	var cycle: Array = [
-		CITY_LANTERNS["lamp_c"],
-		CITY_KERB_PROPS["hydrant"] if pavement else CITY_TREES["tree_a"],
-		CITY_LANTERNS["lamp_b"],
-		CITY_KERB_PROPS["bin"] if pavement else CITY_TREES["tree_b"],
+		[CITY_LANTERNS["lamp_c"], LAMP_SCALE],
+		[CITY_TREES["tree_a"], TREE_SCALE],
+		[CITY_LANTERNS["lamp_b"], LAMP_SCALE],
+		[CITY_TREES["tree_b"], TREE_SCALE],
 	]
+	if _city_theme() == "city":
+		# the city has no trees: its kerbs carry bins and hydrants instead
+		cycle = [
+			[CITY_LANTERNS["lamp_c"], LAMP_SCALE],
+			[CITY_KERB_PROPS["hydrant"], KERB_PROP_SCALE],
+			[CITY_LANTERNS["lamp_b"], LAMP_SCALE],
+			[CITY_KERB_PROPS["bin"], KERB_PROP_SCALE],
+		]
+	elif _city_theme() == "village":
+		# the village has no lanterns: trees are its only props
+		cycle = [
+			[CITY_TREES["tree_a"], TREE_SCALE],
+			[CITY_TREES["tree_b"], TREE_SCALE],
+		]
 	for area: Rect2 in spare:
-		var count := maxi(1, int(area.size.x / (cell_size * 0.35)))
-		var room := area.size.x / float(count)
-		for slot in range(count):
-			var sprite: Rect2 = cycle[(slot + int(area.position.x)) % cycle.size()]
-			var scale := minf(TREE_SCALE, room * 0.9 / sprite.size.x)
-			_draw_pack_sprite(sprite, Vector2(area.position.x + room * (float(slot) + 0.5), foot_y), scale)
+		var cursor := area.position.x
+		var slot := int(area.position.x)
+		while cursor < area.end.x:
+			var sprite: Rect2 = cycle[slot % cycle.size()][0]
+			var scale: float = float(cycle[slot % cycle.size()][1])
+			var width := sprite.size.x * scale
+			_draw_pack_sprite(sprite, Vector2(cursor + width * 0.5, foot_y), scale)
+			cursor += width + cell_size * 0.08
+			slot += 1
 
 ## A pack sprite stood on a spot on the ground, its bottom edge centred on the point.
 func _draw_pack_sprite(sprite: Rect2, foot: Vector2, scale: float) -> void:
@@ -3255,30 +3435,32 @@ func _draw_pack_sprite(sprite: Rect2, foot: Vector2, scale: float) -> void:
 	draw_texture_rect_region(city_texture, Rect2(foot - Vector2(size.x * 0.5, size.y), size), sprite)
 
 ## The street furniture, stood against the level on both sides so the play area is lined with
-## it: a lantern and a tree alternating down each side, or the city's bins and hydrants in
-## place of the trees. Anything that would stand in the mouth of a goal lane is left out, the
-## way the map keeps its street corners clear.
+## it: lanterns, one above the exit lane and one below it on each side of the board. The
+## village leaves the sides of its board clear - its props and buildings all stand in the
+## strip above the play area (`_draw_city_fronts`). Anything that would stand in the mouth of
+## a goal lane is left out, the way the map keeps its street corners clear.
 func _draw_play_props(board: Rect2, cell_size: float) -> void:
+	if _city_theme() == "village":
+		return
 	var strip := board.position.x
-	var pavement := _city_theme() == "city"
-	var spots: Array = [
-		[0.08, CITY_LANTERNS["lamp_a"], LAMP_SCALE],
-		[0.27, CITY_KERB_PROPS["bin"] if pavement else CITY_TREES["tree_a"], TREE_SCALE],
-		[0.46, CITY_LANTERNS["lamp_c"], LAMP_SCALE],
-		[0.65, CITY_KERB_PROPS["hydrant"] if pavement else CITY_TREES["tree_b"], TREE_SCALE],
-		[0.84, CITY_LANTERNS["lamp_b"], LAMP_SCALE],
+	# the exit lane's row crosses the whole screen two cells down, so the lanterns stand clear
+	# of it: one above the lane and one in the longer run below it
+	var sides: Array = [
+		[[0.28, CITY_LANTERNS["lamp_a"], LAMP_SCALE], [0.82, CITY_LANTERNS["lamp_b"], LAMP_SCALE]],
+		[[0.28, CITY_LANTERNS["lamp_c"], LAMP_SCALE], [0.82, CITY_LANTERNS["lamp_a"], LAMP_SCALE]],
 	]
 	var ground: Array = []
-	for slot in range(spots.size()):
-		var y := board.position.y + board.size.y * float(spots[slot][0])
-		ground.append([Vector2(board.position.x - strip * 0.5, y), spots[slot][1], float(spots[slot][2])])
-		ground.append([Vector2(board.end.x + strip * 0.5, y + board.size.y * 0.11), spots[slot][1], float(spots[slot][2])])
+	for side in range(2):
+		for spot: Array in sides[side]:
+			var y := board.position.y + board.size.y * float(spot[0])
+			var x := board.position.x - strip * 0.5 if side == 0 else board.end.x + strip * 0.5
+			ground.append([Vector2(x, y), spot[1], float(spot[2])])
 	var drives: Array = []
 	for lane in goal_lanes():
 		drives.append(_screen_lane_rect(board, cell_size, lane).grow(cell_size * 0.25))
 	for item: Array in ground:
 		var sprite: Rect2 = item[1]
-		var scale := minf(float(item[2]), strip * 0.9 / sprite.size.x)
+		var scale := float(item[2])
 		var size := sprite.size * scale
 		var rect := Rect2(item[0] - Vector2(size.x * 0.5, size.y), size)
 		var clear := true
@@ -3868,15 +4050,16 @@ func _cells_touch(first: Array, second: Array) -> bool:
 				return true
 	return false
 
-## The screen is all grass. The board sits on it as a rounded asphalt plaza, and the
-## goal cars' lanes run right across the screen and off both edges, so the roads read
-## as passing through the level rather than stopping at it.
+## The goal cars' lanes running right across the screen and off both edges, so the roads read
+## as passing through the level rather than stopping at it. They are laid under the street
+## furniture so a lantern or tree beside the level stands in front of the paint.
+func _draw_screen_lanes(board: Rect2, cell_size: float) -> void:
+	for lane in goal_lanes():
+		_draw_screen_lane(board, cell_size, lane)
+
+## The screen is all grass. The board sits on it as a rounded asphalt plaza.
 func _draw_road(board: Rect2, cell_size: float, confined := false) -> void:
 	var radius := cell_size * 0.12
-	if not confined:
-		for lane in goal_lanes():
-			_draw_screen_lane(board, cell_size, lane)
-
 	draw_colored_polygon(_rounded_rect_points(board, radius), _play_road())
 	for lane in goal_lanes():
 		_draw_goal_lane(board, cell_size, lane)
@@ -5590,10 +5773,13 @@ func _creator_rects(viewport: Vector2, keys: Array = []) -> Dictionary:
 	var status_top := strip_top - gap - status_height
 	rects["status"] = Rect2(Vector2(margin, status_top), Vector2(width, status_height))
 
+	# the board sits at the foot of the room left for it, leaving the strip over it for the
+	# world's fronts and props to stand in at the size they do on the level itself
 	var board_top := back.end.y + viewport.y * 0.03
 	var board_bottom := status_top - viewport.y * 0.02
-	var board_size := maxf(minf(width, board_bottom - board_top), 240.0)
-	var board := Rect2(Vector2((viewport.x - board_size) * 0.5, board_top + maxf(0.0, board_bottom - board_top - board_size) * 0.5), Vector2.ONE * board_size)
+	var fronts_room := minf(viewport.y * CREATOR_FRONT_ROOM, maxf(0.0, board_bottom - board_top - 240.0))
+	var board_size := maxf(minf(width, board_bottom - board_top - fronts_room), 240.0)
+	var board := Rect2(Vector2((viewport.x - board_size) * 0.5, board_top + maxf(0.0, board_bottom - board_top - board_size)), Vector2.ONE * board_size)
 	rects["board"] = board
 
 	# the strip is a plate the length of the board, so no piece ever scrolls out past the
@@ -5659,7 +5845,9 @@ func _draw_creator_page(index: int, viewport: Vector2, offset: float) -> void:
 	# another page either side of it while they slide
 	_draw_play_ground(viewport, board, cell_size, true)
 	_draw_road(board, cell_size, true)
-	_draw_play_props(board, cell_size)
+	# the world's fronts stand in the strip above the editor's board, with its props in the
+	# gaps between them, the same scenery the level itself is dressed in
+	_draw_city_fronts(viewport, board, cell_size)
 	for block_index in range(current_blocks.size()):
 		_draw_block(board, cell_size, block_index, current_blocks[block_index])
 	if active:
