@@ -327,7 +327,11 @@ func _check_win_popup(scene: Control) -> void:
 	_check(scene.won and scene.earned_stars == 3, "a perfect run wins with three stars (%d)" % scene.earned_stars)
 
 	# the card deals its stars one after another and the verdict fades in once they have landed
-	_check(scene.win_verdict_text() == "PERFECT!", "a three-star run reads PERFECT! (%s)" % scene.win_verdict_text())
+	var perfect_par: int = scene.par_of(scene.level_index)
+	_check(scene.win_verdict_text() == "PERFECT! %d/%d" % [scene.moves_used(), perfect_par], "a three-star run reads PERFECT! with its moves and the par (%s)" % scene.win_verdict_text())
+	var perfect_runs: Array = scene.win_verdict_runs()
+	_check(perfect_runs.size() == 4 and str(perfect_runs[0][0]) == "PERFECT! " and str(perfect_runs[1][0]) == str(scene.moves_used()) and str(perfect_runs[2][0]) == "/" and str(perfect_runs[3][0]) == str(perfect_par), "the numbers follow the headline without brackets (%s)" % str(perfect_runs))
+	_check(perfect_runs[1][1] == scene.WIN_PAR_INK and perfect_runs[3][1] == scene.WIN_PAR_INK and perfect_runs[2][1] != scene.WIN_PAR_INK and perfect_runs[0][1] != scene.WIN_PAR_INK, "with both numbers in green and the slash between them left plain")
 	_check(scene.win_reveal_tween != null and is_zero_approx(scene.win_reveal_clock), "the card's reveal starts when the level clears")
 	scene._stop_win_reveal()
 	scene.win_reveal_clock = 0.0
@@ -347,20 +351,26 @@ func _check_win_popup(scene: Control) -> void:
 	scene.win_reveal_tween.custom_step(scene._win_reveal_time() + 0.1)
 	_check(scene.win_reveal_tween == null and is_equal_approx(scene._win_text_alpha(), 1.0), "the reveal plays out on its own clock and tidies up after itself")
 
-	# one or two stars read NICE! with the moves played against the par
+	# one or two stars read NICE! with the moves played against the par, and just the par is
+	# written in green so it stands out as the target
 	var saved_stars: int = scene.earned_stars
 	var saved_history: Array = scene.move_history.duplicate()
 	var par: int = scene.par_of(scene.level_index)
 	scene.earned_stars = 2
 	scene.move_history.append({})
-	_check(scene.win_verdict_text() == "NICE! (%d/%d)" % [par + 1, par], "a two-star run says NICE! with its moves and the par (%s)" % scene.win_verdict_text())
+	_check(scene.win_verdict_text() == "NICE! %d/%d" % [par + 1, par], "a two-star run says NICE! with its moves and the par (%s)" % scene.win_verdict_text())
+	var nice_runs: Array = scene.win_verdict_runs()
+	_check(nice_runs.size() == 2 and str(nice_runs[0][0]) == "NICE! %d/" % (par + 1) and str(nice_runs[1][0]) == str(par), "the moves stand in white with only the par split off (%s)" % str(nice_runs))
+	_check(nice_runs[1][1] == scene.WIN_PAR_INK and nice_runs[0][1] != scene.WIN_PAR_INK, "and only the par is written in green")
 	scene.earned_stars = 1
 	scene.move_history.append({})
-	_check(scene.win_verdict_text() == "NICE! (%d/%d)" % [par + 2, par], "and so does a one-star run (%s)" % scene.win_verdict_text())
+	_check(scene.win_verdict_text() == "NICE! %d/%d" % [par + 2, par], "and so does a one-star run (%s)" % scene.win_verdict_text())
 	scene.move_history = saved_history
 	scene.earned_stars = saved_stars
 	scene.custom_play = true
 	scene.custom_par = 0
+	scene.earned_stars = 3
+	_check(scene.win_verdict_text() == "PERFECT!", "a perfect test run with no par of its own has no numbers to show (%s)" % scene.win_verdict_text())
 	scene.earned_stars = 0
 	_check(scene.win_verdict_text() == "NICE!", "a test run with no par of its own still says NICE! (%s)" % scene.win_verdict_text())
 	scene.custom_play = false
@@ -685,9 +695,11 @@ func _check_paging(scene: Control, worlds: Array) -> void:
 	_check(scene.page_count() == 10, "50 dual levels paginate into 10 pages (%d)" % scene.page_count())
 	scene.screen = "worlds"
 
-## Reaching a page of the level select reveals it: every completed level shows its number
-## first, then flips over to its stars one after another, the lowest level leading. The page
-## stays revealed only once the last of its stops has turned.
+## The level select's stops show their numbers until the star button in the foot's left corner
+## is pressed: then every completed level - and the furthest level reached, as a row of three
+## empty stars - turns over to its stars one after another, lowest level first. The stops stay
+## as they are while the pages are swiped between, and pressing the button again turns them
+## back to their numbers.
 func _check_level_reveal(scene: Control) -> void:
 	scene.screen = "worlds"
 	scene._show_world(0)
@@ -695,93 +707,134 @@ func _check_level_reveal(scene: Control) -> void:
 	var saved_stars: Dictionary = scene.level_stars.duplicate()
 	var saved_unlocked: Dictionary = scene.world_unlocked.duplicate()
 	var playtest: bool = scene.playtest_unlock_all
-	scene.playtest_unlock_all = true
-	scene.world_unlocked[world_id] = 1
-	scene.level_stars.clear()
-	# on the first page levels 2, 3 and 5 are completed and levels 1 and 4 are not; level 6 is
-	# the first stop of the page after
-	scene.level_stars["%s/1" % world_id] = 2
-	scene.level_stars["%s/2" % world_id] = 3
-	scene.level_stars["%s/4" % world_id] = 1
-	scene.level_stars["%s/5" % world_id] = 3
-
-	# opening the level select from the world map starts the reveal of the page it opens on
-	_tap_world_card(scene, 0)
-	_check(scene.screen == "levels" and scene.level_page == 0, "the world map opens the level select on the player's page")
-	_check(scene.level_flip_tween != null and is_zero_approx(scene.level_flip_clock), "and the page starts revealing itself")
-	_check(is_zero_approx(scene._level_stop_flip(0, 1)) and is_zero_approx(scene._level_stop_flip(0, 2)) and is_zero_approx(scene._level_stop_flip(0, 4)), "every completed stop shows its number first")
-	_check(is_equal_approx(scene._level_stop_flip(0, 0), 1.0), "a stop with no stars yet is left out of the reveal")
-	var total: float = scene._level_reveal_time()
-	_check(is_equal_approx(total, scene.LEVEL_FLIP_DELAY + 2.0 * scene.LEVEL_FLIP_STAGGER + scene.LEVEL_FLIP_TIME), "the reveal runs through every completed stop in turn (%.2f)" % total)
-
-	# the lowest completed level turns first, each one after the one below it has started
-	scene._stop_level_reveal()
-	scene.level_flip_clock = scene.LEVEL_FLIP_DELAY + 0.01
-	_check(scene._level_stop_flip(0, 1) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 2)) and is_zero_approx(scene._level_stop_flip(0, 4)), "the lowest completed level turns over first")
-	scene.level_flip_clock = scene.LEVEL_FLIP_DELAY + scene.LEVEL_FLIP_STAGGER * 1.5
-	_check(scene._level_stop_flip(0, 1) > scene._level_stop_flip(0, 2) and scene._level_stop_flip(0, 2) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 4)), "and the next level follows once the one before has started")
-	scene.level_flip_clock = total
-	_check(is_equal_approx(scene._level_stop_flip(0, 1), 1.0) and is_equal_approx(scene._level_stop_flip(0, 2), 1.0) and is_equal_approx(scene._level_stop_flip(0, 4), 1.0), "until every completed stop stands as its stars")
-	_check(is_equal_approx(scene._level_stop_flip(1, 0), 1.0), "only the page on show reveals itself")
-
-	# the reveal plays out on its own clock and tidies up once the last stop has turned
-	scene._restart_level_reveal()
-	scene.level_flip_tween.custom_step(scene.LEVEL_FLIP_DELAY + 0.02)
-	_check(scene.level_flip_clock > scene.LEVEL_FLIP_DELAY and scene._level_stop_flip(0, 1) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 2)), "the reveal plays out on its own clock")
-	scene.level_flip_tween.custom_step(total)
-	_check(scene.level_flip_tween == null and is_equal_approx(scene._level_stop_flip(0, 4), 1.0), "and is done once the last stop has turned")
-
-	# turning to another page reveals that page in turn
-	scene._set_level_page(1)
-	_check(scene.level_page == 1 and scene.level_flip_tween != null and is_zero_approx(scene._level_stop_flip(1, 0)), "a page turned to reveals itself too")
-	scene._finish_level_reveal()
-	scene._settle_street_car()
-
-	# the next level up - unlocked but not completed - has its border drawn in clockwise, from
-	# the top middle round to the top middle again; its number stays plain
-	scene._stop_level_reveal()
 	scene.playtest_unlock_all = false
 	scene.world_unlocked[world_id] = 3
 	scene.level_stars.clear()
+	# levels 1 and 2 are completed, level 3 is the furthest level reached, levels 4 and 5 are
+	# still shut
 	scene.level_stars["%s/0" % world_id] = 2
 	scene.level_stars["%s/1" % world_id] = 3
-	scene.screen = "levels"
-	scene._show_page(0)
-	scene._restart_level_reveal()
-	_check(scene._level_stop_active(2) and not scene._level_stop_active(1), "the next level up is the one unlocked and not completed")
-	_check(is_equal_approx(scene._level_stop_flip(0, 2), 1.0), "the next level up does not flip to stars")
-	var turn: float = scene._level_stop_turn(0, 2)
-	_check(is_equal_approx(turn, scene.LEVEL_FLIP_DELAY + 2.0 * scene.LEVEL_FLIP_STAGGER), "the next level up takes its turn after the completed levels (%.2f)" % turn)
-	_check(is_equal_approx(scene._level_reveal_time(), turn + scene.LEVEL_NEXT_BORDER_TIME), "the reveal runs on until the active level's border is done (%.2f)" % scene._level_reveal_time())
-	scene._stop_level_reveal()
-	scene.level_flip_clock = turn - 0.01
-	_check(is_zero_approx(scene._level_next_border(0, 2)), "its border waits for its turn")
-	scene.level_flip_clock = turn + 0.01
-	_check(scene._level_next_border(0, 2) > 0.0 and scene._level_next_border(0, 2) < 1.0, "then starts being coloured in")
-	scene.level_flip_clock = turn + scene.LEVEL_NEXT_BORDER_TIME
-	_check(is_equal_approx(scene._level_next_border(0, 2), 1.0), "until it has gone all the way round")
-	# the border is red in world 1, whose dirt lane is near gold already, and gold elsewhere
+
+	# opening the level select from the world map leaves the stops showing their numbers
+	_tap_world_card(scene, 0)
+	_check(scene.screen == "levels" and scene.level_page == 0, "the world map opens the level select on the player's page")
+	_check(not scene.level_stops_flipped and not scene._level_flip_running(), "the stops open showing their numbers, with nothing turning over")
+	_check(is_zero_approx(scene._level_stop_flip(0, 0)) and is_zero_approx(scene._level_stop_flip(0, 1)) and is_zero_approx(scene._level_stop_flip(0, 2)), "levels 1, 2 and the furthest level 3 all stand at their numbers")
+	_check(scene._level_stop_active(2) and not scene._level_stop_active(1), "the furthest level reached is the one unlocked and not completed")
+
+	# the furthest level reached wears a pale sheen, so the level to play next catches the
+	# eye - but only while its world is still unfinished
+	_check(scene._level_stop_sheen(2), "the furthest level reached in an unfinished world is swept by the sheen")
+	_check(not scene._level_stop_sheen(0) and not scene._level_stop_sheen(1) and not scene._level_stop_sheen(3), "completed and shut stops stay plain")
+	var saved_cleared: Dictionary = scene.cleared_levels.duplicate()
+	var world_size: int = scene.level_list().size()
+	var last_key := "%s/%d" % [world_id, world_size - 1]
+	scene.world_unlocked[world_id] = world_size
+	scene.cleared_levels[last_key] = true
+	_check(scene._level_stop_active(world_size - 1) and not scene._level_stop_sheen(world_size - 1), "beating the world's last level puts the sheen away")
+	scene.cleared_levels = saved_cleared
+	scene.world_unlocked[world_id] = 3
+
+	# the star button sits in the foot's bottom-left corner, the settings cog's mirror
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	var star_button: Rect2 = scene.level_star_button_rect(viewport)
+	var cog: Rect2 = scene.settings_button_rect(viewport)
+	_check(Rect2(Vector2.ZERO, viewport).encloses(star_button), "the star button stays on screen (%s)" % str(star_button))
+	_check(star_button.get_center().x < viewport.x * 0.25 and is_equal_approx(star_button.position.y, cog.position.y) and star_button.size.is_equal_approx(cog.size), "it sits in the bottom-left corner, the settings cog's mirror (%s)" % str(star_button))
+	_check(not star_button.intersects(cog), "clear of the settings cog on the other side of the dots")
+	# the dots row keeps its band to itself: pressing the star button turns the stops, not pages
+	scene.play_sfx("select")
+	var button_centre := star_button.get_center()
+	scene._pointer_down(button_centre)
+	_check(not scene.dots_scrub and scene.dots_grow_page < 0, "the star button is no part of the dots row")
+	scene._pointer_up(button_centre)
+	_check(_last_sfx(scene) == "mouseclick1.ogg", "pressing the star button clicks (%s)" % _last_sfx(scene))
+	_check(scene.level_stops_flipped and scene._level_flip_running() and is_zero_approx(scene.level_flip_clock), "and starts the stops turning over to their stars")
+
+	# the stops turn over one after another, the lowest level first and the first stop starting
+	# at once; the furthest level turns last, to its row of three empty stars
+	_check(is_zero_approx(scene._level_stop_turn(0, 0)), "the first stop has no delay at all (%.2f)" % scene._level_stop_turn(0, 0))
+	var total: float = scene._level_flip_time()
+	_check(is_equal_approx(total, 2.0 * scene.LEVEL_FLIP_STAGGER + scene.LEVEL_FLIP_TIME), "the flip runs through every stop's turn (%.2f)" % total)
+	scene.level_flip_tween.custom_step(0.02)
+	_check(scene._level_stop_flip(0, 0) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 1)) and is_zero_approx(scene._level_stop_flip(0, 2)), "the lowest completed level starts turning at once")
+	scene.level_flip_tween.custom_step(scene.LEVEL_FLIP_STAGGER - 0.02 + 0.01)
+	_check(scene._level_stop_flip(0, 0) > scene._level_stop_flip(0, 1) and scene._level_stop_flip(0, 1) > 0.0 and is_zero_approx(scene._level_stop_flip(0, 2)), "and the next level follows once the one before has started")
+	scene.level_flip_tween.custom_step(scene.LEVEL_FLIP_STAGGER)
+	_check(scene._level_stop_flip(0, 2) > 0.0, "the furthest level turns to its empty stars last")
+	scene.level_flip_tween.custom_step(total)
+	_check(not scene._level_flip_running() and scene.level_stops_flipped, "the flip finishes with every stop on its stars")
+	_check(is_equal_approx(scene._level_stop_flip(0, 0), 1.0) and is_equal_approx(scene._level_stop_flip(0, 1), 1.0) and is_equal_approx(scene._level_stop_flip(0, 2), 1.0), "levels 1 and 2 stand as their stars, the furthest level as three empty stars")
+
+	# turning to another page leaves the stops as they are, with nothing turning over
+	scene._set_level_page(1)
+	_check(scene.level_page == 1 and scene.level_stops_flipped and not scene._level_flip_running(), "turning to another page keeps the stops flipped, with nothing turning over")
+	_check(is_equal_approx(scene._level_stop_flip(1, 0), 1.0), "so a stop on the new page stands at whichever face the stops are on")
+	scene._set_level_page(0)
+	scene._settle_street_car()
+
+	# pressing the star button again turns the stops back to their numbers, in the same order as
+	# they turned to their stars: the lowest level first
+	scene.play_sfx("select")
+	button_centre = scene.level_star_button_rect(viewport).get_center()
+	scene._pointer_down(button_centre)
+	scene._pointer_up(button_centre)
+	_check(not scene.level_stops_flipped and scene._level_flip_running(), "pressing the star button again turns the stops back")
+	_check(is_equal_approx(scene._level_stop_flip(0, 0), 1.0) and is_equal_approx(scene._level_stop_flip(0, 2), 1.0), "the stops stand at their stars until their turn comes round")
+	scene.level_flip_tween.custom_step(0.02)
+	_check(scene._level_stop_flip(0, 0) < 1.0 and is_equal_approx(scene._level_stop_flip(0, 1), 1.0) and is_equal_approx(scene._level_stop_flip(0, 2), 1.0), "the lowest level turns back to its number first, the same order as the stars went on")
+	scene.level_flip_tween.custom_step(scene.LEVEL_FLIP_STAGGER - 0.02 + 0.01)
+	_check(scene._level_stop_flip(0, 0) < scene._level_stop_flip(0, 1) and scene._level_stop_flip(0, 1) < 1.0 and is_equal_approx(scene._level_stop_flip(0, 2), 1.0), "then the next level follows it")
+	scene.level_flip_tween.custom_step(scene.LEVEL_FLIP_STAGGER)
+	_check(scene._level_stop_flip(0, 2) < 1.0, "and the furthest level turns back last")
+	scene.level_flip_tween.custom_step(total)
+	_check(not scene._level_flip_running() and not scene.level_stops_flipped, "until every stop stands at its number again")
+	_check(is_zero_approx(scene._level_stop_flip(0, 0)) and is_zero_approx(scene._level_stop_flip(0, 1)) and is_zero_approx(scene._level_stop_flip(0, 2)), "with the flip tidy and nothing left turning")
+
+	# leaving the street for the world map and coming back opens on the numbers again
+	scene._toggle_level_stops()
+	scene.level_flip_tween.custom_step(total)
+	_check(scene.level_stops_flipped and not scene._level_flip_running(), "the stops can be left flipped")
+	scene.screen = "worlds"
+	_tap_world_card(scene, 0)
+	_check(scene.screen == "levels" and not scene.level_stops_flipped and not scene._level_flip_running(), "and coming back to the street starts on the numbers again")
+	_check(is_zero_approx(scene._level_stop_flip(0, 0)), "every stop back on its number")
+	scene._settle_street_car()
+
+	# the sheen across the furthest level's stop loops for as long as the street is on show,
+	# with a long rest between its passes
+	scene._start_level_sheen()
+	var sheen: Tween = scene.level_sheen_tween
+	_check(sheen != null, "the furthest level's stop carries a sheen while the street is on show")
+	sheen.custom_step(scene.LEVEL_SHEEN_SWEEP * 0.5)
+	_check(scene.level_sheen > 0.0 and scene.level_sheen < 1.0, "which sweeps across the stop (%.2f)" % scene.level_sheen)
+	sheen.custom_step(scene.LEVEL_SHEEN_SWEEP)
+	_check(is_equal_approx(scene.level_sheen, 1.0), "completes its pass and rests (%.2f)" % scene.level_sheen)
+	sheen.custom_step(scene.LEVEL_SHEEN_PAUSE * 0.5)
+	_check(is_equal_approx(scene.level_sheen, 1.0), "for a good while before the next pass")
+	sheen.custom_step(scene.LEVEL_SHEEN_PAUSE * 0.5)
+	_check(scene.level_sheen > 0.0 and scene.level_sheen < 1.0, "when it sweeps across the stop again (%.2f)" % scene.level_sheen)
+	_check(scene.level_sheen_tween == sheen and sheen.is_valid(), "looping as long as the street is on show")
+	# the sheen is cut to the stop's face, not spilling past it
+	var clipped: PackedVector2Array = scene._clip_polygon(
+		PackedVector2Array([Vector2(-5.0, -5.0), Vector2(5.0, -5.0), Vector2(5.0, 15.0), Vector2(-5.0, 15.0)]),
+		PackedVector2Array([Vector2(0.0, 0.0), Vector2(10.0, 0.0), Vector2(10.0, 10.0), Vector2(0.0, 10.0)]))
+	_check(clipped.size() >= 3 and is_equal_approx(_polygon_area(clipped), 50.0), "the sheen is cut to the rounded face of the stop (%.1f)" % _polygon_area(clipped))
+	# and it is put away when the street is left for a level
+	scene._start_level(0, false)
+	_check(scene.level_sheen_tween == null and is_zero_approx(scene.level_sheen), "stepping into a level puts the sheen away")
+
+	# the star button's star is black in world 1, whose pale dirt a gold star barely shows on,
+	# and gold on the darker tarmac of the other two worlds
 	scene.world_index = 0
-	var village_border: Color = scene._level_next_border_colour()
+	var village_star: Color = scene._level_star_colour()
 	scene.world_index = 1
-	var town_border: Color = scene._level_next_border_colour()
+	var town_star: Color = scene._level_star_colour()
 	scene.world_index = 2
-	var city_border: Color = scene._level_next_border_colour()
+	var city_star: Color = scene._level_star_colour()
 	scene.world_index = 0
-	_check(village_border == scene.CLOSE_RED, "the active level's border is red in world 1 (%s)" % str(village_border))
-	_check(town_border == scene.STAR and city_border == scene.STAR, "and gold in worlds 2 and 3 (%s, %s)" % [str(town_border), str(city_border)])
-	# the border's path starts at the top middle, runs clockwise and ends back at the top middle
-	var card := Rect2(100.0, 60.0, 120.0, 120.0)
-	var ring: PackedVector2Array = scene._rounded_rect_ring(card.grow(-4.5), 24.0 - 4.5)
-	var top_middle := Vector2(card.get_center().x, card.position.y + 4.5)
-	var right_middle := Vector2(card.end.x - 4.5, card.get_center().y)
-	var bottom_middle := Vector2(card.get_center().x, card.end.y - 4.5)
-	_check(ring[0].distance_to(top_middle) < 0.05 and ring[ring.size() - 1].distance_to(top_middle) < 0.05, "the border path starts and finishes at the top middle")
-	var quarter: PackedVector2Array = scene._ring_prefix(ring, 0.25)
-	_check(quarter[quarter.size() - 1].distance_to(right_middle) < 0.05, "a quarter of the way round is the right middle, so the paint runs clockwise")
-	var half_way: PackedVector2Array = scene._ring_prefix(ring, 0.5)
-	_check(half_way[half_way.size() - 1].distance_to(bottom_middle) < 0.05, "half way round the border reaches the bottom middle")
-	scene._finish_level_reveal()
+	_check(village_star == Color.BLACK, "the star button's star is black in world 1 (%s)" % str(village_star))
+	_check(town_star == scene.STAR and city_star == scene.STAR, "and gold in worlds 2 and 3 (%s, %s)" % [str(town_star), str(city_star)])
 
 	scene.level_stars = saved_stars
 	scene.world_unlocked = saved_unlocked
@@ -789,7 +842,17 @@ func _check_level_reveal(scene: Control) -> void:
 	scene.screen = "worlds"
 	scene._show_world(0)
 	scene._show_page(0)
-	scene.level_flip_clock = 1000000.0
+	scene._reset_level_stops()
+	scene._stop_level_sheen()
+
+## The area of a polygon by the shoelace formula.
+func _polygon_area(points: PackedVector2Array) -> float:
+	var total := 0.0
+	for index in range(points.size()):
+		var point: Vector2 = points[index]
+		var after: Vector2 = points[(index + 1) % points.size()]
+		total += point.x * after.y - after.x * point.y
+	return absf(total) * 0.5
 
 func _check_persistence(scene: Control, worlds: Array) -> void:
 	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "progress is written")

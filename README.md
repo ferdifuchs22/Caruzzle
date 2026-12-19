@@ -417,10 +417,13 @@ which the pale dirt would not. The card reveals itself (`_restart_win_reveal`, s
 then each star `WIN_STAR_STAGGER` after the one before, each popping in over
 `WIN_STAR_POP_TIME` with a little bounce (`_win_star_scale`), gold if earned and faint if not
 (`_draw_win_star`) - and the verdict fades in over `WIN_TEXT_FADE_TIME` once the last star has
-landed (`_win_text_alpha`). The verdict is `win_verdict_text`: **PERFECT!** for a three-star
-run, and **NICE! (y/z)** for one or two stars with the run's own moves against the level's par
-(`NICE! (6/5)`), or just **NICE!** for a test run of a draft with no par of its own. The
-buttons run replay first, then the primary action on the right: **NEXT** - or
+landed (`_win_text_alpha`). The verdict is `win_verdict_text` in one line, drawn run by run
+from `win_verdict_runs` (`_draw_win_verdict`) so the numbers can be picked out in colour:
+**PERFECT! x/y** for a three-star run, with both the moves and the par written in green
+(`WIN_PAR_INK`) and the slash between them left white, and **NICE! x/y** for one or two
+stars with the run's own moves in white against the level's par in green (`NICE! 6/5`); a
+test run of a draft with no par of its own just says **PERFECT!** or **NICE!**. The buttons
+run replay first, then the primary action on the right: **NEXT** - or
 **LEVELS** on the last level of a page of five or of the world, which drops back to the level
 list on the right page - cut in the meadow's green (`WIN_NEXT_FACE`, rimmed in
 `WIN_NEXT_RIM`) so it is plainly the button to press, with **REPLAY** beside it in a quiet
@@ -542,24 +545,32 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   are, and the street turns to that page when the finger is lifted. The row answers across
   the whole width of the foot (`_dots_touch_rect`, `_page_dot_for_x` picks the nearest dot),
   while the settings cog keeps its corner.
-- a page reveals itself when it is reached - opened from the world map, returned to from a
-  level, or turned to (`_restart_level_reveal`, started by `_set_level_page` and by the
-  three ways back onto the screen): every completed stop shows its level number first and
-  then flips over to its stars, lowest completed level first (`_level_stop_flip`,
-  `_level_stop_order`). The turn is a card flip about the stop's own middle - the number
-  narrowing away, the stars opening out of the same middle (`_draw_level_stop_face`) - and
-  the completed stops follow one another at `LEVEL_FLIP_STAGGER` after `LEVEL_FLIP_DELAY`
-  of numbers alone, each turn taking `LEVEL_FLIP_TIME`; a page with nothing to reveal is left
-  as it is.
-- the next level up - unlocked but not completed yet (`_level_stop_active`) - takes the last
-  turn of its own, and only its border moves: its number stays plain while the thick border is
-  drawn in clockwise from the top middle, right round to the top middle again, over
-  `LEVEL_NEXT_BORDER_TIME` (`_level_next_border`, `_draw_level_stop_next_face`). The border
-  follows `_rounded_rect_ring`, the rounded outline of the stop's card started and finished at
-  its top middle, and `_ring_prefix` lays the border's colour along the first part of it over
-  the plain kerb colour the rest still wears. That colour is `_level_next_border_colour`: red
-  (`CLOSE_RED`) in BUSY VILLAGE, whose dirt lane is a warm gold already and would swallow a
-  gold border, and `STAR` gold in TRAFFIC TOWN and CROWDED CITY.
+- the stops show their numbers when the street is opened (whichever way it is reached, it
+  opens on the numbers: `_reset_level_stops`); the star button in the foot's bottom-left
+  corner (`level_star_button_rect`, `_draw_level_star_button`) - the settings cog's mirror on
+  the other side of the dots - flips them over to their stars (`_toggle_level_stops`,
+  `_flip_level_stops`), and pressing it again flips them back to their numbers. Every
+  completed stop turns over, lowest level first and the first stop starting the moment the
+  button is pressed (`_level_stop_turn`, no delay at all): the turn is a card flip about the
+  stop's own middle - the number narrowing away, the stars opening out of the same middle
+  (`_draw_level_stop_face`) - and the stops follow one another at `LEVEL_FLIP_STAGGER`, each
+  turn taking `LEVEL_FLIP_TIME` (`_level_stop_flip`). Turning back to the numbers runs the
+  same way round as turning to the stars, so the numbers come back lowest level first too.
+  The stops stay as they are while the pages are swiped between (`_set_level_page` leaves
+  `level_stops_flipped` alone), and a page with nothing to flip is left as it is.
+- the next level up - unlocked but not completed yet, the furthest level reached
+  (`_level_stop_active`) - turns over too, in its place in the order, to a row of three empty
+  stars (the level has no stars yet). It wears the same plain border as every other stop.
+- the furthest level reached in an unfinished world (`_level_stop_sheen`, the level to play
+  next) is swept now and then by a pale sheen (`_draw_face_sheen`, `_start_level_sheen`): a
+  slanted band of light crossing the stop's face, cut to the rounded face with
+  `_clip_polygon` so no glint spills over the rim. One pass takes `LEVEL_SHEEN_SWEEP` and
+  the stop then rests for `LEVEL_SHEEN_PAUSE` before the next passes - the long rest is what
+  makes the glint catch the eye rather than blur. The loop runs for as long as the street is
+  on show and is put away when the street is left; once the world's last level is beaten the
+  world is finished and no stop wears the sheen any more.
+  The star itself is `_level_star_colour`: black in BUSY VILLAGE, whose pale dirt a gold star
+  barely shows on, and `STAR` gold on the darker tarmac of TRAFFIC TOWN and CROWDED CITY.
 
 Each world's map has a look of its own, picked by world id in `CITY_WORLD_THEMES` through
 `_city_theme()` and described in `CITY_THEMES` (which fronts it builds, whether its street
@@ -687,7 +698,7 @@ The short sounds are five one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played
 | --- | --- | --- |
 | `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**/**CREATE**), the **DONE** that puts the settings away, **SAVE** and a loaded level |
 | `swipe` | `rollover6.ogg` | turning a page, on the world map, the level map or the creator's worlds, moving a car on the board — dragging one along its lane or swiping a taxi — and setting a car down or moving one in the level creator |
-| `press` | `mouseclick1.ogg` | opening the settings, the back button on the level map, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
+| `press` | `mouseclick1.ogg` | opening the settings, the back button on the level map, the star button that flips the level stops over, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
 | `toggle` | `switch33.ogg` | throwing either switch in the settings menu |
 | `error` | `back_001.ogg` | something the game cannot do: taking hold of a car on the board once the move budget is spent (`_pointer_down`), and setting a car down in the level creator where it is refused — no room for it, or a goal car carried off the board (`_finish_creator_carry`) |
 
