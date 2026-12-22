@@ -106,6 +106,7 @@ const LAMP_SCALE := 4.5
 const TREE_SCALE := 5.0
 const KERB_PROP_SCALE := 3.5
 ## The pack's own pixel scale, which is the scale a page is baked at before being drawn.
+@warning_ignore("integer_division")
 const CITY_TILE_SOURCE := CITY_TILE / CITY_ART_SCALE
 const CITY_INK := Color("#21263f")
 const CITY_STAR := Color("#c0461f")
@@ -930,6 +931,7 @@ func page_level_count(page := -1) -> int:
 	return mini(LEVELS_PER_PAGE, level_list().size() - page_start(page))
 
 func level_page_for(index: int) -> int:
+	@warning_ignore("integer_division")
 	return index / LEVELS_PER_PAGE
 
 ## The page a player is up to: the one holding the furthest level they have opened, so coming
@@ -1159,10 +1161,10 @@ func _settle_street_car() -> void:
 	queue_redraw()
 
 ## Drag the level pages along with the finger. The first and last pages give only a sliver.
-func _drag_level(position: Vector2) -> void:
+func _drag_level(pointer_pos: Vector2) -> void:
 	var width := maxf(1.0, get_viewport_rect().size.x)
 	var last := float(maxi(0, page_count() - 1))
-	var target := level_drag_start - (position.x - pointer_origin.x) / width
+	var target := level_drag_start - (pointer_pos.x - pointer_origin.x) / width
 	if target < 0.0:
 		target = -minf(WORLD_OVERSHOOT, -target * 0.12)
 	elif target > last:
@@ -1170,12 +1172,12 @@ func _drag_level(position: Vector2) -> void:
 	_set_level_scroll(target)
 
 ## Let go: settle on the page the swipe was heading for, with a flick carrying over one page.
-func _end_level_swipe(position: Vector2) -> void:
+func _end_level_swipe(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	var last := float(maxi(0, page_count() - 1))
-	var dx := position.x - pointer_origin.x
+	var dx := pointer_pos.x - pointer_origin.x
 	var target := roundf(clampf(level_scroll, 0.0, last))
-	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(position.y - pointer_origin.y):
+	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(pointer_pos.y - pointer_origin.y):
 		target = clampf(roundf(level_drag_start) - signf(dx), 0.0, last)
 	_set_level_page(int(roundf(target)))
 
@@ -1271,9 +1273,9 @@ func _world_shade_texture() -> ImageTexture:
 ## The stars gathered across every world: a gold star and its count, under the game's name.
 func _draw_world_star_total(viewport: Vector2) -> void:
 	var pixel := viewport.x * 0.008
-	var size := star_count_size(str(total_stars()), pixel)
-	var centre_y := viewport.y * 0.132 + safe_area(viewport).position.y + size.y * 0.5
-	_draw_star_count(viewport.x * 0.5 - size.x * 0.5, centre_y, str(total_stars()), pixel, Color("#ffffff"), Color("#0b1220", 0.68))
+	var star_size := star_count_size(str(total_stars()), pixel)
+	var centre_y := viewport.y * 0.132 + safe_area(viewport).position.y + star_size.y * 0.5
+	_draw_star_count(viewport.x * 0.5 - star_size.x * 0.5, centre_y, str(total_stars()), pixel, Color("#ffffff"), Color("#0b1220", 0.68))
 
 ## How much room a gold star and its count take side by side at `pixel`.
 func star_count_size(text: String, pixel: float) -> Vector2:
@@ -1358,18 +1360,18 @@ func _draw_world_seams(viewport: Vector2) -> void:
 ## fronts, furniture and streets, laid out as a grid of streets and baked once at full size so
 ## the world select and the level select are cut from the same cloth.
 func _world_scene_texture(index: int, viewport: Vector2) -> ImageTexture:
-	var size := world_scene_size_for(viewport)
-	if world_scene_size != size:
+	var scene_size := world_scene_size_for(viewport)
+	if world_scene_size != scene_size:
 		world_scenes.clear()
 		world_front_scenes.clear()
-		world_scene_size = size
+		world_scene_size = scene_size
 	var key := str(worlds[index].get("id", ""))
 	var cached: ImageTexture = world_scenes.get(key)
 	if cached != null:
 		return cached
-	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(scene_size.x, scene_size.y, false, Image.FORMAT_RGBA8)
 	paint_world = index
-	_city_paint_grid_page(image, size)
+	_city_paint_grid_page(image, scene_size)
 	paint_world = -1
 	var texture := ImageTexture.create_from_image(image)
 	world_scenes[key] = texture
@@ -1380,18 +1382,18 @@ func _world_scene_texture(index: int, viewport: Vector2) -> ImageTexture:
 ## so a house, tree or lantern standing just below a road covers part of the road rather than
 ## being cut off by it, and the houses close to the road stand in front of the cars.
 func _world_front_texture(index: int, viewport: Vector2) -> ImageTexture:
-	var size := world_scene_size_for(viewport)
-	if world_scene_size != size:
+	var scene_size := world_scene_size_for(viewport)
+	if world_scene_size != scene_size:
 		world_scenes.clear()
 		world_front_scenes.clear()
-		world_scene_size = size
+		world_scene_size = scene_size
 	var key := str(worlds[index].get("id", ""))
 	var cached: ImageTexture = world_front_scenes.get(key)
 	if cached != null:
 		return cached
-	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(scene_size.x, scene_size.y, false, Image.FORMAT_RGBA8)
 	paint_world = index
-	_city_paint_grid_front(image, size)
+	_city_paint_grid_front(image, scene_size)
 	paint_world = -1
 	var texture := ImageTexture.create_from_image(image)
 	world_front_scenes[key] = texture
@@ -1407,9 +1409,9 @@ func world_scene_size_for(viewport: Vector2) -> Vector2i:
 ## The first and last of each run along the very edge of the scene and the rest are spaced
 ## between them, so every street reaches an edge and the traffic drives in off one edge and
 ## out of the other, and the blocks between are wide enough to build on. Verticals first.
-func _world_street_runs(size: Vector2i) -> Array:
-	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
-	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+func _world_street_runs(image_size: Vector2i) -> Array:
+	var columns := int(ceilf(float(image_size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(image_size.y) / float(CITY_TILE_SOURCE)))
 	var runs: Array = []
 	for index in range(WORLD_STREETS_ACROSS):
 		runs.append(Rect2i(_world_street_line(columns, index, WORLD_STREETS_ACROSS), 0, WORLD_STREET_TILES, rows))
@@ -1421,6 +1423,7 @@ func _world_street_runs(size: Vector2i) -> Array:
 ## top) edge, the last at the right (or bottom) one, the rest evenly between.
 func _world_street_line(tiles: int, index: int, count: int) -> int:
 	var centre := int(roundf(float(tiles - 1) * float(index) / float(maxi(count - 1, 1))))
+	@warning_ignore("integer_division")
 	return clampi(centre - WORLD_STREET_TILES / 2, 0, maxi(tiles - WORLD_STREET_TILES, 0))
 
 ## The cars on the grid of streets, only those in the scene, at the place the traffic has
@@ -1453,12 +1456,12 @@ func _world_car_alpha(page: Rect2, at: Vector2, sideways: bool, box: Vector2) ->
 	var span := (box.x if sideways else box.y) * 2.0
 	if span <= 0.0:
 		return 1.0
-	var visible := 0.0
+	var visible_width := 0.0
 	if sideways:
-		visible = minf(at.x + box.x, page.end.x) - maxf(at.x - box.x, page.position.x)
+		visible_width = minf(at.x + box.x, page.end.x) - maxf(at.x - box.x, page.position.x)
 	else:
-		visible = minf(at.y + box.y, page.end.y) - maxf(at.y - box.y, page.position.y)
-	return clampf(visible / span, 0.0, 1.0)
+		visible_width = minf(at.y + box.y, page.end.y) - maxf(at.y - box.y, page.position.y)
+	return clampf(visible_width / span, 0.0, 1.0)
 
 ## Where a car of the traffic stands, `run` being how far through its street it has got,
 ## measured from the edge it came in at - the foot or the right for a street running that way.
@@ -1512,14 +1515,14 @@ func _world_street_heading(street: int, direction: int) -> Vector2:
 ## every other car so a Civic, an SUV and a bus keep their own sizes to one another. The
 ## side-on sprite is mirrored leftwards rather than turned over, and up or down a street it
 ## switches to the plan-view sprite, exactly as the level select's own car does.
-func _draw_world_car(at: Vector2, heading: Vector2, sprite: String, scale: float, alpha := 1.0) -> void:
+func _draw_world_car(at: Vector2, heading: Vector2, sprite: String, sprite_scale: float, alpha := 1.0) -> void:
 	if heading.length_squared() < 0.000001:
 		heading = Vector2.RIGHT
 	var sideways := absf(heading.x) >= absf(heading.y) * 1.6
 	var texture: Texture2D = vehicle_textures.get("%s_%s" % [sprite, "h" if sideways else "v"])
 	if texture == null:
 		return
-	var drawn := Vector2(texture.get_size()) * scale
+	var drawn := Vector2(texture.get_size()) * sprite_scale
 	var angle := 0.0
 	var flip := 1.0
 	if sideways:
@@ -1707,11 +1710,11 @@ func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
 	var fade := clampf(1.0 - absf(offset) / viewport.x * 2.0, 0.0, 1.0)
 	if fade <= 0.01:
 		return
-	var name := str(worlds[index]["name"]).to_upper()
+	var world_name := str(worlds[index]["name"]).to_upper()
 	var name_pixel := viewport.x * 0.0086
 	var name_top := viewport.y * 0.785
-	_draw_pixel_text_at_centre(name, centre + name_pixel, name_top + name_pixel, name_pixel, _faded(Color("#0b1220", 0.68), fade))
-	_draw_pixel_text_at_centre(name, centre, name_top, name_pixel, _faded(Color("#ffffff"), fade))
+	_draw_pixel_text_at_centre(world_name, centre + name_pixel, name_top + name_pixel, name_pixel, _faded(Color("#0b1220", 0.68), fade))
+	_draw_pixel_text_at_centre(world_name, centre, name_top, name_pixel, _faded(Color("#ffffff"), fade))
 	# a world played right through carries the stars it earned under its name: one for
 	# finishing it at all, another once every level is worth more than one, and the third
 	# once every level in it is perfect
@@ -1750,13 +1753,13 @@ func _draw_world_page(index: int, viewport: Vector2, offset: float) -> void:
 
 ## The three stars a finished world is rated out of, under its name: lit for the stars it has
 ## earned and left faint for the rest, in a row with a dark rim so they read over the rooftops.
-func _draw_world_rating(centre_x: float, top: float, earned: int, size: float, fade: float) -> void:
-	var gap := size * 0.28
-	var left := centre_x - (size * 3.0 + gap * 2.0) * 0.5
+func _draw_world_rating(centre_x: float, top: float, earned: int, star_size: float, fade: float) -> void:
+	var gap := star_size * 0.28
+	var left := centre_x - (star_size * 3.0 + gap * 2.0) * 0.5
 	for index in range(3):
-		var star := Rect2(Vector2(left + float(index) * (size + gap), top), Vector2.ONE * size)
+		var star := Rect2(Vector2(left + float(index) * (star_size + gap), top), Vector2.ONE * star_size)
 		if index < earned:
-			_draw_pixel_icon(STAR_ICON, Rect2(star.position + Vector2.ONE * maxf(1.0, size * 0.08), star.size), _faded(Color("#0b1220", 0.7), fade), 1.0)
+			_draw_pixel_icon(STAR_ICON, Rect2(star.position + Vector2.ONE * maxf(1.0, star_size * 0.08), star.size), _faded(Color("#0b1220", 0.7), fade), 1.0)
 			_draw_pixel_icon(STAR_ICON, star, _faded(STAR, fade), 1.0)
 			continue
 		_draw_pixel_icon(STAR_ICON, star, _faded(Color("#0b1220", 0.5), fade), 1.0)
@@ -1826,21 +1829,21 @@ func _page_dot_for_x(viewport: Vector2, count: int, x: float) -> int:
 ## and the page it marks becomes the one letting go will turn to. The street itself stays
 ## where it is until the finger is lifted. The cog and the star button keep their corners of
 ## the foot.
-func _begin_dots_scrub(position: Vector2) -> void:
+func _begin_dots_scrub(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
-	if not _dots_touch_rect(viewport).has_point(position):
+	if not _dots_touch_rect(viewport).has_point(pointer_pos):
 		return
-	if settings_available() and settings_button_rect(viewport).has_point(position):
+	if settings_available() and settings_button_rect(viewport).has_point(pointer_pos):
 		return
-	if level_star_button_rect(viewport).has_point(position):
+	if level_star_button_rect(viewport).has_point(pointer_pos):
 		return
 	dots_scrub = true
-	_scrub_dots_to(_page_dot_for_x(viewport, page_count(), position.x))
+	_scrub_dots_to(_page_dot_for_x(viewport, page_count(), pointer_pos.x))
 
 ## The finger has slid along the dots row: the swelling dot follows it to the page it marks.
-func _move_dots_scrub(position: Vector2) -> void:
+func _move_dots_scrub(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
-	_scrub_dots_to(_page_dot_for_x(viewport, page_count(), position.x))
+	_scrub_dots_to(_page_dot_for_x(viewport, page_count(), pointer_pos.x))
 
 ## Points the quick scroll at `page`: the dot swells so the finger can see which page
 ## letting go will turn to, while the pages themselves do not move yet.
@@ -1894,9 +1897,9 @@ func _end_dots_scrub() -> void:
 ## screen's safe area, clear of a home indicator.
 func _settings_button_rect(viewport: Vector2) -> Rect2:
 	var margin := viewport.x * 0.045
-	var size := viewport.x * 0.10
+	var button_size := viewport.x * 0.10
 	var foot := safe_area(viewport).end.y
-	return Rect2(Vector2(viewport.x - margin - size, foot - margin - size), Vector2.ONE * size)
+	return Rect2(Vector2(viewport.x - margin - button_size, foot - margin - button_size), Vector2.ONE * button_size)
 
 ## Where the cog stands on the screen on show: the bottom-right corner of the world select and
 ## of the level select, and the top-right corner of a level, opposite its close button.
@@ -2189,10 +2192,10 @@ func _show_world(index: int) -> void:
 
 ## Drag the world pages along with the finger. The row's ends give only a sliver, so a swipe
 ## that has nowhere to go stops early and says so.
-func _drag_world(position: Vector2) -> void:
+func _drag_world(pointer_pos: Vector2) -> void:
 	var width := maxf(1.0, get_viewport_rect().size.x)
 	var last := float(maxi(0, worlds.size() - 1))
-	var target := world_drag_start - (position.x - pointer_origin.x) / width
+	var target := world_drag_start - (pointer_pos.x - pointer_origin.x) / width
 	if target < 0.0:
 		target = -minf(WORLD_OVERSHOOT, -target * 0.12)
 	elif target > last:
@@ -2201,12 +2204,12 @@ func _drag_world(position: Vector2) -> void:
 
 ## Let go: settle on the world the swipe was heading for. A flick carries over one world
 ## even if it stopped short of halfway, and a swipe inside the swipe box turns nothing.
-func _end_world_swipe(position: Vector2) -> void:
+func _end_world_swipe(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	var last := float(maxi(0, worlds.size() - 1))
-	var dx := position.x - pointer_origin.x
+	var dx := pointer_pos.x - pointer_origin.x
 	var target := roundf(clampf(world_scroll, 0.0, last))
-	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(position.y - pointer_origin.y):
+	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(pointer_pos.y - pointer_origin.y):
 		target = clampf(roundf(world_drag_start) - signf(dx), 0.0, last)
 	_settle_world(target)
 
@@ -2290,7 +2293,7 @@ func _draw_level_select(viewport: Vector2) -> void:
 	for entry: Dictionary in on_screen:
 		var shift := float(entry["shift"])
 		draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
-		_draw_level_stops(viewport, int(entry["page"]), shift)
+		_draw_level_stops(int(entry["page"]), shift)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_draw_level_shade(viewport)
 	_draw_level_header(viewport)
@@ -2348,7 +2351,7 @@ func _draw_street_car(viewport: Vector2, shift: float) -> void:
 	var texture: Texture2D = vehicle_textures.get("civic_red_h" if sideways else "civic_red_v")
 	if texture == null:
 		return
-	var size := Vector2(texture.get_size()) * STREET_CAR_SCALE
+	var car_size := Vector2(texture.get_size()) * STREET_CAR_SCALE
 	var angle := 0.0
 	var flip := 1.0
 	if sideways:
@@ -2356,7 +2359,7 @@ func _draw_street_car(viewport: Vector2, shift: float) -> void:
 	elif heading.y < 0.0:
 		angle = PI
 	draw_set_transform(Vector2(shift, 0.0) + at, angle, Vector2(flip, 1.0))
-	draw_texture_rect(texture, Rect2(-size * 0.5, size), false)
+	draw_texture_rect(texture, Rect2(-car_size * 0.5, car_size), false)
 	draw_set_transform(Vector2(shift, 0.0), 0.0, Vector2.ONE)
 
 ## A page of the street - ground, fronts, furniture and road - baked once into one image and
@@ -2364,17 +2367,17 @@ func _draw_street_car(viewport: Vector2, shift: float) -> void:
 ## every frame. It is baked at the pack's own pixel scale and drawn at CITY_ART_SCALE, so it
 ## looks exactly as it would drawn tile by tile.
 func _city_page_texture(viewport: Vector2, page: int) -> ImageTexture:
-	var size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
-	if page_size != size:
+	var source_size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
+	if page_size != source_size:
 		page_textures.clear()
 		page_front_textures.clear()
-		page_size = size
+		page_size = source_size
 	var key := "%s/%d" % [str(world().get("id", "")), page]
 	var cached: ImageTexture = page_textures.get(key)
 	if cached != null:
 		return cached
-	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	_city_paint_page(image, size, page)
+	var image := Image.create_empty(source_size.x, source_size.y, false, Image.FORMAT_RGBA8)
+	_city_paint_page(image, source_size, page)
 	var texture := ImageTexture.create_from_image(image)
 	page_textures[key] = texture
 	return texture
@@ -2383,17 +2386,17 @@ func _city_page_texture(viewport: Vector2, page: int) -> ImageTexture:
 ## street and over the red Civic on it, so a lantern or a house close to the road covers part
 ## of the road rather than being cut off by it.
 func _city_page_front_texture(viewport: Vector2, page: int) -> ImageTexture:
-	var size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
-	if page_size != size:
+	var source_size := Vector2i(int(ceilf(viewport.x / float(CITY_ART_SCALE))), int(ceilf(viewport.y / float(CITY_ART_SCALE))))
+	if page_size != source_size:
 		page_textures.clear()
 		page_front_textures.clear()
-		page_size = size
+		page_size = source_size
 	var key := "%s/%d" % [str(world().get("id", "")), page]
 	var cached: ImageTexture = page_front_textures.get(key)
 	if cached != null:
 		return cached
-	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	_city_paint_page_front(image, size, page)
+	var image := Image.create_empty(source_size.x, source_size.y, false, Image.FORMAT_RGBA8)
+	_city_paint_page_front(image, source_size, page)
 	var texture := ImageTexture.create_from_image(image)
 	page_front_textures[key] = texture
 	return texture
@@ -2401,10 +2404,10 @@ func _city_page_front_texture(viewport: Vector2, page: int) -> ImageTexture:
 ## Everything on a page that stands behind the car: the ground and the street itself. The
 ## fronts, trees and street furniture that stand over the road are baked into an image of
 ## their own (`_city_paint_page_front`), drawn over the car afterwards.
-func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
+func _city_paint_page(image: Image, image_size: Vector2i, page: int) -> void:
 	var atlas := _city_atlas_image()
-	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
-	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var columns := int(ceilf(float(image_size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(image_size.y) / float(CITY_TILE_SOURCE)))
 	var runs: Array = _city_roads(page, columns, rows)
 	var road := _city_road_cells(runs)
 	_city_paint_ground(image, atlas, road, columns, rows)
@@ -2414,10 +2417,10 @@ func _city_paint_page(image: Image, size: Vector2i, page: int) -> void:
 ## sprites: drawn over the street and over the car on it, so a house or lantern near the road
 ## covers part of the road rather than being cut off by it, and the houses stand in front of
 ## the cars.
-func _city_paint_page_front(image: Image, size: Vector2i, page: int) -> void:
+func _city_paint_page_front(image: Image, image_size: Vector2i, page: int) -> void:
 	var atlas := _city_atlas_image()
-	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
-	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var columns := int(ceilf(float(image_size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(image_size.y) / float(CITY_TILE_SOURCE)))
 	var runs: Array = _city_roads(page, columns, rows)
 	var road := _city_road_cells(runs)
 	_city_paint_scenery(image, atlas, page, road, columns, runs)
@@ -2426,21 +2429,20 @@ func _city_paint_page_front(image: Image, size: Vector2i, page: int) -> void:
 ## winding S, so the world on show reads as a city block seen from above with its own
 ## buildings and meadow between the roads. The street is baked behind the traffic, the
 ## scenery standing over it in front (`_city_paint_grid_front`).
-func _city_paint_grid_page(image: Image, size: Vector2i) -> void:
+func _city_paint_grid_page(image: Image, image_size: Vector2i) -> void:
 	var atlas := _city_atlas_image()
-	var runs := _world_street_runs(size)
+	var runs := _world_street_runs(image_size)
 	var road := _city_road_cells(runs)
-	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
-	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var columns := int(ceilf(float(image_size.x) / float(CITY_TILE_SOURCE)))
+	var rows := int(ceilf(float(image_size.y) / float(CITY_TILE_SOURCE)))
 	_city_paint_ground(image, atlas, road, columns, rows)
 	_city_paint_street(image, atlas, 0, road, columns, runs)
 
-func _city_paint_grid_front(image: Image, size: Vector2i) -> void:
+func _city_paint_grid_front(image: Image, image_size: Vector2i) -> void:
 	var atlas := _city_atlas_image()
-	var runs := _world_street_runs(size)
+	var runs := _world_street_runs(image_size)
 	var road := _city_road_cells(runs)
-	var columns := int(ceilf(float(size.x) / float(CITY_TILE_SOURCE)))
-	var rows := int(ceilf(float(size.y) / float(CITY_TILE_SOURCE)))
+	var columns := int(ceilf(float(image_size.x) / float(CITY_TILE_SOURCE)))
 	_city_paint_scenery(image, atlas, 0, road, columns, runs)
 
 ## The ground under everything: meadow for the village, and for the city the pavement, kerbed
@@ -2492,8 +2494,8 @@ func _city_paint_scenery(image: Image, atlas: Image, page: int, road: Dictionary
 	for spot: Dictionary in layout["placed"]:
 		sprites.append({"sprite": CITY_SPRITES[str(spot["name"])], "base": spot["base"], "scale": 1.0, "prop": false})
 	for spot: Vector2i in layout["trees"]:
-		var name := "tree_a" if (spot.x + spot.y) % 2 == 0 else "tree_b"
-		sprites.append({"sprite": CITY_TREES[name], "base": spot, "scale": CITY_TREE_SCALE, "prop": true})
+		var tree_name := "tree_a" if (spot.x + spot.y) % 2 == 0 else "tree_b"
+		sprites.append({"sprite": CITY_TREES[tree_name], "base": spot, "scale": CITY_TREE_SCALE, "prop": true})
 	for item: Dictionary in _city_furniture_layout(page, road, columns):
 		sprites.append({"sprite": item["sprite"], "base": item["spot"], "scale": float(item["scale"]), "prop": true})
 	sprites.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -2595,12 +2597,13 @@ func _city_blit_sprite(image: Image, atlas: Image, sprite: Rect2, base: Vector2i
 ## its feet on the tile's bottom edge, scaled about that foot so it stays planted on the spot
 ## it was placed on. A prop near the page's edge is nudged the few pixels it takes to keep
 ## it wholly on the page rather than baked sliced off at the edge.
-func _city_blit_prop(image: Image, atlas: Image, sprite: Rect2, base: Vector2i, scale: float) -> void:
-	var width := maxi(1, roundi(sprite.size.x * scale))
-	var height := maxi(1, roundi(sprite.size.y * scale))
+func _city_blit_prop(image: Image, atlas: Image, sprite: Rect2, base: Vector2i, sprite_scale: float) -> void:
+	var width := maxi(1, roundi(sprite.size.x * sprite_scale))
+	var height := maxi(1, roundi(sprite.size.y * sprite_scale))
 	var piece := atlas.get_region(Rect2i(sprite))
 	if width != piece.get_width() or height != piece.get_height():
 		piece.resize(width, height, Image.INTERPOLATE_NEAREST)
+	@warning_ignore("integer_division")
 	var left := clampi(base.x * CITY_TILE_SOURCE + (CITY_TILE_SOURCE - width) / 2, 0, maxi(0, image.get_width() - width))
 	var top := clampi((base.y + 1) * CITY_TILE_SOURCE - height, 0, maxi(0, image.get_height() - height))
 	_city_blit_piece(image, piece, Vector2i(left, top))
@@ -2608,8 +2611,8 @@ func _city_blit_prop(image: Image, atlas: Image, sprite: Rect2, base: Vector2i, 
 ## Blends a piece of art taken from the pack into the page at `destination`, clipped to the
 ## page's edges.
 func _city_blit_piece(image: Image, piece: Image, destination: Vector2i) -> void:
-	var size := piece.get_size()
-	var to := destination + size
+	var piece_size := piece.get_size()
+	var to := destination + piece_size
 	var clip_from := Vector2i(maxi(destination.x, 0), maxi(destination.y, 0))
 	var clip_to := Vector2i(mini(to.x, image.get_width()), mini(to.y, image.get_height()))
 	if clip_to.x <= clip_from.x or clip_to.y <= clip_from.y:
@@ -2684,28 +2687,28 @@ func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Arra
 	var stands := {}
 	var depth := {}
 	var placed: Array = []
-	var set := _city_building_set()
+	var building_set := _city_building_set()
 	for base_row in range(last_base, CITY_BUILDING_TOP_ROW - 1, -1):
 		var col := 0
 		while col < columns:
 			var laid := false
-			for offset in range(set.size()):
+			for offset in range(building_set.size()):
 				var edge := mini(col, columns - 1 - col)
-				var name: String = set[(edge * 5 + base_row * 3 + offset) % set.size()]
-				var size := _city_building_tiles(name)
+				var sprite_name: String = building_set[(edge * 5 + base_row * 3 + offset) % building_set.size()]
+				var tile_size := _city_building_tiles(sprite_name)
 				var base := Vector2i(col, base_row)
-				if not _city_fits(blocked, stands, depth, columns, base, size, frame):
+				if not _city_fits(blocked, stands, depth, columns, base, tile_size, frame):
 					continue
-				if _city_repeats_above(placed, name, base, size):
+				if _city_repeats_above(placed, sprite_name, base, tile_size):
 					continue
-				placed.append({"name": name, "base": base, "size": size})
-				for dx in range(size.x):
+				placed.append({"name": sprite_name, "base": base, "size": tile_size})
+				for dx in range(tile_size.x):
 					stands[Vector2i(col + dx, base_row)] = true
-				for dy in range(size.y):
-					for dx in range(size.x):
+				for dy in range(tile_size.y):
+					for dx in range(tile_size.x):
 						var cell := Vector2i(col + dx, base_row - dy)
 						depth[cell] = int(depth.get(cell, 0)) + 1
-				col += size.x
+				col += tile_size.x
 				laid = true
 				break
 			if not laid:
@@ -2716,15 +2719,15 @@ func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Arra
 ## Whether a front of the same kind already stands directly above or below this one, in
 ## which case a different front is looked for and, failing that, the spot is left empty -
 ## so the same sprite never stamps its way up a narrow strip.
-func _city_repeats_above(placed: Array, name: String, base: Vector2i, size: Vector2i) -> bool:
+func _city_repeats_above(placed: Array, sprite_name: String, base: Vector2i, tile_size: Vector2i) -> bool:
 	for spot: Dictionary in placed:
-		if str(spot["name"]) != name:
+		if str(spot["name"]) != sprite_name:
 			continue
 		var other_base: Vector2i = spot["base"]
 		var other_size: Vector2i = spot["size"]
-		if base.x + size.x <= other_base.x or other_base.x + other_size.x <= base.x:
+		if base.x + tile_size.x <= other_base.x or other_base.x + other_size.x <= base.x:
 			continue
-		if absi(base.y - other_base.y) <= maxi(size.y, other_size.y):
+		if absi(base.y - other_base.y) <= maxi(tile_size.y, other_size.y):
 			return true
 	return false
 
@@ -2781,15 +2784,15 @@ func _city_furniture_layout(page: int, road: Dictionary, columns: int) -> Array:
 			var roll := kerb.x * 7 + kerb.y * 11 + page * 3
 			var scatter := kerb.x * 8 + kerb.y * 11 + page * 3
 			var sprite := Rect2()
-			var scale := 1.0
+			var prop_scale := 1.0
 			if scatter % CITY_KERB_PROP_SPACING == 0:
 				sprite = CITY_KERB_PROPS["hydrant" if (kerb.x + kerb.y) % 2 == 0 else "bin"]
 			elif roll % CITY_LANTERN_SPACING == 0:
 				sprite = CITY_LANTERNS[CITY_LANTERNS.keys()[(kerb.x + kerb.y) % CITY_LANTERNS.size()]]
-				scale = CITY_LANTERN_SCALE
+				prop_scale = CITY_LANTERN_SCALE
 			else:
 				continue
-			items.append({"sprite": sprite, "spot": kerb, "scale": scale})
+			items.append({"sprite": sprite, "spot": kerb, "scale": prop_scale})
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["spot"] as Vector2i).y < (b["spot"] as Vector2i).y)
 	return items
 
@@ -2800,18 +2803,18 @@ func _city_furniture_layout(page: int, road: Dictionary, columns: int) -> Array:
 ## whole tiles wide and stand on the bottom edge of their base tile, so the tile grid's
 ## rounded-up last column would otherwise let a front reach past the screen's right edge and
 ## be baked cut off.
-func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, columns: int, base: Vector2i, size: Vector2i, frame := Vector2i.ZERO) -> bool:
-	if base.x < 0 or base.x + size.x > columns or base.y - size.y + 1 < CITY_BUILDING_TOP_ROW:
+func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, columns: int, base: Vector2i, tile_size: Vector2i, frame := Vector2i.ZERO) -> bool:
+	if base.x < 0 or base.x + tile_size.x > columns or base.y - tile_size.y + 1 < CITY_BUILDING_TOP_ROW:
 		return false
-	if frame.x > 0 and (base.x + size.x) * CITY_TILE_SOURCE > frame.x:
+	if frame.x > 0 and (base.x + tile_size.x) * CITY_TILE_SOURCE > frame.x:
 		return false
 	if frame.y > 0 and (base.y + 1) * CITY_TILE_SOURCE > frame.y:
 		return false
-	for dx in range(size.x):
+	for dx in range(tile_size.x):
 		if stands.has(Vector2i(base.x + dx, base.y)):
 			return false
-	for dy in range(size.y):
-		for dx in range(size.x):
+	for dy in range(tile_size.y):
+		for dx in range(tile_size.x):
 			var cell := Vector2i(base.x + dx, base.y - dy)
 			if blocked.has(cell) or int(depth.get(cell, 0)) >= _city_max_depth():
 				return false
@@ -2880,10 +2883,10 @@ const TAP_PULSE_SCALE := 0.16
 const TAP_PULSE_STEPS := 12
 
 ## How many tiles a building takes up.
-func _city_building_tiles(name: String) -> Vector2i:
-	var sprite: Rect2 = CITY_SPRITES[name]
-	var size := sprite.size * CITY_ART_SCALE
-	return Vector2i(int(ceilf(size.x / float(CITY_TILE))), int(ceilf(size.y / float(CITY_TILE))))
+func _city_building_tiles(sprite_name: String) -> Vector2i:
+	var sprite: Rect2 = CITY_SPRITES[sprite_name]
+	var sprite_size := sprite.size * CITY_ART_SCALE
+	return Vector2i(int(ceilf(sprite_size.x / float(CITY_TILE))), int(ceilf(sprite_size.y / float(CITY_TILE))))
 
 ## The look this world's map is built in.
 func _city_theme() -> String:
@@ -3075,7 +3078,7 @@ func level_box_size(viewport: Vector2) -> Vector2:
 ## level is still shut. An unlocked stop showing its number carries the level's band inside
 ## the card, under the number: a horizontal traffic light, green for easy, amber for medium
 ## and red for hard.
-func _draw_level_stops(viewport: Vector2, page: int, shift := 0.0) -> void:
+func _draw_level_stops(page: int, shift := 0.0) -> void:
 	for slot in range(page_level_count(page)):
 		var index := page_start(page) + slot
 		var rect := level_card_rect(slot, page)
@@ -3114,10 +3117,10 @@ func level_band(index: int) -> String:
 ## shows while the number does - never while the stop shows its stars, and never on a shut
 ## level, which shows a padlock instead.
 func _draw_level_stop_light(rect: Rect2, index: int) -> void:
-	var size := rect.size.x
-	var width := size * 0.70
-	var height := size * 0.24
-	var body := Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y + size * 0.655), Vector2(width, height))
+	var card_size := rect.size.x
+	var width := card_size * 0.70
+	var height := card_size * 0.24
+	var body := Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y + card_size * 0.655), Vector2(width, height))
 	draw_colored_polygon(_rounded_rect_points(body, height * 0.42), CITY_INK)
 	draw_polyline(_rounded_rect_points(body.grow(-1.5), maxf(height * 0.36 - 1.5, 1.0)), Color(CITY_STOP_RIM, 0.5), 2.0, true)
 	var band := level_band(index)
@@ -3136,25 +3139,25 @@ func _draw_level_stop_light(rect: Rect2, index: int) -> void:
 ## The level's number and its traffic light: the number sits in the upper part of the card,
 ## clear of the light strip across the foot of it.
 func _draw_level_stop_number(rect: Rect2, index: int) -> void:
-	var size := rect.size.x
+	var card_size := rect.size.x
 	var text := str(index + 1)
-	var pixel := _pixel_fit(text, size * 0.08, size * 0.8)
-	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.position.y + size * 0.06 + (size * 0.56 - float(GLYPH_HEIGHT) * pixel) * 0.5, pixel, Color("#ffffff"))
+	var pixel := _pixel_fit(text, card_size * 0.08, card_size * 0.8)
+	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.position.y + card_size * 0.06 + (card_size * 0.56 - float(GLYPH_HEIGHT) * pixel) * 0.5, pixel, Color("#ffffff"))
 	_draw_level_stop_light(rect, index)
 
 ## Three stars set in a triangle - one above, two below - so they have room to breathe,
 ## lit up to the number earned.
 func _draw_level_stop_stars(rect: Rect2, earned: int) -> void:
-	var size := rect.size.x * 0.25
+	var star_size := rect.size.x * 0.25
 	var gap := rect.size.x * 0.06
 	var centre := rect.get_center()
 	var spots := [
-		Vector2(centre.x - size * 0.5, centre.y - size * 1.06),
-		Vector2(centre.x - size - gap * 0.5, centre.y + size * 0.06),
-		Vector2(centre.x + gap * 0.5, centre.y + size * 0.06),
+		Vector2(centre.x - star_size * 0.5, centre.y - star_size * 1.06),
+		Vector2(centre.x - star_size - gap * 0.5, centre.y + star_size * 0.06),
+		Vector2(centre.x + gap * 0.5, centre.y + star_size * 0.06),
 	]
 	for index in range(3):
-		var star := Rect2(spots[index], Vector2.ONE * size)
+		var star := Rect2(spots[index], Vector2.ONE * star_size)
 		_draw_pixel_icon(STAR_ICON, star, STAR if index < earned else Color("#ffffff", 0.18), 0.98)
 
 ## A completed stop's face while the page reveals itself: it shows its number until its turn
@@ -3214,12 +3217,12 @@ func level_stop_progress(slot: int, page := -1) -> float:
 ## at the seam while the pages slide.
 func level_card_rect(slot: int, page := -1) -> Rect2:
 	var viewport := get_viewport_rect().size
-	var size := level_box_size(viewport)
+	var card_size := level_box_size(viewport)
 	var centre := level_stop_point(slot, page)
-	var half := size * 0.5
+	var half := card_size * 0.5
 	centre.x = clampf(centre.x, half.x, viewport.x - half.x)
 	centre.y = clampf(centre.y, half.y + 1.0, viewport.y - half.y - 1.0)
-	return Rect2(centre - half, size)
+	return Rect2(centre - half, card_size)
 
 ## 5x7 pixel glyphs for the level header. Each row is one line of the glyph, with '#' 
 ## for a lit pixel, so the letters are drawn as solid blocks rather than font curves.
@@ -3289,7 +3292,7 @@ func _draw_game(viewport: Vector2) -> void:
 	_draw_city_fronts(viewport, board, cell_size)
 	for block_index in range(current_blocks.size()):
 		_draw_block(board, cell_size, block_index, current_blocks[block_index])
-	_draw_header(viewport, board, cell_size)
+	_draw_header(viewport, board)
 	_draw_controls(controls)
 	if won:
 		_draw_win_popup(board, cell_size)
@@ -3300,12 +3303,12 @@ func _draw_game(viewport: Vector2) -> void:
 ## itself: each page of the creator's carousel owns its own strip of the screen, so its
 ## footway must not reach across the page beside it while the pages slide past each other.
 func _draw_play_ground(viewport: Vector2, board: Rect2, cell_size: float, confined := false) -> void:
-	var theme := _city_theme()
-	if theme == "city":
+	var theme_name := _city_theme()
+	if theme_name == "city":
 		draw_rect(Rect2(Vector2.ZERO, viewport), PLAY_PAVE)
 		return
 	draw_rect(Rect2(Vector2.ZERO, viewport), _play_grass())
-	if theme == "lowrise":
+	if theme_name == "lowrise":
 		draw_rect(_footway_rect(viewport, board, cell_size, confined), PLAY_PAVE)
 
 ## The slab of footway round the low-rise town's level: one cell of it on every side, the way
@@ -3327,23 +3330,23 @@ func _footway_rect(viewport: Vector2, board: Rect2, cell_size: float, confined :
 ## what the creator's pages need: each page of its carousel slides past its neighbours, so a
 ## sprite overhanging the edge would look like it belonged to the next page.
 func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float, confined := false) -> void:
-	var set := _city_building_set()
+	var building_set := _city_building_set()
 	var baseline := board.position.y
 	var header_bottom: float = game_button_rects(viewport, board)["close"].end.y + cell_size * 0.2
 	var room := maxf(48.0, baseline - header_bottom)
 	var tallest := 1.0
-	for name: String in set:
-		tallest = maxf(tallest, (CITY_SPRITES[name] as Rect2).size.y)
+	for sprite_name: String in building_set:
+		tallest = maxf(tallest, (CITY_SPRITES[sprite_name] as Rect2).size.y)
 	var back := _city_theme() == "city"
 	# the city's row behind stands a step higher than the front one, at the same size, so the
 	# room both rows have to share is the strip less that step up
 	var rise := cell_size * 0.22 if back else 0.0
-	var scale := minf(PLAY_FRONT_SCALE, maxf(48.0, room - rise) / tallest)
+	var front_scale := minf(PLAY_FRONT_SCALE, maxf(48.0, room - rise) / tallest)
 	var spans := _front_spans(board, cell_size)
 	var bounds := Rect2(Vector2.ZERO, viewport) if confined else Rect2()
 	if back:
-		_draw_front_row(set, spans, baseline - rise, scale, cell_size, 1, bounds)
-	var spare := _draw_front_row(set, spans, baseline, scale, cell_size, 0, bounds)
+		_draw_front_row(building_set, spans, baseline - rise, front_scale, cell_size, 1, bounds)
+	var spare := _draw_front_row(building_set, spans, baseline, front_scale, cell_size, 0, bounds)
 	_draw_front_gaps(spare, baseline, cell_size, bounds)
 
 ## The stretches of the strip above the play area that no goal lane runs across.
@@ -3372,8 +3375,8 @@ func _front_spans(board: Rect2, cell_size: float) -> Array:
 ## is not - unless a `bounds` rect is given, in which case it is always shrunk to fit inside
 ## those bounds so nothing overhangs them. Whatever the row cannot fill is handed back, so
 ## street furniture can be stood in the gaps.
-func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell_size: float, seed: int, bounds := Rect2()) -> Array:
-	var step := seed
+func _draw_front_row(building_set: Array, spans: Array, foot_y: float, front_scale: float, cell_size: float, seed_value: int, bounds := Rect2()) -> Array:
+	var step := seed_value
 	var gap := cell_size * 0.08
 	var open: float = (spans[spans.size() - 1] as Rect2).end.x if not spans.is_empty() else 0.0
 	var bounded := bounds.size.x > 0.0
@@ -3383,27 +3386,27 @@ func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell
 		var placed := 0
 		while true:
 			var fitted := false
-			for attempt in range(set.size()):
-				var name: String = set[(level_index + step + attempt) % set.size()]
-				var size: Vector2 = (CITY_SPRITES[name] as Rect2).size * scale
-				if foot + size.x > span.end.x:
+			for attempt in range(building_set.size()):
+				var sprite_name: String = building_set[(level_index + step + attempt) % building_set.size()]
+				var sprite_size: Vector2 = (CITY_SPRITES[sprite_name] as Rect2).size * front_scale
+				if foot + sprite_size.x > span.end.x:
 					continue
 				step += attempt + 1
-				_draw_front(name, foot, foot_y, scale)
-				foot += size.x + gap
+				_draw_front(sprite_name, foot, foot_y, front_scale)
+				foot += sprite_size.x + gap
 				placed += 1
 				fitted = true
 				break
 			if not fitted:
 				break
 		if placed == 0:
-			var only: String = set[level_index % set.size()]
+			var only: String = building_set[level_index % building_set.size()]
 			var width: float = (CITY_SPRITES[only] as Rect2).size.x
-			var local := scale
+			var local := front_scale
 			if bounded:
-				local = minf(scale, maxf(bounds.end.x - span.position.x, 0.0) / width)
+				local = minf(front_scale, maxf(bounds.end.x - span.position.x, 0.0) / width)
 			elif not is_equal_approx(span.end.x, open):
-				local = minf(scale, span.size.x / width)
+				local = minf(front_scale, span.size.x / width)
 			if local > 0.0:
 				_draw_front(only, span.position.x, foot_y, local)
 				foot = span.position.x + width * local
@@ -3412,10 +3415,10 @@ func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell
 	return spare
 
 ## One front of the world's own set, its feet on `foot_y` and its left edge on `left`.
-func _draw_front(name: String, left: float, foot_y: float, scale: float) -> void:
-	var sprite: Rect2 = CITY_SPRITES[name]
-	var size := sprite.size * scale
-	draw_texture_rect_region(city_texture, Rect2(Vector2(left, foot_y - size.y), size), sprite)
+func _draw_front(sprite_name: String, left: float, foot_y: float, front_scale: float) -> void:
+	var sprite: Rect2 = CITY_SPRITES[sprite_name]
+	var sprite_size := sprite.size * front_scale
+	draw_texture_rect_region(city_texture, Rect2(Vector2(left, foot_y - sprite_size.y), sprite_size), sprite)
 
 ## Street furniture stood in the gaps a row of fronts leaves, so a stretch with no room for a
 ## whole building is lined with lanterns and trees instead of standing empty. They stand at
@@ -3450,18 +3453,18 @@ func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float, bounds := R
 		var slot := int(area.position.x)
 		while cursor < area.end.x:
 			var sprite: Rect2 = cycle[slot % cycle.size()][0]
-			var scale: float = float(cycle[slot % cycle.size()][1])
-			var width := sprite.size.x * scale
+			var prop_scale: float = float(cycle[slot % cycle.size()][1])
+			var width := sprite.size.x * prop_scale
 			if bounded and (cursor < bounds.position.x or cursor + width > bounds.end.x):
 				break
-			_draw_pack_sprite(sprite, Vector2(cursor + width * 0.5, foot_y), scale)
+			_draw_pack_sprite(sprite, Vector2(cursor + width * 0.5, foot_y), prop_scale)
 			cursor += width + cell_size * 0.08
 			slot += 1
 
 ## A pack sprite stood on a spot on the ground, its bottom edge centred on the point.
-func _draw_pack_sprite(sprite: Rect2, foot: Vector2, scale: float) -> void:
-	var size := sprite.size * scale
-	draw_texture_rect_region(city_texture, Rect2(foot - Vector2(size.x * 0.5, size.y), size), sprite)
+func _draw_pack_sprite(sprite: Rect2, foot: Vector2, sprite_scale: float) -> void:
+	var sprite_size := sprite.size * sprite_scale
+	draw_texture_rect_region(city_texture, Rect2(foot - Vector2(sprite_size.x * 0.5, sprite_size.y), sprite_size), sprite)
 
 ## The street furniture, stood against the level on both sides so the play area is lined with
 ## it: lanterns, one above the exit lane and one below it on each side of the board. The
@@ -3489,21 +3492,21 @@ func _draw_play_props(board: Rect2, cell_size: float) -> void:
 		drives.append(_screen_lane_rect(board, cell_size, lane).grow(cell_size * 0.25))
 	for item: Array in ground:
 		var sprite: Rect2 = item[1]
-		var scale := float(item[2])
-		var size := sprite.size * scale
-		var rect := Rect2(item[0] - Vector2(size.x * 0.5, size.y), size)
+		var prop_scale := float(item[2])
+		var sprite_size := sprite.size * prop_scale
+		var rect := Rect2(item[0] - Vector2(sprite_size.x * 0.5, sprite_size.y), sprite_size)
 		var clear := true
 		for drive: Rect2 in drives:
 			if drive.intersects(rect):
 				clear = false
 				break
 		if clear:
-			_draw_pack_sprite(sprite, item[0], scale)
+			_draw_pack_sprite(sprite, item[0], prop_scale)
 
 ## The level's name beside the close button and the move counter between the name and the
 ## settings cog, all on the line of the close button at the top of the screen. The glyph size
 ## follows the length of the two strings so they always fit between the button and the cog.
-func _draw_header(viewport: Vector2, board: Rect2, cell_size: float) -> void:
+func _draw_header(viewport: Vector2, board: Rect2) -> void:
 	var buttons := game_button_rects(viewport, board)
 	var close: Rect2 = buttons["close"]
 	var settings: Rect2 = buttons["settings"]
@@ -3544,8 +3547,8 @@ func _draw_pixel_text_in(value: String, rect: Rect2, colour: Color = Color.WHITE
 	if units == Vector2.ZERO:
 		return
 	var pixel := minf(rect.size.x * 0.74 / units.x, rect.size.y * 0.44 / units.y)
-	var size := units * pixel
-	_draw_pixel_text(value, rect.get_center().x - size.x * 0.5, rect.get_center().y - size.y * 0.5, pixel, colour)
+	var text_size := units * pixel
+	_draw_pixel_text(value, rect.get_center().x - text_size.x * 0.5, rect.get_center().y - text_size.y * 0.5, pixel, colour)
 
 ## The glyph size that keeps `value` inside `width`, never above `max_pixel`.
 func _pixel_fit(value: String, max_pixel: float, width: float) -> float:
@@ -3586,17 +3589,17 @@ func move_counter_text() -> String:
 ## home indicator below (`safe_area`).
 func game_button_rects(viewport: Vector2, board: Rect2) -> Dictionary:
 	var cell_size := board.size.x / float(BOARD_SIZE)
-	var size := Vector2.ONE * cell_size
+	var button_box := Vector2.ONE * cell_size
 	var close_size := cell_size * 0.7
 	var margin := clampf(cell_size * 0.3, 12.0, minf(board.position.x, viewport.x * 0.035))
 	var safe := safe_area(viewport)
 	var top := margin + safe.position.y
-	var foot := safe.end.y - size.y - maxf(margin, viewport.y * 0.02)
+	var foot := safe.end.y - button_box.y - maxf(margin, viewport.y * 0.02)
 	return {
 		"close": Rect2(Vector2(margin, top), Vector2.ONE * close_size),
 		"settings": Rect2(Vector2(viewport.x - margin - close_size, top), Vector2.ONE * close_size),
-		"undo": Rect2(Vector2(viewport.x - margin - size.x, foot), size),
-		"reset": Rect2(Vector2(margin, foot), size),
+		"undo": Rect2(Vector2(viewport.x - margin - button_box.x, foot), button_box),
+		"reset": Rect2(Vector2(margin, foot), button_box),
 	}
 
 func _draw_controls(controls: Dictionary) -> void:
@@ -3680,8 +3683,8 @@ func _play_plate() -> Color:
 ## The card that reports the result: the stars earned, the moves a perfect run
 ## needs, and the two ways on from here.
 func _win_panel_rect(board: Rect2, cell_size: float) -> Rect2:
-	var size := Vector2(board.size.x * 0.86, cell_size * 3.55)
-	return Rect2(board.get_center() - size * 0.5, size)
+	var panel_size := Vector2(board.size.x * 0.86, cell_size * 3.55)
+	return Rect2(board.get_center() - panel_size * 0.5, panel_size)
 
 ## The card's two buttons: replay first, then the primary action (the next level, or back to
 ## the list). The primary sits on the right, where the thumb ends up after reading the card.
@@ -3794,8 +3797,8 @@ func _draw_win_star(star: Rect2, index: int) -> void:
 	_draw_pixel_icon(STAR_ICON, shown, colour, 0.96)
 
 func _draw_win_popup(board: Rect2, cell_size: float) -> void:
-	var screen := Rect2(Vector2.ZERO, get_viewport_rect().size)
-	draw_rect(screen, Color("#0d1208", 0.58))
+	var screen_rect := Rect2(Vector2.ZERO, get_viewport_rect().size)
+	draw_rect(screen_rect, Color("#0d1208", 0.58))
 	var panel := _win_panel_rect(board, cell_size)
 	_draw_road_surface(panel, cell_size * 0.3, maxf(3.0, cell_size * 0.06), _play_plate(), _play_road().darkened(0.4))
 	var inner := panel.grow(-cell_size * 0.45)
@@ -3908,7 +3911,7 @@ func _back_button_rect(viewport: Vector2) -> Rect2:
 func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictionary) -> void:
 	if delivered.has(block_index) and not exit_slides.has(block_index):
 		return
-	var position := Vector2(float(block["col"]), float(block["row"]))
+	var cell_pos := Vector2(float(block["col"]), float(block["row"]))
 	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
 	var held := Vector2.ZERO
 	if block_index == dragging_block and not is_zero_approx(drag_offset):
@@ -3930,7 +3933,7 @@ func _draw_block(board: Rect2, cell_size: float, block_index: int, block: Dictio
 		var leaving: Dictionary = exit_slides[block_index]
 		var away := float(leaving["travel"]) * float(leaving["progress"]) * cell_size
 		held += Vector2(away, 0.0) if bool(block["horizontal"]) else Vector2(0.0, away)
-	_draw_vehicle(Rect2(board.position + position * cell_size + held, span * cell_size), block_index, block, trim)
+	_draw_vehicle(Rect2(board.position + cell_pos * cell_size + held, span * cell_size), block_index, block, trim)
 
 ## A car drawn into its cell, off the edge of the screen by `trim` when it is given - the
 ## viewport, which stops a car on its way in from being drawn past the edge of the page.
@@ -4123,11 +4126,11 @@ func _draw_screen_lane(board: Rect2, cell_size: float, lane: Dictionary) -> void
 ## The band across the whole screen, snapped to whole pixels so its tint cannot leave a
 ## half-covered pixel of itself on the road beside it.
 func _screen_lane_rect(board: Rect2, cell_size: float, lane: Dictionary) -> Rect2:
-	var screen := Rect2(Vector2.ZERO, get_viewport_rect().size)
+	var screen_rect := Rect2(Vector2.ZERO, get_viewport_rect().size)
 	var index := int(lane["index"])
 	if str(lane["axis"]) == "row":
-		return _pixel_aligned(Rect2(Vector2(screen.position.x, board.position.y + float(index) * cell_size), Vector2(screen.size.x, cell_size)))
-	return _pixel_aligned(Rect2(Vector2(board.position.x + float(index) * cell_size, screen.position.y), Vector2(cell_size, screen.size.y)))
+		return _pixel_aligned(Rect2(Vector2(screen_rect.position.x, board.position.y + float(index) * cell_size), Vector2(screen_rect.size.x, cell_size)))
+	return _pixel_aligned(Rect2(Vector2(board.position.x + float(index) * cell_size, screen_rect.position.y), Vector2(cell_size, screen_rect.size.y)))
 
 func _pixel_aligned(rect: Rect2) -> Rect2:
 	var from := rect.position.round()
@@ -4241,7 +4244,7 @@ func _lane_crossing_rect(board: Rect2, cell_size: float) -> Rect2:
 ## running from the play area out to the edge of the screen. The entry drive and the
 ## opening the blue lane runs in through have no finish line.
 func _draw_finish_lines(board: Rect2, cell_size: float) -> void:
-	var screen := get_viewport_rect().size
+	var screen_size := get_viewport_rect().size
 	var lane_width := cell_size - 6.0
 	var square := lane_width / 6.0
 	for bay in exit_bays():
@@ -4250,24 +4253,24 @@ func _draw_finish_lines(board: Rect2, cell_size: float) -> void:
 			continue
 		if side == "E":
 			var origin := Vector2(board.end.x, board.position.y + (float(bay["row"]) + 0.5) * cell_size - lane_width * 0.5)
-			var limit := screen.x - board.end.x
+			var limit := screen_size.x - board.end.x
 			for row in range(maxi(1, ceili(limit / square))):
 				for column in range(6):
 					var colour := FINISH_LIGHT if (row + column) % 2 == 0 else FINISH_DARK
 					var pos := origin + Vector2(float(row) * square, float(column) * square)
-					var size := Vector2(minf(square * 1.02, screen.x - pos.x), square)
-					if size.x > 0.0:
-						draw_rect(Rect2(pos, size), colour)
+					var tile_size := Vector2(minf(square * 1.02, screen_size.x - pos.x), square)
+					if tile_size.x > 0.0:
+						draw_rect(Rect2(pos, tile_size), colour)
 		else:
 			var origin := Vector2(board.position.x + (float(bay["col"]) + 0.5) * cell_size - lane_width * 0.5, board.end.y)
-			var limit := screen.y - board.end.y
+			var limit := screen_size.y - board.end.y
 			for row in range(maxi(1, ceili(limit / square))):
 				for column in range(6):
 					var colour := FINISH_LIGHT if (row + column) % 2 == 0 else FINISH_DARK
 					var pos := origin + Vector2(float(column) * square, float(row) * square)
-					var size := Vector2(square, minf(square * 1.02, screen.y - pos.y))
-					if size.y > 0.0:
-						draw_rect(Rect2(pos, size), colour)
+					var tile_size := Vector2(square, minf(square * 1.02, screen_size.y - pos.y))
+					if tile_size.y > 0.0:
+						draw_rect(Rect2(pos, tile_size), colour)
 
 ## The drive keeps the colour of the marked lane it belongs to: the blue Civic has the
 ## bottom exit column top and bottom, the red Civic the exit row.
@@ -4333,7 +4336,7 @@ func _open_exit_bay(board: Rect2, cell_size: float, bay: Dictionary, confined :=
 		_:
 			rect = Rect2(Vector2(board.position.x + (float(bay["col"]) + 0.5) * cell_size - width * 0.5, board.end.y - inside), Vector2(width, overhang + inside))
 	draw_rect(rect.intersection(board) if confined else rect, _bay_fill(bay))
-	var screen := get_viewport_rect().size
+	var screen_size := get_viewport_rect().size
 	var top := rect.position.y
 	var bottom := rect.position.y + rect.size.y
 	var left_x := rect.position.x
@@ -4371,11 +4374,11 @@ func _open_exit_bay(board: Rect2, cell_size: float, bay: Dictionary, confined :=
 		"W":
 			_drive_edges(board.position.x - radius, 0.0, top, bottom, cell_size, true)
 		"E":
-			_drive_edges(board.end.x + radius, screen.x, top, bottom, cell_size, true)
+			_drive_edges(board.end.x + radius, screen_size.x, top, bottom, cell_size, true)
 		"N":
 			_drive_edges(board.position.y - radius, 0.0, left_x, right_x, cell_size, false)
 		_:
-			_drive_edges(board.end.y + radius, screen.y, left_x, right_x, cell_size, false)
+			_drive_edges(board.end.y + radius, screen_size.y, left_x, right_x, cell_size, false)
 
 ## Rounds one corner of a drive's mouth off with the level's kerb: the little flare it
 ## opens between the wall and the cheek is plain road, and the kerb runs round the curve
@@ -4679,12 +4682,12 @@ func _creator_swipe_bounds() -> Array:
 	return [lo, hi]
 
 ## Drags the creator's ruleset pages along with the finger.
-func _drag_creator(position: Vector2) -> void:
+func _drag_creator(pointer_pos: Vector2) -> void:
 	var width := maxf(1.0, get_viewport_rect().size.x)
 	var bounds := _creator_swipe_bounds()
 	var lo := float(bounds[0])
 	var hi := float(bounds[1])
-	var target := creator_drag_start - (position.x - pointer_origin.x) / width
+	var target := creator_drag_start - (pointer_pos.x - pointer_origin.x) / width
 	if target < lo:
 		target = lo - minf(WORLD_OVERSHOOT, (lo - target) * 0.12)
 	elif target > hi:
@@ -4694,14 +4697,14 @@ func _drag_creator(position: Vector2) -> void:
 ## Let go: settle on the world the swipe was heading for. A flick carries over to the next
 ## finished world even if it stopped short of halfway, and a swipe toward an unfinished world
 ## springs back to the page it started from.
-func _end_creator_swipe(position: Vector2) -> void:
+func _end_creator_swipe(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	var bounds := _creator_swipe_bounds()
 	var lo := float(bounds[0])
 	var hi := float(bounds[1])
-	var dx := position.x - pointer_origin.x
+	var dx := pointer_pos.x - pointer_origin.x
 	var target := roundf(clampf(creator_scroll, lo, hi))
-	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(position.y - pointer_origin.y):
+	if absf(dx) > viewport.x * 0.12 and absf(dx) > absf(pointer_pos.y - pointer_origin.y):
 		target = clampf(roundf(creator_drag_start) - signf(dx), lo, hi)
 	_settle_creator(target)
 
@@ -4982,13 +4985,13 @@ func _creator_anchor_for(block: Dictionary, cell: Vector2i, prefer := 0) -> int:
 ## The piece of the strip under a touch, or "" for the strip's own edges and the gaps between
 ## the pieces. Each piece is touched by its own car, given half the gap round it on top so a
 ## narrow one standing up is not hard to take hold of.
-func _creator_strip_card_at(position: Vector2, rects: Dictionary) -> String:
+func _creator_strip_card_at(pointer_pos: Vector2, rects: Dictionary) -> String:
 	var strip: Rect2 = rects["strip"]
-	if not strip.has_point(position):
+	if not strip.has_point(pointer_pos):
 		return ""
 	var reach := _creator_strip_cell(strip) * CREATOR_STRIP_GAP * 0.5
 	for key in _creator_palette_keys():
-		if (rects[str(key)] as Rect2).grow(reach).has_point(position):
+		if (rects[str(key)] as Rect2).grow(reach).has_point(pointer_pos):
 			return str(key)
 	return ""
 
@@ -5022,13 +5025,13 @@ func _set_creator_strip_scroll(value: float) -> void:
 ## A touch on the strip: a sideways drag pulls the cards along, giving a little past either
 ## end the way the pages of the world map do, and a pull away from the strip towards the
 ## board picks the model under the finger up and carries it.
-func _drag_creator_strip(position: Vector2) -> void:
+func _drag_creator_strip(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
-	var delta := position - creator_strip_origin
+	var delta := pointer_pos - creator_strip_origin
 	if not creator_strip_scrolling:
 		if not creator_strip_press.is_empty() and delta.y < -CREATOR_STRIP_PULL and absf(delta.y) > absf(delta.x):
 			creator_strip_active = false
-			_begin_creator_carry(creator_strip_press, position)
+			_begin_creator_carry(creator_strip_press, pointer_pos)
 			return
 		if absf(delta.x) > CREATOR_STRIP_PULL and absf(delta.x) >= absf(delta.y):
 			creator_strip_scrolling = true
@@ -5086,7 +5089,7 @@ func _stop_creator_carry() -> void:
 
 ## Picks a piece model up out of the strip and carries it under the finger, selecting it as the
 ## brush too so the strip keeps it lit while it is in hand.
-func _begin_creator_carry(key: String, position: Vector2) -> void:
+func _begin_creator_carry(key: String, pointer_pos: Vector2) -> void:
 	var model := _creator_model_for(key)
 	if model.is_empty():
 		return
@@ -5097,14 +5100,14 @@ func _begin_creator_carry(key: String, position: Vector2) -> void:
 	creator_carry_color = _creator_model_color(model)
 	creator_carry_grip = Vector2.ZERO
 	creator_carry_grab = 0
-	_move_creator_carry(position)
+	_move_creator_carry(pointer_pos)
 
 ## Picks a car already on the board up under the finger, the way the strip hands a new one
 ## over: it comes off the board so its own squares stop being in the way, keeps the colour it
-## wore, and is carried under the finger - holding it by `position`, so it does not jump - until
+## wore, and is carried under the finger - holding it by `pointer_pos`, so it does not jump - until
 ## it is let go. A touch that lets go without moving is only a tap, and `_finish_creator_carry`
 ## puts the car straight back and picks it.
-func _creator_lift_block(index: int, position: Vector2) -> void:
+func _creator_lift_block(index: int, pointer_pos: Vector2) -> void:
 	if index < 0 or index >= current_blocks.size():
 		return
 	var block: Dictionary = current_blocks[index]
@@ -5115,7 +5118,7 @@ func _creator_lift_block(index: int, position: Vector2) -> void:
 	var colour := str(block_colors[index]) if index < block_colors.size() else ""
 	# the square of the car under the finger: it is the square that goes under the finger when
 	# the car is set down again, so the car follows the hand rather than its own middle
-	var grabbed := (position - board.position) / cell_size
+	var grabbed := (pointer_pos - board.position) / cell_size
 	var length := int(block["length"])
 	var grab := 0
 	if bool(block["horizontal"]):
@@ -5126,7 +5129,7 @@ func _creator_lift_block(index: int, position: Vector2) -> void:
 	creator_carry_block = block
 	creator_carry_from = index
 	creator_carry_color = colour if not colour.is_empty() else _creator_model_color(block)
-	creator_carry_grip = position - middle
+	creator_carry_grip = pointer_pos - middle
 	creator_carry_grab = grab
 	current_blocks.remove_at(index)
 	# the rest of the traffic keeps the colours it wore while one of its number is in the air
@@ -5136,7 +5139,7 @@ func _creator_lift_block(index: int, position: Vector2) -> void:
 		block_shades.remove_at(index)
 	creator_selected = -1
 	_creator_say("")
-	_move_creator_carry(position)
+	_move_creator_carry(pointer_pos)
 
 ## The car in hand squared up over `cell` as it would be set down: at the square under the
 ## finger, with a goal car kept on its own lane whatever row or column the finger is in.
@@ -5155,8 +5158,8 @@ func _creator_aimed_block(block: Dictionary, cell: Vector2i) -> Dictionary:
 ## unsnapped, while the board reads the square under the finger and whether the car would fit
 ## with the square it was taken hold of by beneath it - the squares it would snap to when it
 ## would, the squares it is over when it would not.
-func _move_creator_carry(position: Vector2) -> void:
-	creator_carry_position = position
+func _move_creator_carry(pointer_pos: Vector2) -> void:
+	creator_carry_position = pointer_pos
 	creator_carry_cell = Vector2i(-1, -1)
 	creator_carry_anchor = -1
 	creator_carry_span = Rect2()
@@ -5195,18 +5198,18 @@ func _move_creator_carry(position: Vector2) -> void:
 
 ## The squares a car takes on the board, in screen space.
 func _creator_cell_span(board: Rect2, cell_size: float, block: Dictionary) -> Rect2:
-	var position := Vector2(float(block["col"]), float(block["row"]))
+	var cell_pos := Vector2(float(block["col"]), float(block["row"]))
 	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
-	return Rect2(board.position + position * cell_size, span * cell_size)
+	return Rect2(board.position + cell_pos * cell_size, span * cell_size)
 
-## Lets go of a carried car at `position`. A car lifted off the board that was only tapped goes
+## Lets go of a carried car at `pointer_pos`. A car lifted off the board that was only tapped goes
 ## straight back where it was and is picked; one carried off the board is taken off the draft.
 ## Otherwise the car snaps into the squares it was held over, but only when the finger is over
 ## the board and they will take it: a square with no room for it refuses it, and a car that was
 ## already on the board goes back where it came from when it cannot land. A car from the strip
 ## let go off the board is simply put away.
-func _finish_creator_carry(position: Vector2) -> void:
-	_move_creator_carry(position)
+func _finish_creator_carry(pointer_pos: Vector2) -> void:
+	_move_creator_carry(pointer_pos)
 	var block := creator_carry_block
 	var from := creator_carry_from
 	var cell := creator_carry_cell
@@ -5221,7 +5224,7 @@ func _finish_creator_carry(position: Vector2) -> void:
 	creator_carry_anchor = -1
 	creator_carry_span = Rect2()
 	creator_carry_ghost = Rect2()
-	if from >= 0 and pointer_origin.distance_to(position) < 14.0:
+	if from >= 0 and pointer_origin.distance_to(pointer_pos) < 14.0:
 		# a tap on a car that was already on the board picks it, the way it always did
 		_creator_put_back(block, from)
 		_creator_say("")
@@ -5277,13 +5280,13 @@ func _creator_put_back(block: Dictionary, from: int) -> void:
 ## Letting go in the creator: a carried car is set down where it was let go, the strip and the
 ## pages settle on what a swipe was heading for, and a touch that barely moved is a tap on the
 ## board, the strip or one of the controls.
-func _creator_pointer_up(position: Vector2) -> void:
+func _creator_pointer_up(pointer_pos: Vector2) -> void:
 	if creator_saved_open:
-		if pointer_origin.distance_to(position) < 14.0:
-			_handle_creator_tap(position)
+		if pointer_origin.distance_to(pointer_pos) < 14.0:
+			_handle_creator_tap(pointer_pos)
 		return
 	if creator_carrying:
-		_finish_creator_carry(position)
+		_finish_creator_carry(pointer_pos)
 		return
 	if creator_strip_active:
 		creator_strip_active = false
@@ -5292,18 +5295,18 @@ func _creator_pointer_up(position: Vector2) -> void:
 		if creator_strip_scrolling:
 			creator_strip_scrolling = false
 			_settle_creator_strip()
-		elif pointer_origin.distance_to(position) < 14.0 and not pressed.is_empty():
+		elif pointer_origin.distance_to(pointer_pos) < 14.0 and not pressed.is_empty():
 			_creator_pick_brush(pressed)
 		return
-	_end_creator_swipe(position)
-	if pointer_origin.distance_to(position) < 14.0:
-		_handle_creator_tap(position)
+	_end_creator_swipe(pointer_pos)
+	if pointer_origin.distance_to(pointer_pos) < 14.0:
+		_handle_creator_tap(pointer_pos)
 
 ## Tapping the board: a square with nothing on it lets the selection go. Cars are picked and
 ## moved by touching them, which lifts them off the board (`_creator_lift_block`); new cars
 ## are dragged onto the board from the strip of pieces.
-func _creator_tap_board(position: Vector2, board: Rect2) -> void:
-	var index := _block_at_position(position, board)
+func _creator_tap_board(pointer_pos: Vector2, board: Rect2) -> void:
+	var index := _block_at_position(pointer_pos, board)
 	if index >= 0:
 		creator_selected = index
 		_creator_say("")
@@ -5536,25 +5539,25 @@ func _leave_custom_play() -> void:
 ## What a tap on the creator screen does: the overlay while it is up, the action buttons, or
 ## the board itself. The strip of pieces answers its own taps, since a touch there is also the
 ## start of a drag of the strip or of a car out of it.
-func _handle_creator_tap(position: Vector2) -> void:
+func _handle_creator_tap(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	if creator_saved_open:
-		_handle_creator_saved_tap(position, viewport)
+		_handle_creator_saved_tap(pointer_pos, viewport)
 		return
 	var rects := _creator_rects(viewport)
-	if (rects["back"] as Rect2).has_point(position):
+	if (rects["back"] as Rect2).has_point(pointer_pos):
 		play_sfx("press")
 		_leave_creator()
 		return
-	if (rects["name"] as Rect2).has_point(position):
+	if (rects["name"] as Rect2).has_point(pointer_pos):
 		_begin_creator_rename()
 		return
 	for key in ["play", "save", "saved"]:
-		if (rects[str(key)] as Rect2).has_point(position):
+		if (rects[str(key)] as Rect2).has_point(pointer_pos):
 			_creator_action(str(key))
 			return
-	if (rects["board"] as Rect2).has_point(position):
-		_creator_tap_board(position, rects["board"])
+	if (rects["board"] as Rect2).has_point(pointer_pos):
+		_creator_tap_board(pointer_pos, rects["board"])
 
 func _creator_action(key: String) -> void:
 	match key:
@@ -5573,23 +5576,23 @@ func _creator_action(key: String) -> void:
 ## LOAD and DEL, or - off the card - putting it away. A level built under a world that is still
 ## locked - which only an old or hand-made file can hold - can be neither loaded nor played
 ## until its world is open, and the card says so.
-func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
+func _handle_creator_saved_tap(pointer_pos: Vector2, viewport: Vector2) -> void:
 	var layout := _creator_saved_rows(viewport)
-	if (layout["prev"] as Rect2).has_point(position):
+	if (layout["prev"] as Rect2).has_point(pointer_pos):
 		creator_saved_message = ""
 		if creator_saved_page > 0:
 			creator_saved_page -= 1
 			play_sfx("swipe")
 		queue_redraw()
 		return
-	if (layout["next"] as Rect2).has_point(position):
+	if (layout["next"] as Rect2).has_point(pointer_pos):
 		creator_saved_message = ""
 		if creator_saved_page < _creator_saved_page_count() - 1:
 			creator_saved_page += 1
 			play_sfx("swipe")
 		queue_redraw()
 		return
-	if (layout["done"] as Rect2).has_point(position):
+	if (layout["done"] as Rect2).has_point(pointer_pos):
 		play_sfx("press")
 		creator_saved_open = false
 		creator_saved_message = ""
@@ -5602,7 +5605,7 @@ func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
 		var saved: Dictionary = custom_levels[index]
 		var ruleset := clampi(int(saved.get("ruleset", 0)), 0, worlds.size() - 1)
 		var locked := not _creator_ruleset_open(ruleset)
-		if (entry["play"] as Rect2).has_point(position):
+		if (entry["play"] as Rect2).has_point(pointer_pos):
 			if locked:
 				creator_saved_message = "FINISH %s FIRST" % str(worlds[ruleset]["name"])
 				play_sfx("press")
@@ -5610,7 +5613,7 @@ func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
 				return
 			_creator_play_saved(saved)
 			return
-		if (entry["load"] as Rect2).has_point(position):
+		if (entry["load"] as Rect2).has_point(pointer_pos):
 			if locked:
 				creator_saved_message = "FINISH %s FIRST" % str(worlds[ruleset]["name"])
 				play_sfx("press")
@@ -5619,7 +5622,7 @@ func _handle_creator_saved_tap(position: Vector2, viewport: Vector2) -> void:
 			creator_load(saved)
 			play_sfx("select")
 			return
-		if (entry["delete"] as Rect2).has_point(position):
+		if (entry["delete"] as Rect2).has_point(pointer_pos):
 			creator_saved_message = ""
 			creator_delete(int(saved.get("id", -1)))
 			queue_redraw()
@@ -5826,9 +5829,9 @@ func _creator_rects(viewport: Vector2, keys: Array = []) -> Dictionary:
 	var cursor := strip.position.x + maxf(pad, (strip.size.x - content) * 0.5) - creator_strip_scroll
 	var middle := strip.get_center().y
 	for key in palette:
-		var size: Vector2 = _creator_model_span(_creator_model_for(str(key))) * cell
-		rects[str(key)] = Rect2(Vector2(cursor, middle - size.y * 0.5), size)
-		cursor += size.x + spacing
+		var palette_size: Vector2 = _creator_model_span(_creator_model_for(str(key))) * cell
+		rects[str(key)] = Rect2(Vector2(cursor, middle - palette_size.y * 0.5), palette_size)
+		cursor += palette_size.x + spacing
 	return rects
 
 ## The creator screen is a carousel of pages, one per world the draft may be built for: the
@@ -5931,9 +5934,9 @@ func _draw_creator_selection(board: Rect2, cell_size: float) -> void:
 	if creator_selected < 0 or creator_selected >= current_blocks.size():
 		return
 	var block: Dictionary = current_blocks[creator_selected]
-	var position := Vector2(float(block["col"]), float(block["row"]))
+	var cell_pos := Vector2(float(block["col"]), float(block["row"]))
 	var span := Vector2(float(block["length"]), 1.0) if bool(block["horizontal"]) else Vector2(1.0, float(block["length"]))
-	var rect := Rect2(board.position + position * cell_size, span * cell_size)
+	var rect := Rect2(board.position + cell_pos * cell_size, span * cell_size)
 	draw_rect(rect.grow(-cell_size * 0.06), Color("#ffffff", 0.95), false, maxf(2.0, cell_size * 0.05))
 	draw_rect(rect.grow(-cell_size * 0.14), Color("#53ddbf", 0.9), false, maxf(1.5, cell_size * 0.025))
 
@@ -5973,14 +5976,14 @@ func _draw_creator_palette(rects: Dictionary, keys: Array) -> void:
 	var inside := strip.grow(-maxf(2.0, strip.size.y * 0.07))
 	var cell := _creator_strip_cell(strip)
 	for key in keys:
-		var name := str(key)
-		var model_rect: Rect2 = rects[name]
+		var part_key := str(key)
+		var model_rect: Rect2 = rects[part_key]
 		if not model_rect.intersects(inside):
 			continue
-		var model := _creator_model_for(name)
+		var model := _creator_model_for(part_key)
 		if model.is_empty():
 			continue
-		if _creator_brush_active(name):
+		if _creator_brush_active(part_key):
 			var lit := model_rect.grow(cell * 0.22).intersection(inside)
 			if lit.size.x > 1.0 and lit.size.y > 1.0:
 				draw_colored_polygon(_rounded_rect_points(lit, minf(lit.size.x, lit.size.y) * 0.28), ACCENT)
@@ -6103,11 +6106,11 @@ func _draw_creator_saved(viewport: Vector2) -> void:
 		var saved: Dictionary = custom_levels[index]
 		var row: Rect2 = entry["row"]
 		_draw_road_surface(row, row.size.y * 0.16, maxf(2.0, row.size.y * 0.035), Color("#1b2935", 0.96), Color("#3d5468", 0.9))
-		var name := str(saved.get("name", "CUSTOM")).to_upper()
+		var save_name := str(saved.get("name", "CUSTOM")).to_upper()
 		var text_left := row.position.x + row.size.x * 0.03
 		var text_width := float(entry["text_right"]) - text_left
-		var name_pixel := _pixel_fit(name, row.size.y * 0.26, text_width)
-		_draw_pixel_text(name, text_left, row.position.y + row.size.y * 0.16, name_pixel, Color("#f7f1e4"))
+		var name_pixel := _pixel_fit(save_name, row.size.y * 0.26, text_width)
+		_draw_pixel_text(save_name, text_left, row.position.y + row.size.y * 0.16, name_pixel, Color("#f7f1e4"))
 		var world_index_saved := clampi(int(saved.get("ruleset", 0)), 0, worlds.size() - 1)
 		var detail := "%s   PAR %d" % [str(worlds[world_index_saved]["name"]), int(saved.get("par", 0))]
 		var detail_pixel := _pixel_fit(detail, row.size.y * 0.14, text_width)
@@ -6152,9 +6155,9 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and pointer_active:
 		_pointer_move(event.position)
 
-func _pointer_down(position: Vector2) -> void:
+func _pointer_down(pointer_pos: Vector2) -> void:
 	pointer_active = true
-	pointer_origin = position
+	pointer_origin = pointer_pos
 	dragging_block = -1
 	drag_pending = false
 	if settings_open:
@@ -6174,7 +6177,7 @@ func _pointer_down(position: Vector2) -> void:
 			_stop_level_settle()
 			level_scroll = float(level_page)
 		level_drag_start = level_scroll
-		_begin_dots_scrub(position)
+		_begin_dots_scrub(pointer_pos)
 		return
 	if screen == "creator":
 		if creator_renaming:
@@ -6194,32 +6197,32 @@ func _pointer_down(position: Vector2) -> void:
 		var rects := _creator_rects(get_viewport_rect().size)
 		creator_strip_active = false
 		creator_strip_press = ""
-		if (rects["strip"] as Rect2).has_point(position):
+		if (rects["strip"] as Rect2).has_point(pointer_pos):
 			# a touch on the strip of pieces drags the strip along, pulls a model out of it, or
 			# - a tap - selects one; the board and the pages wait until it is let go
 			creator_strip_active = true
-			creator_strip_press = _creator_strip_card_at(position, rects)
-			creator_strip_origin = position
+			creator_strip_press = _creator_strip_card_at(pointer_pos, rects)
+			creator_strip_origin = pointer_pos
 			creator_strip_drag = creator_strip_scroll
 			creator_strip_scrolling = false
 			return
-		var board: Rect2 = rects["board"]
-		if not board.has_point(position):
+		var creator_board: Rect2 = rects["board"]
+		if not creator_board.has_point(pointer_pos):
 			# anywhere off the board - the name plate, the actions, the status, the margins -
 			# is a swipe or a tap, not a pickup of a car
 			return
-		var grabbed := _block_at_position(position, board)
+		var grabbed := _block_at_position(pointer_pos, creator_board)
 		if grabbed < 0:
 			return
 		# a car already on the board is picked up the way a model is pulled from the strip
-		_creator_lift_block(grabbed, position)
+		_creator_lift_block(grabbed, pointer_pos)
 		return
 	if screen != "game" or won or clearing or entering:
 		return
 	var board := _board_rect(get_viewport_rect().size)
-	if not board.has_point(position):
+	if not board.has_point(pointer_pos):
 		return
-	var index := _block_at_position(position, board)
+	var index := _block_at_position(pointer_pos, board)
 	if index < 0 or delivered.has(index):
 		return
 	if _moves_exhausted():
@@ -6232,29 +6235,29 @@ func _pointer_down(position: Vector2) -> void:
 	drag_start_positions = PuzzleRules.start_positions(current_blocks)
 	drag_delivered = delivered.duplicate()
 
-func _pointer_move(position: Vector2) -> void:
+func _pointer_move(pointer_pos: Vector2) -> void:
 	if settings_open:
 		return
 	if screen == "worlds":
 		if pointer_active:
-			_drag_world(position)
+			_drag_world(pointer_pos)
 		return
 	if screen == "levels":
 		if pointer_active:
 			if dots_scrub:
-				_move_dots_scrub(position)
+				_move_dots_scrub(pointer_pos)
 			else:
-				_drag_level(position)
+				_drag_level(pointer_pos)
 		return
 	if screen == "creator":
 		if not pointer_active or creator_saved_open:
 			return
 		if creator_carrying:
-			_move_creator_carry(position)
+			_move_creator_carry(pointer_pos)
 		elif creator_strip_active:
-			_drag_creator_strip(position)
+			_drag_creator_strip(pointer_pos)
 		else:
-			_drag_creator(position)
+			_drag_creator(pointer_pos)
 		return
 	if dragging_block < 0 or won:
 		return
@@ -6263,29 +6266,29 @@ func _pointer_move(position: Vector2) -> void:
 	var block: Dictionary = current_blocks[dragging_block]
 	if PuzzleRules.is_taxi(block):
 		# a taxi is driven, not pushed: a swipe along its lane sends it on its way
-		var swipe := _drag_cells(position, block, cell_size)
+		var swipe := _drag_cells(pointer_pos, block, cell_size)
 		if absf(swipe) >= TAXI_SWIPE and _drive_taxi(dragging_block, 1 if swipe > 0.0 else -1):
 			dragging_block = -1
 		return
 	var horizontal := bool(block["horizontal"])
-	var delta := position.x - pointer_origin.x if horizontal else position.y - pointer_origin.y
+	var delta := pointer_pos.x - pointer_origin.x if horizontal else pointer_pos.y - pointer_origin.y
 	var ahead := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, 1, drag_delivered)
 	var behind := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, -1, drag_delivered)
 	drag_offset = clampf(delta, -float(behind) * cell_size, float(ahead) * cell_size)
 	queue_redraw()
 
 ## How far the finger has travelled along a car's own lane, in cells, since it went down.
-func _drag_cells(position: Vector2, block: Dictionary, cell_size: float) -> float:
-	var delta := position.x - pointer_origin.x if bool(block["horizontal"]) else position.y - pointer_origin.y
+func _drag_cells(pointer_pos: Vector2, block: Dictionary, cell_size: float) -> float:
+	var delta := pointer_pos.x - pointer_origin.x if bool(block["horizontal"]) else pointer_pos.y - pointer_origin.y
 	return delta / cell_size
 
 func _apply_drag(requested: int) -> void:
 	if dragging_block < 0:
 		return
-	var sign := 1 if requested > 0 else -1
-	var limit := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, sign, drag_delivered)
+	var direction := 1 if requested > 0 else -1
+	var limit := PuzzleRules.free_run(current_blocks, drag_start_positions, dragging_block, direction, drag_delivered)
 	var distance := mini(absi(requested), limit)
-	PuzzleRules.set_anchor(current_blocks[dragging_block], int(drag_start_positions[dragging_block]) + sign * distance)
+	PuzzleRules.set_anchor(current_blocks[dragging_block], int(drag_start_positions[dragging_block]) + direction * distance)
 	drag_pending = distance > 0
 	if drag_pending:
 		_refresh_delivered()
@@ -6360,18 +6363,18 @@ func _settle_exit() -> void:
 	clearing = false
 	_complete_level()
 
-func _pointer_up(position: Vector2) -> void:
+func _pointer_up(pointer_pos: Vector2) -> void:
 	if not pointer_active:
 		return
 	if settings_open:
 		# a tap on the menu is all it takes; nothing was dragged
-		if pointer_origin.distance_to(position) < 14.0:
-			_handle_tap(position)
+		if pointer_origin.distance_to(pointer_pos) < 14.0:
+			_handle_tap(pointer_pos)
 		pointer_active = false
 		queue_redraw()
 		return
 	if screen == "creator":
-		_creator_pointer_up(position)
+		_creator_pointer_up(pointer_pos)
 		pointer_active = false
 		dragging_block = -1
 		drag_offset = 0.0
@@ -6381,7 +6384,7 @@ func _pointer_up(position: Vector2) -> void:
 		var cell_size := _board_rect(get_viewport_rect().size).size.x / BOARD_SIZE
 		if PuzzleRules.is_taxi(current_blocks[dragging_block]):
 			# a swipe that ended without one being read on the way still drives the taxi
-			var swipe := _drag_cells(position, current_blocks[dragging_block], cell_size)
+			var swipe := _drag_cells(pointer_pos, current_blocks[dragging_block], cell_size)
 			if absf(swipe) >= TAXI_SWIPE:
 				_drive_taxi(dragging_block, 1 if swipe > 0.0 else -1)
 		else:
@@ -6392,18 +6395,18 @@ func _pointer_up(position: Vector2) -> void:
 		drag_pending = false
 		drag_offset = 0.0
 	elif screen == "worlds":
-		_end_world_swipe(position)
-		if pointer_origin.distance_to(position) < 14.0:
-			_handle_tap(position)
+		_end_world_swipe(pointer_pos)
+		if pointer_origin.distance_to(pointer_pos) < 14.0:
+			_handle_tap(pointer_pos)
 	elif screen == "levels":
 		if dots_scrub:
 			_end_dots_scrub()
 		else:
-			_end_level_swipe(position)
-			if pointer_origin.distance_to(position) < 14.0:
-				_handle_tap(position)
-	elif pointer_origin.distance_to(position) < 14.0:
-		_handle_tap(position)
+			_end_level_swipe(pointer_pos)
+			if pointer_origin.distance_to(pointer_pos) < 14.0:
+				_handle_tap(pointer_pos)
+	elif pointer_origin.distance_to(pointer_pos) < 14.0:
+		_handle_tap(pointer_pos)
 	pointer_active = false
 	dragging_block = -1
 	queue_redraw()
@@ -6411,13 +6414,13 @@ func _pointer_up(position: Vector2) -> void:
 ## Swiping a taxi sends it down its lane until something stops it, gliding there rather than
 ## jumping: it is a taxi, so it goes all the way rather than the one cell it was pushed. One
 ## move, and a swipe across its lane drives it nowhere.
-func _drive_taxi(index: int, sign: int) -> bool:
+func _drive_taxi(index: int, direction: int) -> bool:
 	if won or clearing or entering or _moves_exhausted():
 		return false
 	var block: Dictionary = current_blocks[index]
 	var anchor := PuzzleRules.anchor(block)
 	var positions := PuzzleRules.start_positions(current_blocks)
-	var target := PuzzleRules.taxi_target(current_blocks, positions, index, sign, delivered)
+	var target := PuzzleRules.taxi_target(current_blocks, positions, index, direction, delivered)
 	if target == anchor:
 		return false
 	play_sfx("swipe")
@@ -6434,15 +6437,15 @@ func _drive_taxi(index: int, sign: int) -> bool:
 
 ## Taps inside the settings card: the two switches, the button that puts it away, and
 ## anywhere off the card, which closes it the way a menu should.
-func _handle_settings_tap(position: Vector2, viewport: Vector2) -> void:
+func _handle_settings_tap(pointer_pos: Vector2, viewport: Vector2) -> void:
 	var rows := _settings_rows(viewport)
-	if _settings_panel_rect(viewport).has_point(position):
-		if rows["music"].has_point(position) or rows["music_switch"].has_point(position):
+	if _settings_panel_rect(viewport).has_point(pointer_pos):
+		if rows["music"].has_point(pointer_pos) or rows["music_switch"].has_point(pointer_pos):
 			play_sfx("toggle")
 			set_music_enabled(not music_on)
 			queue_redraw()
 			return
-		if rows["sfx"].has_point(position) or rows["sfx_switch"].has_point(position):
+		if rows["sfx"].has_point(pointer_pos) or rows["sfx_switch"].has_point(pointer_pos):
 			# the click of the switch is heard whichever way it is thrown, so it is started
 			# before the effects go quiet and the switch is opened before it sounds again
 			if sfx_on:
@@ -6453,26 +6456,26 @@ func _handle_settings_tap(position: Vector2, viewport: Vector2) -> void:
 				play_sfx("toggle")
 			queue_redraw()
 			return
-		if rows["done"].has_point(position):
+		if rows["done"].has_point(pointer_pos):
 			play_sfx("select")
 			close_settings()
 		return
 	close_settings()
 
-func _handle_tap(position: Vector2) -> void:
+func _handle_tap(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
 	if settings_open:
-		_handle_settings_tap(position, viewport)
+		_handle_settings_tap(pointer_pos, viewport)
 		return
-	if settings_available() and settings_button_rect(viewport).has_point(position):
+	if settings_available() and settings_button_rect(viewport).has_point(pointer_pos):
 		open_settings()
 		return
 	if screen == "worlds":
 		# the pill belongs to this world's page, so only a finished world answers to it
-		if _creator_ruleset_open(world_index) and creator_button_rect(viewport).has_point(position):
+		if _creator_ruleset_open(world_index) and creator_button_rect(viewport).has_point(pointer_pos):
 			open_creator()
 			return
-		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(position):
+		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(pointer_pos):
 			play_sfx("select")
 			level_index = 0
 			# onto the street before the page is set, so the car arrives with its engine
@@ -6484,16 +6487,16 @@ func _handle_tap(position: Vector2) -> void:
 		return
 
 	if screen == "levels":
-		if level_star_button_rect(viewport).has_point(position):
+		if level_star_button_rect(viewport).has_point(pointer_pos):
 			play_sfx("press")
 			_toggle_level_stops()
 			return
 		for slot in range(page_level_count()):
 			var index := page_start() + slot
-			if level_card_rect(slot).has_point(position) and level_is_unlocked(index):
+			if level_card_rect(slot).has_point(pointer_pos) and level_is_unlocked(index):
 				_drive_to_level(index)
 				return
-		if _back_button_rect(viewport).has_point(position):
+		if _back_button_rect(viewport).has_point(pointer_pos):
 			play_sfx("press")
 			screen = "worlds"
 			_stop_level_sheen()
@@ -6502,7 +6505,7 @@ func _handle_tap(position: Vector2) -> void:
 
 	var board := _board_rect(viewport)
 	var buttons := game_button_rects(viewport, board)
-	if buttons["close"].has_point(position):
+	if buttons["close"].has_point(pointer_pos):
 		play_sfx("select")
 		if custom_play:
 			# a test run came from the creator, so the X goes back to the draft
@@ -6517,21 +6520,21 @@ func _handle_tap(position: Vector2) -> void:
 	if won:
 		var cell_size := board.size.x / BOARD_SIZE
 		var win_buttons := _win_button_rects(_win_panel_rect(board, cell_size), cell_size)
-		if win_buttons["primary"].has_point(position):
+		if win_buttons["primary"].has_point(pointer_pos):
 			play_sfx("select")
 			_win_primary()
-		elif win_buttons["replay"].has_point(position):
+		elif win_buttons["replay"].has_point(pointer_pos):
 			play_sfx("press")
 			if custom_play:
 				_begin_level(custom_blocks_start, true)
 			else:
 				_start_level(level_index)
 		return
-	if buttons["undo"].has_point(position):
+	if buttons["undo"].has_point(pointer_pos):
 		play_sfx("press")
 		_undo()
 		return
-	if buttons["reset"].has_point(position):
+	if buttons["reset"].has_point(pointer_pos):
 		play_sfx("press")
 		_reset_level()
 		return
@@ -6606,9 +6609,9 @@ func _reset_level() -> void:
 	_play_undo(before, RESET_TIME)
 	queue_redraw()
 
-func _block_at_position(position: Vector2, board: Rect2) -> int:
+func _block_at_position(pointer_pos: Vector2, board: Rect2) -> int:
 	var cell_size := board.size.x / BOARD_SIZE
-	var cell := (position - board.position) / cell_size
+	var cell := (pointer_pos - board.position) / cell_size
 	for index in range(current_blocks.size()):
 		if delivered.has(index):
 			# a car that has driven off is no longer on the board, so it must not take a

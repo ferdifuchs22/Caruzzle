@@ -46,19 +46,19 @@ static func _solve_classic(level: Dictionary, max_states: int = 0) -> Dictionary
 				var current := _anchor(code, block_index)
 				var others := occupied & ~int(masks[block_index][current])
 				var anchors: PackedInt64Array = masks[block_index]
-				for sign in [-1, 1]:
-					var anchor_value: int = current + sign
+				for direction in [-1, 1]:
+					var anchor_value: int = current + direction
 					while anchor_value >= 0 and anchor_value < anchors.size():
 						if (int(anchors[anchor_value]) & others) != 0:
 							break
 						var next_code := _shift_anchor(code, block_index, anchor_value)
 						if not parent.has(next_code):
 							parent[next_code] = code
-							step_of[next_code] = {"block_index": block_index, "sign": sign, "distance": absi(anchor_value - current)}
+							step_of[next_code] = {"block_index": block_index, "sign": direction, "distance": absi(anchor_value - current)}
 							if block_index == target and anchor_value >= goal:
 								return _success(_path(parent, step_of, start_code, next_code))
 							next_frontier.append(next_code)
-						anchor_value += sign
+						anchor_value += direction
 		frontier = next_frontier
 
 	return {"valid": true, "solvable": false, "limited": false, "error": "No solution was found.", "solution": [], "first_move": {}}
@@ -67,7 +67,7 @@ static func _solve_classic(level: Dictionary, max_states: int = 0) -> Dictionary
 
 ## `allow_taxis` is false when we want to know whether the taxis are needed at all:
 ## they then act as immovable obstacles.
-static func _solve_generic(level: Dictionary, rule: String, allow_taxis: bool = true, max_states: int = 0) -> Dictionary:
+static func _solve_generic(level: Dictionary, _rule: String, allow_taxis: bool = true, max_states: int = 0) -> Dictionary:
 	var blocks: Array = level["blocks"]
 	var targets: Array = PuzzleRules.target_indices(blocks)
 	var target_mask := 0
@@ -102,20 +102,20 @@ static func _solve_generic(level: Dictionary, rule: String, allow_taxis: bool = 
 			if not allow_taxis and PuzzleRules.is_taxi(block):
 				continue
 			var taxi := PuzzleRules.is_taxi(block)
-			for sign in [-1, 1]:
-				var run := _free_run_from(blocks, positions, occupied, block_index, sign)
+			for direction in [-1, 1]:
+				var run := _free_run_from(blocks, positions, occupied, block_index, direction)
 				if run <= 0:
 					continue
 				var distances: Array = [run] if taxi else range(1, run + 1)
 				for distance in distances:
 					var next_positions: Array = positions.duplicate()
-					next_positions[block_index] = int(positions[block_index]) + sign * int(distance)
+					next_positions[block_index] = int(positions[block_index]) + direction * int(distance)
 					var next_mask := mask | _delivered_after(blocks, next_positions, mask, targets)
 					var next_key := _state_key(next_positions, next_mask)
 					if parent.has(next_key):
 						continue
 					parent[next_key] = key
-					step_of[next_key] = {"block_index": block_index, "sign": sign, "distance": int(distance)}
+					step_of[next_key] = {"block_index": block_index, "sign": direction, "distance": int(distance)}
 					queue.append([next_positions, next_mask])
 
 	return {"valid": true, "solvable": false, "limited": false, "error": "No solution was found.", "solution": [], "first_move": {}}
@@ -133,7 +133,7 @@ static func _occupied(blocks: Array, positions: Array, mask: int) -> Dictionary:
 	return occupied
 
 ## PuzzleRules.free_run read off an occupancy already laid out for the position.
-static func _free_run_from(blocks: Array, positions: Array, occupied: Dictionary, index: int, sign: int) -> int:
+static func _free_run_from(blocks: Array, positions: Array, occupied: Dictionary, index: int, direction: int) -> int:
 	var block: Dictionary = blocks[index]
 	var length := int(block["length"])
 	var anchor_value := int(positions[index])
@@ -141,7 +141,7 @@ static func _free_run_from(blocks: Array, positions: Array, occupied: Dictionary
 	for offset in range(length):
 		own[PuzzleRules.cell_of(block, anchor_value, offset)] = true
 	var steps := 0
-	anchor_value += sign
+	anchor_value += direction
 	while anchor_value >= 0 and anchor_value + length <= PuzzleRules.BOARD_SIZE:
 		var blocked := false
 		for offset in range(length):
@@ -152,7 +152,7 @@ static func _free_run_from(blocks: Array, positions: Array, occupied: Dictionary
 		if blocked:
 			return steps
 		steps += 1
-		anchor_value += sign
+		anchor_value += direction
 	return steps
 
 # --- validation --------------------------------------------------------------

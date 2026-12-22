@@ -179,7 +179,7 @@ func _reserved_colours_ok(level: Dictionary) -> bool:
 			return false
 	return true
 
-func _replay(label: String, level: Dictionary, rule: String, solution: Array) -> void:
+func _replay(label: String, level: Dictionary, _rule: String, solution: Array) -> void:
 	var blocks: Array = level["blocks"].duplicate(true)
 	var delivered := {}
 	if not _check(not PuzzleRules.is_solved_at(blocks, PuzzleRules.start_positions(blocks), delivered), "%s: does not start solved" % label):
@@ -190,13 +190,13 @@ func _replay(label: String, level: Dictionary, rule: String, solution: Array) ->
 		var positions := PuzzleRules.start_positions(blocks)
 		if not _check(not delivered.has(index), "%s: move %d does not move a delivered car" % [label, move_index + 1]):
 			return
-		var sign := int(move["sign"])
-		var limit := PuzzleRules.free_run(blocks, positions, index, sign, delivered)
+		var direction := int(move["sign"])
+		var limit := PuzzleRules.free_run(blocks, positions, index, direction, delivered)
 		if not _check(int(move["distance"]) <= limit, "%s: move %d is within reach" % [label, move_index + 1]):
 			return
 		if PuzzleRules.is_taxi(blocks[index]):
 			_check(int(move["distance"]) == limit, "%s: taxi move %d slides to the stop" % [label, move_index + 1])
-		PuzzleRules.set_anchor(blocks[index], int(positions[index]) + sign * int(move["distance"]))
+		PuzzleRules.set_anchor(blocks[index], int(positions[index]) + direction * int(move["distance"]))
 		for target_index in PuzzleRules.target_indices(blocks):
 			if not delivered.has(target_index) and PuzzleRules.is_delivered(blocks[target_index], PuzzleRules.anchor(blocks[target_index])):
 				delivered[target_index] = true

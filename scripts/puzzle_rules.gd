@@ -82,7 +82,7 @@ static func can_place_at(blocks: Array, block_index: int, anchor_value: int, occ
 	return true
 
 ## How many cells the car at `index` can advance along its own axis.
-static func free_run(blocks: Array, positions: Array, index: int, sign: int, delivered: Dictionary = {}) -> int:
+static func free_run(blocks: Array, positions: Array, index: int, direction: int, delivered: Dictionary = {}) -> int:
 	var occupied := occupancy_at(blocks, positions, delivered)
 	var block: Dictionary = blocks[index]
 	var own := {}
@@ -91,7 +91,7 @@ static func free_run(blocks: Array, positions: Array, index: int, sign: int, del
 	var steps := 0
 	var anchor_value: int = int(positions[index])
 	while true:
-		anchor_value += sign
+		anchor_value += direction
 		if anchor_value < 0 or anchor_value + int(block["length"]) > BOARD_SIZE:
 			return steps
 		var blocked := false
@@ -106,8 +106,8 @@ static func free_run(blocks: Array, positions: Array, index: int, sign: int, del
 	return steps
 
 ## Where a taxi ends up when tapped: it keeps going until something stops it.
-static func taxi_target(blocks: Array, positions: Array, index: int, sign: int, delivered: Dictionary = {}) -> int:
-	return int(positions[index]) + sign * free_run(blocks, positions, index, sign, delivered)
+static func taxi_target(blocks: Array, positions: Array, index: int, direction: int, delivered: Dictionary = {}) -> int:
+	return int(positions[index]) + direction * free_run(blocks, positions, index, direction, delivered)
 
 static func is_solved_at(blocks: Array, positions: Array, delivered: Dictionary = {}) -> bool:
 	var has_target := false

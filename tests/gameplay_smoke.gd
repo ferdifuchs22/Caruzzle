@@ -122,12 +122,12 @@ func _check_rules(scene: Control, worlds: Array) -> void:
 		_check(int(_anchors(scene.current_blocks)[taxi]) == taxi_anchor, "a swipe across a taxi's lane does not move it")
 
 		var positions := PuzzleRules.start_positions(scene.current_blocks)
-		var sign := 1
+		var direction := 1
 		if PuzzleRules.free_run(scene.current_blocks, positions, taxi, 1, scene.delivered) == 0:
-			sign = -1
-		var expected := PuzzleRules.taxi_target(scene.current_blocks, positions, taxi, sign, scene.delivered)
+			direction = -1
+		var expected := PuzzleRules.taxi_target(scene.current_blocks, positions, taxi, direction, scene.delivered)
 		if _check(expected != taxi_anchor, "the taxi has somewhere to drive"):
-			_swipe_taxi(scene, taxi, sign)
+			_swipe_taxi(scene, taxi, direction)
 			_check(int(_anchors(scene.current_blocks)[taxi]) == expected, "a swiped taxi drives until it is blocked (%d -> %d)" % [taxi_anchor, expected])
 			_check(not scene.undo_slides.is_empty() and scene.undo_progress < 1.0, "a swiped taxi glides there instead of jumping")
 			_check(scene.move_history.size() == 1, "a taxi swipe counts as one move (%d)" % scene.move_history.size())
@@ -713,7 +713,7 @@ func _opaque_bounds(image: Image) -> Rect2i:
 		return Rect2i()
 	return Rect2i(from, to - from + Vector2i.ONE)
 
-func _check_paging(scene: Control, worlds: Array) -> void:
+func _check_paging(scene: Control, _worlds: Array) -> void:
 	scene.screen = "worlds"
 	_tap_world_card(scene, 0)
 	_check(scene.screen == "levels", "world 1 opens from the map")
@@ -961,7 +961,7 @@ func _polygon_area(points: PackedVector2Array) -> float:
 		total += point.x * after.y - after.x * point.y
 	return absf(total) * 0.5
 
-func _check_persistence(scene: Control, worlds: Array) -> void:
+func _check_persistence(scene: Control, _worlds: Array) -> void:
 	_check(FileAccess.file_exists(TEST_PROGRESS_PATH), "progress is written")
 	_check(scene.total_stars() > 0, "stars are totalled across worlds (%d)" % scene.total_stars())
 	# the switches in the settings are kept with the rest of the save
@@ -1197,17 +1197,17 @@ func _apply_move(scene: Control, move: Dictionary) -> void:
 	if scene.entering:
 		scene._finish_entry()
 	var index := int(move["block_index"])
-	var sign := int(move["sign"])
+	var direction := int(move["sign"])
 	if PuzzleRules.is_taxi(scene.current_blocks[index]):
-		_swipe_taxi(scene, index, sign)
+		_swipe_taxi(scene, index, direction)
 	else:
-		_drag_block(scene, index, sign * int(move["distance"]))
+		_drag_block(scene, index, direction * int(move["distance"]))
 
 ## Grabs a taxi and swipes along its lane: it is driven that way, as far as it can go.
-func _swipe_taxi(scene: Control, index: int, sign: int) -> void:
+func _swipe_taxi(scene: Control, index: int, direction: int) -> void:
 	var block: Dictionary = scene.current_blocks[index]
 	var cell := _board_cell(scene)
-	var swipe := Vector2(float(sign) * cell, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(sign) * cell)
+	var swipe := Vector2(float(direction) * cell, 0.0) if bool(block["horizontal"]) else Vector2(0.0, float(direction) * cell)
 	_swipe_block(scene, index, swipe)
 
 ## Grabs a car and drags it by `offset` before letting go.
@@ -2104,14 +2104,14 @@ func _creator_tap_cell(scene: Control, board: Rect2, row: int, col: int) -> void
 	scene._pointer_down(centre)
 	scene._pointer_up(centre)
 
-## Swipes the creator's ruleset pages one page over: `sign` 1 towards the later worlds (the
+## Swipes the creator's ruleset pages one page over: `direction` 1 towards the later worlds (the
 ## finger goes left), -1 towards the earlier ones, from the status line under the board where
 ## nothing is draggable.
-func _creator_swipe(scene: Control, sign: int) -> void:
+func _creator_swipe(scene: Control, direction: int) -> void:
 	var viewport: Vector2 = scene.get_viewport_rect().size
 	var middle: Vector2 = (scene._creator_rects(viewport)["status"] as Rect2).get_center()
-	var from := middle + Vector2(float(sign) * viewport.x * 0.25, 0.0)
-	var to := middle - Vector2(float(sign) * viewport.x * 0.25, 0.0)
+	var from := middle + Vector2(float(direction) * viewport.x * 0.25, 0.0)
+	var to := middle - Vector2(float(direction) * viewport.x * 0.25, 0.0)
 	scene._pointer_down(from)
 	scene._pointer_move(to)
 	scene._pointer_up(to)
@@ -2158,6 +2158,6 @@ func _creator_hold_block(scene: Control, index: int, row: int, col: int) -> void
 
 ## The same, taking hold of the car at the board square `grab_row`, `grab_col` - a square the
 ## car covers - and carrying it until the finger is over the square `row`, `col`.
-func _creator_hold_block_at(scene: Control, index: int, grab_row: int, grab_col: int, row: int, col: int) -> void:
+func _creator_hold_block_at(scene: Control, _index: int, grab_row: int, grab_col: int, row: int, col: int) -> void:
 	scene._pointer_down(_creator_board_point(scene, grab_row, grab_col))
 	scene._pointer_move(_creator_board_point(scene, row, col))

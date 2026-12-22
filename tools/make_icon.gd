@@ -40,10 +40,12 @@ func _build() -> void:
 	var dashes := LANE_COUNT * LANE_DASH + (LANE_COUNT - 1) * LANE_GAP
 	for lane in [LANE_TOP, SIZE - LANE_TOP - LANE_THICK]:
 		for dash in range(LANE_COUNT):
+			@warning_ignore("integer_division")
 			icon.fill_rect(Rect2i((SIZE - dashes) / 2 + dash * (LANE_DASH + LANE_GAP), int(lane), LANE_DASH, LANE_THICK), LANE)
 	var car := Image.load_from_file(ProjectSettings.globalize_path(CAR))
 	car.convert(Image.FORMAT_RGBA8)
 	car.resize(car.get_width() * CAR_SCALE, car.get_height() * CAR_SCALE, Image.INTERPOLATE_NEAREST)
+	@warning_ignore("integer_division")
 	var at := (Vector2i(SIZE, SIZE) - car.get_size()) / 2
 	icon.blend_rect(car, Rect2i(Vector2i.ZERO, car.get_size()), at)
 	var error := icon.save_png(ProjectSettings.globalize_path(OUT))
