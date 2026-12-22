@@ -494,9 +494,13 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   one before it. The S is generated from the page's own size rather than fixed in tiles:
   its three horizontal runs stand at `CITY_STREET_BANDS` (a quarter, a half and three
   quarters of the way down) and its arms turn at `CITY_STREET_INSET` across and
-  `CITY_STREET_MARGIN` short of the right edge, so a tablet - which has more tiles across
-  than a phone - gets a longer street that still runs out of both edges, instead of a strip
-  of rooftops where the road should have gone (`_city_page_grid`, `_city_street_grid`);
+  `CITY_STREET_MARGIN` (5 tiles) short of the right edge, so a tablet - which has more tiles
+  across than a phone - gets a longer street that still runs out of both edges, instead of a
+  strip of rooftops where the road should have gone (`_city_page_grid`, `_city_street_grid`).
+  The margin is a tile wider than it once was: the right arm's setback takes one tile of it
+  and the page's rounded-up last tile is pavement, so five tiles are what it takes for a
+  three-tile front to stand wholly beside the arm on the right rather than leaving that
+  strip empty;
 - the ground is laid under everything (`_city_paint_ground`, `CITY_PAVE`): every gap beside
   the street is footway, the pack's plain slab filling in and the kerbed slabs sitting on
   every tile that borders the road, so the blacktop and its footway always read as one run.
@@ -520,9 +524,13 @@ Caruzzle city icon pack (`assets/sprites/city/city_icons.png`) on a 16 px grid a
   `_city_repeats_above` turns down a front that would stack directly on its own kind, so
   the same sprite never stamps its way up a narrow strip - the spot is left empty instead,
   which keeps the rows broken up. Which front is tried at a spot comes from how far that
-  spot is from the page's edge rather than from a running counter, so the fronts cut off by
-  the right edge of one page are the same fronts that carry on at the left edge of the
-  next;
+  spot is from the page's edge rather than from a running counter, so the fronts picked on
+  one page line up with those on the next. Every front is kept wholly inside the page's
+  own pixels (`_city_fits`, given the page's `frame`): the tile grid rounds its last partial
+  column up, and a front stood in that sliver would be baked sliced off at the screen's
+  right edge - visible in TRAFFIC TOWN, whose low-rise fronts are wide enough to reach into
+  it. A prop at the page's edge is nudged the few pixels it takes to stay on the page
+  (`_city_blit_prop`), so no tree, lantern or bin is sliced there either;
 - the vertical stretches are planted rather than built: `_city_tree_spots()` runs a line of
   trees down each side of a vertical run, `CITY_TREE_SETBACK` tiles back from the kerb
   (clear of the lanterns on it) and every `CITY_TREE_SPACING` rows, and the tiles the scaled

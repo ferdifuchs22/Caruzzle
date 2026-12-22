@@ -128,8 +128,11 @@ const CITY_PAGE_TILES := Vector2i(23, 40)
 const CITY_STREET_BANDS := [0.25, 0.5, 0.75]
 const CITY_STREET_INSET := 0.22
 ## Tiles of page left clear to the right of the street's right arm, so the road has somewhere
-## to turn before it runs out of the page.
-const CITY_STREET_MARGIN := 4
+## to turn before it runs out of the page and a line of fronts still fits beside it: the
+## arm's setback takes one more tile of that margin, and the page's rounded-up last tile is
+## left to the pavement, so five tiles are what it takes for a three-tile front (48 px) to
+## stand wholly on the right of the street.
+const CITY_STREET_MARGIN := 5
 ## How wide the street's corridors are, in tiles.
 const CITY_STREET_WIDTH := 4
 ## The red Civic that cruises the level select's street, drawn at this many pixels per sprite
@@ -2484,7 +2487,7 @@ func _city_paint_ground(image: Image, atlas: Image, road: Dictionary, columns: i
 ## the one in front, a tree covers the building behind it and a lantern covers what stands
 ## further back than it does.
 func _city_paint_scenery(image: Image, atlas: Image, page: int, road: Dictionary, columns: int, runs: Array = []) -> void:
-	var layout := _city_building_layout(page, road, columns, runs)
+	var layout := _city_building_layout(page, road, columns, runs, image.get_size())
 	var sprites: Array = []
 	for spot: Dictionary in layout["placed"]:
 		sprites.append({"sprite": CITY_SPRITES[str(spot["name"])], "base": spot["base"], "scale": 1.0, "prop": false})
@@ -2590,15 +2593,16 @@ func _city_blit_sprite(image: Image, atlas: Image, sprite: Rect2, base: Vector2i
 
 ## A prop - a tree, a lantern, a bin - stood on its base tile: centred across the tile with
 ## its feet on the tile's bottom edge, scaled about that foot so it stays planted on the spot
-## it was placed on.
+## it was placed on. A prop near the page's edge is nudged the few pixels it takes to keep
+## it wholly on the page rather than baked sliced off at the edge.
 func _city_blit_prop(image: Image, atlas: Image, sprite: Rect2, base: Vector2i, scale: float) -> void:
 	var width := maxi(1, roundi(sprite.size.x * scale))
 	var height := maxi(1, roundi(sprite.size.y * scale))
 	var piece := atlas.get_region(Rect2i(sprite))
 	if width != piece.get_width() or height != piece.get_height():
 		piece.resize(width, height, Image.INTERPOLATE_NEAREST)
-	var left := base.x * CITY_TILE_SOURCE + (CITY_TILE_SOURCE - width) / 2
-	var top := (base.y + 1) * CITY_TILE_SOURCE - height
+	var left := clampi(base.x * CITY_TILE_SOURCE + (CITY_TILE_SOURCE - width) / 2, 0, maxi(0, image.get_width() - width))
+	var top := clampi((base.y + 1) * CITY_TILE_SOURCE - height, 0, maxi(0, image.get_height() - height))
 	_city_blit_piece(image, piece, Vector2i(left, top))
 
 ## Blends a piece of art taken from the pack into the page at `destination`, clipped to the
@@ -2657,8 +2661,10 @@ func _city_reach(road: Dictionary, reach: int, columns: int, rows: int) -> Dicti
 ## the dots, and nothing reaches the header.
 ## Which front is tried at a spot comes from how far that spot is from the page's edge and
 ## which row it stands on, so the fronts cut off by the right edge of one page are the same
-## fronts that carry on at the left edge of the next.
-func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Array = []) -> Dictionary:
+## fronts that carry on at the left edge of the next. `frame`, the page's pixel size when
+## known, keeps every front wholly inside the page: the tile grid rounds the last partial
+## tile up, and a front stood in it would be baked sliced off at the screen's right edge.
+func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Array = [], frame := Vector2i.ZERO) -> Dictionary:
 	var setback := _city_setback()
 	var blocked := {}
 	for cell: Vector2i in road.keys():
@@ -2688,7 +2694,7 @@ func _city_building_layout(page: int, road: Dictionary, columns: int, runs: Arra
 				var name: String = set[(edge * 5 + base_row * 3 + offset) % set.size()]
 				var size := _city_building_tiles(name)
 				var base := Vector2i(col, base_row)
-				if not _city_fits(blocked, stands, depth, columns, base, size):
+				if not _city_fits(blocked, stands, depth, columns, base, size, frame):
 					continue
 				if _city_repeats_above(placed, name, base, size):
 					continue
@@ -2789,9 +2795,17 @@ func _city_furniture_layout(page: int, road: Dictionary, columns: int) -> Array:
 
 ## A building fits where its whole footprint is on the page, below the header, clear of the
 ## pavement kept free for the road and the trees, with its base on ground no other building
-## stands on, and no more than CITY_MAX_DEPTH fronts over the same tile.
-func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, columns: int, base: Vector2i, size: Vector2i) -> bool:
+## stands on, and no more than CITY_MAX_DEPTH fronts over the same tile. When the page's
+## pixel `frame` is known the front must also fit inside it in pixels: its faces are all
+## whole tiles wide and stand on the bottom edge of their base tile, so the tile grid's
+## rounded-up last column would otherwise let a front reach past the screen's right edge and
+## be baked cut off.
+func _city_fits(blocked: Dictionary, stands: Dictionary, depth: Dictionary, columns: int, base: Vector2i, size: Vector2i, frame := Vector2i.ZERO) -> bool:
 	if base.x < 0 or base.x + size.x > columns or base.y - size.y + 1 < CITY_BUILDING_TOP_ROW:
+		return false
+	if frame.x > 0 and (base.x + size.x) * CITY_TILE_SOURCE > frame.x:
+		return false
+	if frame.y > 0 and (base.y + 1) * CITY_TILE_SOURCE > frame.y:
 		return false
 	for dx in range(size.x):
 		if stands.has(Vector2i(base.x + dx, base.y)):

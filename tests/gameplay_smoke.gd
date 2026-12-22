@@ -677,6 +677,25 @@ func _check_scenery(scene: Control) -> void:
 	var world_front: ImageTexture = scene._world_front_texture(0, viewport)
 	var world_back: ImageTexture = scene._world_scene_texture(0, viewport)
 	_check(world_front != null and world_front.get_image().get_size() == world_back.get_image().get_size() and world_front.get_image().get_used_rect().size.x > 0, "and a world's scene is dressed the same way")
+	# nothing stands over the edge of the page it is baked into: fronts are kept inside the
+	# page's own pixels (the tile grid's rounded-up last column would otherwise let a front
+	# reach past the screen's right edge), and a prop at the edge is nudged onto the page
+	var source := Vector2i(int(ceilf(viewport.x / float(scene.CITY_ART_SCALE))), int(ceilf(viewport.y / float(scene.CITY_ART_SCALE))))
+	for world in [0, 1, 2]:
+		scene.world_index = world
+		var framed: Dictionary = scene._city_building_layout(0, road, grid.x, runs, source)
+		var inside := true
+		for spot: Dictionary in framed["placed"]:
+			var base: Vector2i = spot["base"]
+			var size: Vector2i = spot["size"]
+			if (base.x + size.x) * int(scene.CITY_TILE_SOURCE) > source.x or (base.y + 1) * int(scene.CITY_TILE_SOURCE) > source.y:
+				inside = false
+		_check(inside, "world %d keeps every front inside the page's own pixels, with none sliced off at the edge" % (world + 1))
+	var edge_atlas := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	edge_atlas.fill_rect(Rect2i(0, 0, 9, 20), Color.WHITE)
+	var edge_page := Image.create_empty(40, 48, false, Image.FORMAT_RGBA8)
+	scene._city_blit_prop(edge_page, edge_atlas, Rect2(0, 0, 9, 20), Vector2i(2, 2), 2.0)
+	_check(_opaque_bounds(edge_page) == Rect2i(22, 8, 18, 40), "a prop at the page's edge is nudged wholly onto the page rather than baked cut off (%s)" % str(_opaque_bounds(edge_page)))
 	scene.world_index = 0
 
 ## The bounding box of the painted pixels of an image, or an empty rect when it is blank.
