@@ -3308,8 +3308,11 @@ func _footway_rect(viewport: Vector2, board: Rect2, cell_size: float, confined :
 ## the level reads as a street walled in by its buildings, the way the map shows it. A
 ## stretch of that wall that a goal lane leaves through the top is left open, the way the map
 ## keeps its buildings clear of its streets. The city stands a second row behind the first at
-## the very same scale, a step higher, so its rooflines show over the front ones.
-func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float) -> void:
+## the very same scale, a step higher, so its rooflines show over the front ones. With
+## `confined` every front and prop is kept inside the page's own strip (`bounds`), which is
+## what the creator's pages need: each page of its carousel slides past its neighbours, so a
+## sprite overhanging the edge would look like it belonged to the next page.
+func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float, confined := false) -> void:
 	var set := _city_building_set()
 	var baseline := board.position.y
 	var header_bottom: float = game_button_rects(viewport, board)["close"].end.y + cell_size * 0.2
@@ -3323,10 +3326,11 @@ func _draw_city_fronts(viewport: Vector2, board: Rect2, cell_size: float) -> voi
 	var rise := cell_size * 0.22 if back else 0.0
 	var scale := minf(PLAY_FRONT_SCALE, maxf(48.0, room - rise) / tallest)
 	var spans := _front_spans(board, cell_size)
+	var bounds := Rect2(Vector2.ZERO, viewport) if confined else Rect2()
 	if back:
-		_draw_front_row(set, spans, baseline - rise, scale, cell_size, 1)
-	var spare := _draw_front_row(set, spans, baseline, scale, cell_size, 0)
-	_draw_front_gaps(spare, baseline, cell_size)
+		_draw_front_row(set, spans, baseline - rise, scale, cell_size, 1, bounds)
+	var spare := _draw_front_row(set, spans, baseline, scale, cell_size, 0, bounds)
+	_draw_front_gaps(spare, baseline, cell_size, bounds)
 
 ## The stretches of the strip above the play area that no goal lane runs across.
 func _front_spans(board: Rect2, cell_size: float) -> Array:
@@ -3351,12 +3355,14 @@ func _front_spans(board: Rect2, cell_size: float) -> Array:
 ## rotation that fits whole, so no front is ever left cut off in the middle of the street. A
 ## stretch too narrow for any of them takes one front at the street's own scale, running off
 ## the side of the screen where that is where the stretch ends, or shrunk to fit it where it
-## is not. Whatever the row cannot fill is handed back, so street furniture can be stood in
-## the gaps.
-func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell_size: float, seed: int) -> Array:
+## is not - unless a `bounds` rect is given, in which case it is always shrunk to fit inside
+## those bounds so nothing overhangs them. Whatever the row cannot fill is handed back, so
+## street furniture can be stood in the gaps.
+func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell_size: float, seed: int, bounds := Rect2()) -> Array:
 	var step := seed
 	var gap := cell_size * 0.08
 	var open: float = (spans[spans.size() - 1] as Rect2).end.x if not spans.is_empty() else 0.0
+	var bounded := bounds.size.x > 0.0
 	var spare: Array = []
 	for span: Rect2 in spans:
 		var foot := span.position.x
@@ -3379,9 +3385,14 @@ func _draw_front_row(set: Array, spans: Array, foot_y: float, scale: float, cell
 		if placed == 0:
 			var only: String = set[level_index % set.size()]
 			var width: float = (CITY_SPRITES[only] as Rect2).size.x
-			var local := scale if is_equal_approx(span.end.x, open) else minf(scale, span.size.x / width)
-			_draw_front(only, span.position.x, foot_y, local)
-			foot = span.position.x + width * local
+			var local := scale
+			if bounded:
+				local = minf(scale, maxf(bounds.end.x - span.position.x, 0.0) / width)
+			elif not is_equal_approx(span.end.x, open):
+				local = minf(scale, span.size.x / width)
+			if local > 0.0:
+				_draw_front(only, span.position.x, foot_y, local)
+				foot = span.position.x + width * local
 		if span.end.x - foot > cell_size * 0.2:
 			spare.append(Rect2(Vector2(foot, span.position.y), Vector2(span.end.x - foot, span.size.y)))
 	return spare
@@ -3396,8 +3407,9 @@ func _draw_front(name: String, left: float, foot_y: float, scale: float) -> void
 ## whole building is lined with lanterns and trees instead of standing empty. They stand at
 ## their full size in the strip above the play area, where nothing can be in their way: a gap
 ## narrower than the prop is overrun by it, over the front beside it or off the edge of the
-## screen.
-func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float) -> void:
+## screen. With a `bounds` rect nothing is allowed to overhang it - a prop that would run past
+## the right edge is left out instead, which keeps the creator's pages clean while they slide.
+func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float, bounds := Rect2()) -> void:
 	var cycle: Array = [
 		[CITY_LANTERNS["lamp_c"], LAMP_SCALE],
 		[CITY_TREES["tree_a"], TREE_SCALE],
@@ -3418,6 +3430,7 @@ func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float) -> void:
 			[CITY_TREES["tree_a"], TREE_SCALE],
 			[CITY_TREES["tree_b"], TREE_SCALE],
 		]
+	var bounded := bounds.size.x > 0.0
 	for area: Rect2 in spare:
 		var cursor := area.position.x
 		var slot := int(area.position.x)
@@ -3425,6 +3438,8 @@ func _draw_front_gaps(spare: Array, foot_y: float, cell_size: float) -> void:
 			var sprite: Rect2 = cycle[slot % cycle.size()][0]
 			var scale: float = float(cycle[slot % cycle.size()][1])
 			var width := sprite.size.x * scale
+			if bounded and (cursor < bounds.position.x or cursor + width > bounds.end.x):
+				break
 			_draw_pack_sprite(sprite, Vector2(cursor + width * 0.5, foot_y), scale)
 			cursor += width + cell_size * 0.08
 			slot += 1
@@ -5846,8 +5861,9 @@ func _draw_creator_page(index: int, viewport: Vector2, offset: float) -> void:
 	_draw_play_ground(viewport, board, cell_size, true)
 	_draw_road(board, cell_size, true)
 	# the world's fronts stand in the strip above the editor's board, with its props in the
-	# gaps between them, the same scenery the level itself is dressed in
-	_draw_city_fronts(viewport, board, cell_size)
+	# gaps between them, the same scenery the level itself is dressed in - kept inside the
+	# page's own strip, so nothing overhangs onto the page sliding in beside it
+	_draw_city_fronts(viewport, board, cell_size, true)
 	for block_index in range(current_blocks.size()):
 		_draw_block(board, cell_size, block_index, current_blocks[block_index])
 	if active:
@@ -5862,11 +5878,18 @@ func _draw_creator_page(index: int, viewport: Vector2, offset: float) -> void:
 	block_shades = saved_shades
 	world_index = saved_world
 
+## How far the creator's dots have travelled: clamped to the pages the swipe can actually
+## turn to, so a swipe against a world that is still shut leaves the dot where it is instead
+## of lapping over the next dot with the sliver the pages give.
+func _creator_dot_scroll() -> float:
+	var bounds := _creator_swipe_bounds()
+	return clampf(creator_scroll, float(bounds[0]), float(bounds[1]))
+
 ## The page dots, in the map's own ink so they read against the world's ground, standing still
 ## at the foot of the screen while the pages slide underneath.
 func _draw_creator_dots(viewport: Vector2) -> void:
 	var dots: Rect2 = _creator_rects(viewport)["dots"]
-	_draw_page_dots(viewport, worlds.size(), creator_scroll, creator_scroll_dir, dots.get_center().y, Color(CITY_INK, 0.3), CITY_INK)
+	_draw_page_dots(viewport, worlds.size(), _creator_dot_scroll(), creator_scroll_dir, dots.get_center().y, Color(CITY_INK, 0.3), CITY_INK)
 
 ## The car in hand while it is carried out of the strip: the car rides fluidly under the
 ## finger, unsnapped, all the way until it is let go, while the squares it would snap onto are

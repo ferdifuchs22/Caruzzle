@@ -1628,6 +1628,7 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	scene._pointer_down(swipe_from)
 	scene._pointer_move(swipe_to)
 	_check(scene.creator_scroll > 0.0 and scene.creator_scroll <= scene.WORLD_OVERSHOOT + 0.001, "a swipe toward an unfinished world only gives a sliver (%.3f)" % scene.creator_scroll)
+	_check(is_zero_approx(scene._creator_dot_scroll()), "while the page dots stay put rather than lapping over the next dot")
 	scene._pointer_up(swipe_to)
 	_check(scene.creator_ruleset == 0 and scene.rule() == "classic", "and springs back to the village page (%s)" % scene.rule())
 	_check(scene._city_theme() == "village" and scene.music_track == 0, "with the finished world's look and music kept")
@@ -1639,6 +1640,7 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	scene._pointer_down(swipe_from)
 	scene._pointer_move(swipe_to)
 	_check(scene.creator_scroll > 0.05 and scene.creator_scroll < 0.95, "the pages ride along with the finger (%.2f)" % scene.creator_scroll)
+	_check(is_equal_approx(scene._creator_dot_scroll(), scene.creator_scroll), "and the dot travels between the two open pages with it (%.2f)" % scene._creator_dot_scroll())
 	scene._pointer_up(swipe_to)
 	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "swiping left turns to the finished world's ruleset (%s)" % scene.rule())
 	_check(scene._city_theme() == "lowrise" and scene.music_track == 1, "with that world's look and music (theme %s, track %d)" % [scene._city_theme(), scene.music_track])
@@ -1648,6 +1650,7 @@ func _check_creator(scene: Control, worlds: Array) -> void:
 	scene._pointer_down(swipe_from)
 	scene._pointer_move(swipe_to)
 	_check(scene.creator_scroll > 1.0 and scene.creator_scroll <= 1.0 + scene.WORLD_OVERSHOOT + 0.001, "a swipe toward the unfinished CITY only gives a sliver (%.3f)" % scene.creator_scroll)
+	_check(is_equal_approx(scene._creator_dot_scroll(), 1.0), "and the dots keep to the town's page, with no bleed toward CITY's dot (%.3f)" % scene._creator_dot_scroll())
 	scene._pointer_up(swipe_to)
 	_check(scene.creator_ruleset == 1 and scene.rule() == "taxi", "and springs back to the town page (%s)" % scene.rule())
 	# swiping back the other way turns to the village page again

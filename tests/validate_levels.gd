@@ -28,6 +28,7 @@ func _initialize() -> void:
 
 	for world_index in range(worlds.size()):
 		var world: Dictionary = worlds[world_index]
+		_check_distinct_levels(world)
 		var rule := str(world["rule"])
 		var levels: Array = world["levels"]
 		var previous_par := 0
@@ -99,6 +100,35 @@ func _initialize() -> void:
 	else:
 		printerr("FAIL: %d check(s) failed." % failures)
 		quit(1)
+
+## How many blocks two levels of one world may share before they read as the same puzzle
+## twice. Each level's shape ignores colours - only where each car stands, how long it is and
+## what it is (goal car, taxi or plain car) counts. A pair over this limit is reported.
+const SIMILAR_SHARED_MAX := 7
+
+func _check_distinct_levels(world: Dictionary) -> void:
+	var levels: Array = world["levels"]
+	var shapes: Array = []
+	for level in levels:
+		shapes.append(_level_shape(level))
+	for first in range(levels.size()):
+		for second in range(first + 1, levels.size()):
+			var shared := 0
+			for key in shapes[first].keys():
+				if shapes[second].has(key):
+					shared += 1
+			if shared > SIMILAR_SHARED_MAX:
+				_check(false, "%s: levels %d and %d are almost the same board (%d blocks shared)" % [str(world["name"]), first + 1, second + 1, shared])
+				return
+
+## A level's blocks as a set of keys, ignoring the colours the cars are painted.
+func _level_shape(level: Dictionary) -> Dictionary:
+	var shape := {}
+	for block in level["blocks"]:
+		var kind := "T" if PuzzleRules.is_target(block) else ("X" if PuzzleRules.is_taxi(block) else "C")
+		var key := "%d/%d/%d/%d/%s" % [int(block["row"]), int(block["col"]), int(block["length"]), 1 if bool(block["horizontal"]) else 0, kind]
+		shape[key] = true
+	return shape
 
 func _count_levels(worlds: Array) -> int:
 	var total := 0

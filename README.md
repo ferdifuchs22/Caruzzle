@@ -1,6 +1,6 @@
 # Caruzzle
 
-A 2D sliding-block puzzle for mobile, built with Godot 4.7. Cars and longer vans
+A 2D sliding-block puzzle for mobile, built with Godot 4.8. Cars and longer vans
 can only move along their own axis. Slide them out of the way until the escape car
 can leave through the exit on the right.
 
@@ -173,20 +173,27 @@ world on show when that world is finished, or the last finished one otherwise
 (`_creator_starting_ruleset`), and the carousel runs from the first finished world to the
 last finished one in a row (`_creator_swipe_bounds`). A swipe toward a world that is not
 finished is answered the way the ends of the world map's row answer one: the page gives a
-sliver (`WORLD_OVERSHOOT`) and springs back to the page it started from. While the playtest
-switch (`playtest_unlock_all`) is on, everything - the pill on every page and every page of
-the carousel - is open, as the rest of the game is.
+sliver (`WORLD_OVERSHOOT`) and springs back to the page it started from. The page dots take
+their position from `_creator_dot_scroll`, the scroll clamped to those swipe bounds, so a
+swipe that cannot go anywhere leaves the dot on its page instead of lapping over the next
+one with the sliver. While the playtest switch (`playtest_unlock_all`) is on, everything -
+the pill on every page and every page of the carousel - is open, as the rest of the game
+is.
 
 The screen is arranged round the board: the back button (the same close X as the gameplay
 screen carries) and the name plate at the top, the world's own building fronts and props
-standing in the strip under them (`_draw_city_fronts`, the same scenery the level itself is
-dressed in), the board under those, and under the board the status line, the strip of
-pieces, the row of actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`,
+standing in the strip under them (`_draw_city_fronts(..., true)`, the same scenery the level
+itself is dressed in), the board under those, and under the board the status line, the strip
+of pieces, the row of actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`,
 `_draw_creator_actions`) - and the page dots at the very foot, so the actions stand just above
 the dots. The board leaves a strip of `CREATOR_FRONT_ROOM` over it for the scenery and sits
 at the foot of the rest, so the fronts stand at the size they do on the level; nothing lines
-the board's own sides. The header row and the foot keep inside the screen's safe area, clear
-of a notch and a home indicator (`safe_area`).
+the board's own sides. `_draw_city_fronts` is called `confined`, which hands it the page's
+own strip as `bounds`: a front or prop that would reach past the left or right edge of the
+page is shrunk to fit or left out (`_draw_front_row`, `_draw_front_gaps`), so when one page
+of the carousel slides past another its scenery never overhangs onto its neighbour. The
+header row and the foot keep inside the screen's safe area, clear of a notch and a home
+indicator (`safe_area`).
 
 The strip is the palette (`_draw_creator_palette`): one plate the length of the board
 (`_creator_rects`, `CREATOR_STRIP_HEIGHT`) with a piece per car model along it - the three
@@ -891,8 +898,12 @@ be stopped and started again and it carries on from the boards it already has; e
 picks up where the last left off. `--write` reorders each world's levels into the bands
 (keeping that world's level names), spreads them evenly across the pars of each band and
 labels them `EASY` / `MEDIUM` / `HARD`. Boards at pars above 25 are left out. Generation
-uses one process per core; pass `--workers=N` to limit it. After writing, run the game's
-own validator over the result.
+uses one process per core; pass `--workers=N` to limit it. Both `dedupe` and `unique` drop
+near-copies as well as exact repeats: two boards may share no more than `SIMILAR_SHARED`
+(7) blocks of the same shape - position, length, orientation and whether a car is a goal
+car, taxi or plain car, colours ignored - so growing several boards from one seed can no
+longer fill a hard band with the same puzzle plus a car or two. After writing, run the
+game's own validator over the result.
 
 `generate_playtest_levels.py` remains the raw generator and pool builder: it collects
 verified boards per rule (`POOL_TARGETS`) into `tools/.pool_play_<rule>.json`, including
@@ -912,14 +923,15 @@ Both checks boot real Godot in headless mode, so script, scene, and rule errors
 surface exactly as they do when you play the game.
 
 ```powershell
-$godot = "C:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe"
+$godot = "C:\Program Files\Godot_v4.8.exe\Godot_v4.8-stable_win64_console.exe"
 
 # Level data: schema, solvability, and replay of every solution (slow: it searches
 # every level for its shortest solution, so run it when levels or rules change)
 & $godot --headless --path . --script res://tests/validate_levels.gd
 
 # Same checks without the search: layout, par floor, difficulty ramp, colours,
-# rule-specific shape and goal cars held back. Fast, so use it for changes that
+# rule-specific shape, goal cars held back and no two levels of a world being
+# near-copies (`_check_distinct_levels`). Fast, so use it for changes that
 # cannot affect gameplay such as art, layout or UI work
 & $godot --headless --path . --script res://tests/validate_levels.gd -- --quick
 

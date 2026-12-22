@@ -129,8 +129,26 @@ def inside(blocks):
     return True
 
 
+## Two boards of one world may share no more than this many blocks (ignoring colours) or
+## they read as the same puzzle twice - the boards grown from one seed differ by a car or two
+## and were flooding the hard end of a world with near-copies.
+SIMILAR_SHARED = 7
+
+
+def shape(blocks):
+    return frozenset(
+        (b["row"], b["col"], b["length"], bool(b["horizontal"]),
+         "target" if b.get("target") else ("taxi" if b.get("taxi") else "car"))
+        for b in blocks)
+
+
+def near_copy(candidate, shapes):
+    return any(len(candidate & other) > SIMILAR_SHARED for other in shapes)
+
+
 def unique(boards):
     seen = set()
+    shapes = []
     out = []
     for blocks in boards:
         if not inside(blocks):
@@ -138,7 +156,11 @@ def unique(boards):
         key = gen.signature(blocks)
         if key in seen:
             continue
+        board_shape = shape(blocks)
+        if near_copy(board_shape, shapes):
+            continue
         seen.add(key)
+        shapes.append(board_shape)
         out.append(blocks)
     return out
 
@@ -169,6 +191,7 @@ def load_pool(rule):
 
 def dedupe(pools):
     seen = set()
+    shapes = []
     clean = {}
     for par in sorted(pools):
         for blocks in pools[par]:
@@ -181,7 +204,11 @@ def dedupe(pools):
             key = gen.signature(blocks)
             if key in seen:
                 continue
+            board_shape = shape(blocks)
+            if near_copy(board_shape, shapes):
+                continue
             seen.add(key)
+            shapes.append(board_shape)
             clean.setdefault(par, []).append(blocks)
     return clean
 
