@@ -704,22 +704,6 @@ python tools/extract_vehicle_sprites.py
 & $godot --headless --path . --import
 ```
 
-### Using Sprite Fusion sprites instead
-
-The bundled `addons/spritefusion` plugin generates pixel art from prompts. It signs
-in with your Sprite Fusion account through the browser (the dock's `Connect` button)
-and needs an active plan, so generation has to be started by you inside the editor:
-open the **Sprite Fusion** dock, connect, then enter a prompt such as
-
-> top-down view of a small car, pixel art, facing right, white body, dark windscreen,
-> transparent background, game asset
-
-Pick `96x96` (or larger) and generate. Results land in `res://spritefusion/generated`.
-Copy one over the matching file in `assets/sprites/vehicles/` and it is picked up on
-the next run. Keep the frame roughly 2:1 (cars) or 3-4:1 (buses) so it does not
-stretch badly; if a file is missing the game falls back to a plain coloured rectangle
-instead of failing.
-
 ## Music and sound effects
 
 Each world has a track of its own, `assets/audio/music/village.mp3`, `town.mp3` and
