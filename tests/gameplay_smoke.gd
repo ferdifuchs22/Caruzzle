@@ -6,6 +6,7 @@ const PuzzleSolver = preload("res://scripts/puzzle_solver.gd")
 
 const TEST_PROGRESS_PATH := "user://smoke_test_progress.cfg"
 const TEST_CUSTOM_PATH := "user://smoke_test_custom_levels.json"
+const TEST_TUTORIAL_OFF_PATH := "user://smoke_test_tutorial_off.cfg"
 const LEVELS_ON_A_PAGE := 5
 
 var failures := 0
@@ -41,6 +42,7 @@ func _process(_delta: float) -> bool:
 
 	_check_star_thresholds(scene)
 	_check_world_rating(scene)
+	_check_tutorials(scene, worlds)
 	_check_music(scene)
 	_check_sfx(scene)
 	_check_world_swiping(scene, worlds)
@@ -528,6 +530,263 @@ func _check_world_gates(scene: Control, worlds: Array) -> void:
 	scene.level_stars.clear()
 	scene.playtest_unlock_all = playtest
 	scene.level_stars = saved_stars
+
+## The tutorial opens in three parts per world - on opening a world's level list, on entering a
+## level, and on leaving a level for the list - plus one page for the level creator. Each part
+## keeps opening at its moment until its checkbox is ticked to put that tutorial away for good.
+func _check_tutorials(scene: Control, _worlds: Array) -> void:
+	var playtest: bool = scene.playtest_unlock_all
+	scene.playtest_unlock_all = true
+	var viewport: Vector2 = scene.get_viewport_rect().size
+	_check(scene.TUTORIAL_OPT_OUT_LABEL == "DON'T SHOW THIS AGAIN", "the opt-out checkbox offers not to show the tutorial again")
+	scene.screen = "worlds"
+	scene._show_world(0)
+	_check(scene.tutorials_muted.is_empty() and not scene.tutorial_open, "the tutorial starts with no tutorial muted")
+	_tap_world_card(scene, 0, false)
+	if not _check(scene.screen == "levels" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_LEVELS, "opening a world shows the first tutorial part"):
+		return
+	_check(scene.tutorial_stage_index() == 0 and scene.TUTORIAL_STAGES.size() == 3, "the first part is tutorial 1 of 3")
+	var pages: Array = scene.tutorial_pages()
+	_check(pages.size() == 2, "the level-list tutorial has two pages (%d)" % pages.size())
+	_check(str(pages[0]["title"]) == "WELCOME TO BUSY VILLAGE" and _tutorial_copy(pages[0]).contains("VILLAGE"), "the first page welcomes the player to the world")
+	_check(str(pages[1]["title"]) == "PICK A LEVEL" and _tutorial_copy(pages[1]).contains("TAP A LEVEL CARD") and _tutorial_copy(pages[1]).contains("DIFFICULT"), "the second page explains selecting a level and its difficulty")
+	_check(not _tutorial_copy(pages[1]).contains("TOP RIGHT") and not _tutorial_copy(pages[0]).contains("TOP RIGHT"), "the level-list tutorial does not explain the stars in the top right")
+	# the card is modal: a tap on a level under it moves nothing
+	var slot: Vector2 = scene.level_card_rect(0).get_center()
+	scene._pointer_down(slot)
+	scene._pointer_up(slot)
+	_check(scene.screen == "levels" and scene.tutorial_open and scene.street_car_level < 0, "the tutorial holds the screen until it is dismissed")
+	var layout: Dictionary = scene.tutorial_layout(viewport)
+	_check(not scene.tutorial_opt_out, "the tutorial opens with its checkbox clear")
+	# swiping the card turns its pages: left forward, right back
+	scene._pointer_down(Vector2(viewport.x * 0.25, viewport.y * 0.5))
+	scene._pointer_move(Vector2(viewport.x * 0.75, viewport.y * 0.5))
+	scene._pointer_up(Vector2(viewport.x * 0.75, viewport.y * 0.5))
+	_check(scene.tutorial_page == 0, "swiping right on the first page leaves it there")
+	scene.play_sfx("select")
+	scene._pointer_down(Vector2(viewport.x * 0.75, viewport.y * 0.5))
+	scene._pointer_move(Vector2(viewport.x * 0.25, viewport.y * 0.5))
+	scene._pointer_up(Vector2(viewport.x * 0.25, viewport.y * 0.5))
+	_check(scene.tutorial_page == 1, "swiping left turns to the next tutorial page (%d)" % scene.tutorial_page)
+	_check(_last_sfx(scene) == "rollover6.ogg", "a tutorial swipe rolls over (%s)" % _last_sfx(scene))
+	scene._pointer_down(Vector2(viewport.x * 0.25, viewport.y * 0.5))
+	scene._pointer_move(Vector2(viewport.x * 0.75, viewport.y * 0.5))
+	scene._pointer_up(Vector2(viewport.x * 0.75, viewport.y * 0.5))
+	_check(scene.tutorial_page == 0, "swiping right returns to the first tutorial page (%d)" % scene.tutorial_page)
+	scene._pointer_down(Vector2(viewport.x * 0.5, viewport.y * 0.35))
+	scene._pointer_move(Vector2(viewport.x * 0.5, viewport.y * 0.75))
+	scene._pointer_up(Vector2(viewport.x * 0.5, viewport.y * 0.75))
+	_check(scene.tutorial_page == 0, "a mostly vertical drag is not a tutorial swipe")
+	# buttons and the optional checkbox
+	_tap_rect(scene, layout["back"])
+	_check(scene.tutorial_open and scene.tutorial_page == 0, "BACK is inert on the first page")
+	_tap_rect(scene, layout["check"])
+	_check(scene.tutorial_opt_out, "tapping the checkbox ticks it")
+	_tap_rect(scene, layout["next"])
+	_check(scene.tutorial_page == 1 and scene.tutorial_opt_out, "the tick stays with the tutorial across pages")
+	_tap_rect(scene, layout["check"])
+	_check(not scene.tutorial_opt_out, "tapping it again clears it")
+	_tap_rect(scene, layout["back"])
+	_check(scene.tutorial_page == 0, "BACK returns to the first page")
+	_tap_rect(scene, layout["next"])
+	_check(scene.tutorial_page == 1, "NEXT reaches the second page (%d)" % scene.tutorial_page)
+	_tap_rect(scene, layout["next"])
+	_check(not scene.tutorial_open and not scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_LEVELS, 0), "GOT IT closes the tutorial without muting it")
+	# reopening the world shows the first part again
+	scene.screen = "worlds"
+	scene._show_world(0)
+	_tap_world_card(scene, 0, false)
+	_check(scene.screen == "levels" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_LEVELS, "opening a world again repeats the first tutorial part")
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["skip"])
+	_check(not scene.tutorial_open and not scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_LEVELS, 0), "SKIP closes it without muting it")
+	# the second part opens on entering a level
+	scene._start_level(0, false)
+	if not _check(scene.screen == "game" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_PLAY, "entering a level shows the second tutorial part"):
+		return
+	_check(scene.tutorial_stage_index() == 1, "the level part is tutorial 2 of 3")
+	pages = scene.tutorial_pages()
+	_check(pages.size() == 2, "the level tutorial has two pages (%d)" % pages.size())
+	_check(str(pages[0]["title"]) == "HOW TO PLAY" and _tutorial_copy(pages[0]).contains("DRAG A CAR"), "the level tutorial explains how cars move")
+	_check(str(pages[1]["title"]) == "FREE THE RED CIVIC" and _tutorial_copy(pages[1]).contains("ESCAPE") and _tutorial_copy(pages[1]).contains("MOVE LIMIT"), "and what the goal and move limit of the game are")
+	_check((pages[1]["lines"] as Array).size() <= 4, "the goal page is summarised in four lines or fewer (%d)" % (pages[1]["lines"] as Array).size())
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["skip"])
+	_check(not scene.tutorial_open and not scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_PLAY, 0), "SKIP closes the level tutorial without muting it")
+	# entering another level repeats it
+	scene._start_level(1, false)
+	_check(scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_PLAY, "entering another level repeats the level tutorial")
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["skip"])
+	_check(not scene.tutorial_open, "closing the repeated level tutorial works")
+	# the last part opens when a level is left for the level list
+	var board: Rect2 = scene._board_rect(viewport)
+	var buttons: Dictionary = scene.game_button_rects(viewport, board)
+	_tap_rect(scene, buttons["close"])
+	if not _check(scene.screen == "levels" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_STREET, "leaving a level shows the last tutorial part"):
+		return
+	_check(scene.tutorial_stage_index() == 2, "the level-list part is tutorial 3 of 3")
+	pages = scene.tutorial_pages()
+	_check(pages.size() == 2, "the final tutorial has two pages (%d)" % pages.size())
+	_check(str(pages[0]["title"]) == "MOVE BETWEEN LEVELS" and _tutorial_copy(pages[0]).contains("SWIPE") and _tutorial_copy(pages[0]).contains("FORWARD AND BACK"), "the final tutorial explains swiping between levels without mentioning the street")
+	_check(not _tutorial_copy(pages[0]).contains("STREET"), "the swipe page no longer says on the street")
+	_check(str(pages[1]["title"]) == "SEE YOUR STARS" and _tutorial_copy(pages[1]).contains("STAR BUTTON") and _tutorial_copy(pages[1]).contains("STARS"), "and the star button that shows each level's stars")
+	_check(_tutorial_copy(pages[1]).contains("UNLOCK NEW WORLDS"), "and that stars unlock new worlds")
+	_check((pages[1]["lines"] as Array).size() <= 3 and not _tutorial_copy(pages[1]).contains("TAP IT AGAIN"), "the stars page is summarised to its most important info")
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["next"])
+	_tap_rect(scene, layout["next"])
+	_check(not scene.tutorial_open and not scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_STREET, 0), "GOT IT closes the last tutorial part without muting it")
+	# after all three parts, the first still repeats while the checkbox is clear
+	scene.screen = "worlds"
+	scene._show_world(0)
+	_tap_world_card(scene, 0, false)
+	_check(scene.screen == "levels" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_LEVELS, "tutorials keep repeating until the checkbox is ticked")
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["skip"])
+	# worlds 2 and 3 show only one tutorial, when the world is entered: an intro and their rules
+	for world_at in [1, 2]:
+		scene.screen = "worlds"
+		scene._show_world(world_at)
+		_tap_world_card(scene, world_at, false)
+		if not _check(scene.screen == "levels" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_LEVELS, "world %d opens its tutorial when entered" % (world_at + 1)):
+			return
+		_check(scene.tutorial_stage_total() == 1, "world %d has only one tutorial part (%d)" % [world_at + 1, scene.tutorial_stage_total()])
+		pages = scene.tutorial_pages()
+		_check(pages.size() == 2, "world %d's tutorial has two pages (%d)" % [world_at + 1, pages.size()])
+		var expected_intro := "WELCOME TO TRAFFIC TOWN" if world_at == 1 else "WELCOME TO CROWDED CITY"
+		_check(str(pages[0]["title"]) == expected_intro, "world %d's tutorial opens with its intro (%s)" % [world_at + 1, str(pages[0]["title"])])
+		var expected_rules := "MEET THE TAXIS" if world_at == 1 else "TWO WAYS OUT"
+		_check(str(pages[1]["title"]) == expected_rules, "world %d's tutorial explains its special rules (%s)" % [world_at + 1, str(pages[1]["title"])])
+		var rule_text := _tutorial_copy(pages[1])
+		if world_at == 1:
+			_check(rule_text.contains("SWIPE A YELLOW TAXI TO MOVE IT ALONG ITS LANE") and rule_text.contains("IT DRIVES UNTIL BLOCKED"), "world 2's rules page explains the taxis")
+			_check(not rule_text.contains("TAP A TAXI"), "world 2's rules page no longer mentions tapping taxis")
+			_check((pages[1]["lines"] as Array).size() == 3, "world 2's rules page is summarised in three short lines (%d)" % (pages[1]["lines"] as Array).size())
+		else:
+			_check(rule_text.contains("TWO GOAL CARS") and rule_text.contains("RED") and rule_text.contains("BLUE"), "world 3's rules page explains both exits")
+			_check(not rule_text.contains("TAXI"), "world 3's rules page does not repeat the taxis")
+		layout = scene.tutorial_layout(viewport)
+		_tap_rect(scene, layout["skip"])
+		_check(not scene.tutorial_open and not scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_LEVELS, world_at), "world %d's tutorial closes without muting it" % (world_at + 1))
+		scene._start_level(0, false)
+		_check(not scene.tutorial_open, "world %d shows no tutorial when entering a level" % (world_at + 1))
+		board = scene._board_rect(viewport)
+		buttons = scene.game_button_rects(viewport, board)
+		_tap_rect(scene, buttons["close"])
+		_check(scene.screen == "levels" and not scene.tutorial_open, "world %d shows no tutorial when leaving a level" % (world_at + 1))
+		scene.screen = "worlds"
+		scene._show_world(world_at)
+		_tap_world_card(scene, world_at, false)
+		_check(scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_LEVELS, "world %d's tutorial repeats when not opted out" % (world_at + 1))
+		layout = scene.tutorial_layout(viewport)
+		_tap_rect(scene, layout["skip"])
+	# the level creator has one tutorial page, shown each time the creator opens until muted
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene.open_creator()
+	if not _check(scene.screen == "creator" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_CREATE, "opening the level creator shows its tutorial"):
+		return
+	pages = scene.tutorial_pages()
+	_check(pages.size() == 1, "the creator tutorial has one page (%d)" % pages.size())
+	_check(str(pages[0]["title"]) == "WELCOME TO THE LEVEL CREATOR", "the creator tutorial welcomes the player to the level creator (%s)" % str(pages[0]["title"]))
+	var creator_text := _tutorial_copy(pages[0])
+	_check(creator_text.contains("CREATE CUSTOM LEVELS") and creator_text.contains("DRAG A CAR ONTO THE BOARD") and creator_text.contains("DRAG IT OFF TO REMOVE IT"), "the creator tutorial explains dragging a car on and off the board")
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["next"])
+	_check(not scene.tutorial_open and not scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_CREATE), "GOT IT closes the creator tutorial without muting it")
+	scene._leave_creator()
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene.open_creator()
+	_check(scene.screen == "creator" and scene.tutorial_open and scene.tutorial_stage == scene.TUTORIAL_STAGE_CREATE, "the creator tutorial repeats until muted")
+	layout = scene.tutorial_layout(viewport)
+	_tap_rect(scene, layout["check"])
+	_tap_rect(scene, layout["skip"])
+	_check(scene.tutorial_stage_muted(scene.TUTORIAL_STAGE_CREATE), "the creator tutorial can be muted on its own")
+	scene._leave_creator()
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene.open_creator()
+	_check(scene.screen == "creator" and not scene.tutorial_open, "the muted creator tutorial does not open again")
+	scene._leave_creator()
+	scene.creator_blocks.clear()
+	scene.creator_name = ""
+	scene.creator_editing_id = -1
+	scene.screen = "worlds"
+	scene._show_world(0)
+	# ticking the checkbox mutes only the tutorial it was ticked on
+	if FileAccess.file_exists(TEST_TUTORIAL_OFF_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_TUTORIAL_OFF_PATH))
+	var muted_scene: Control = load("res://scenes/main.tscn").instantiate()
+	muted_scene.progress_path = TEST_TUTORIAL_OFF_PATH
+	muted_scene.custom_levels_path = TEST_CUSTOM_PATH
+	root.add_child(muted_scene)
+	muted_scene.playtest_unlock_all = true
+	muted_scene.screen = "worlds"
+	muted_scene._show_world(0)
+	muted_scene._open_world_levels(0)
+	_check(muted_scene.tutorial_open and muted_scene.tutorial_stage == muted_scene.TUTORIAL_STAGE_LEVELS, "a fresh save opens the first tutorial part")
+	layout = muted_scene.tutorial_layout(viewport)
+	_tap_rect(muted_scene, layout["check"])
+	_tap_rect(muted_scene, layout["skip"])
+	_check(muted_scene.tutorial_stage_muted(muted_scene.TUTORIAL_STAGE_LEVELS, 0), "ticking the checkbox mutes that tutorial")
+	_check(not muted_scene.tutorial_stage_muted(muted_scene.TUTORIAL_STAGE_PLAY, 0) and not muted_scene.tutorial_stage_muted(muted_scene.TUTORIAL_STAGE_STREET, 0), "muting one tutorial leaves the other tutorials on")
+	muted_scene.screen = "worlds"
+	muted_scene._show_world(0)
+	muted_scene._open_world_levels(0)
+	_check(not muted_scene.tutorial_open, "the muted tutorial does not open again")
+	muted_scene._start_level(0, false)
+	if not _check(muted_scene.tutorial_open and muted_scene.tutorial_stage == muted_scene.TUTORIAL_STAGE_PLAY, "entering a level still shows the level tutorial"):
+		return
+	layout = muted_scene.tutorial_layout(viewport)
+	_tap_rect(muted_scene, layout["check"])
+	_tap_rect(muted_scene, layout["skip"])
+	_check(muted_scene.tutorial_stage_muted(muted_scene.TUTORIAL_STAGE_PLAY, 0), "the level tutorial can be muted on its own")
+	# the mutes survive a reload, and the unmuted last tutorial still opens
+	muted_scene._save_progress()
+	var muted_reloaded: Control = load("res://scenes/main.tscn").instantiate()
+	muted_reloaded.progress_path = TEST_TUTORIAL_OFF_PATH
+	muted_reloaded.custom_levels_path = TEST_CUSTOM_PATH
+	root.add_child(muted_reloaded)
+	muted_reloaded.playtest_unlock_all = true
+	_check(muted_reloaded.tutorial_stage_muted(muted_reloaded.TUTORIAL_STAGE_LEVELS, 0) and muted_reloaded.tutorial_stage_muted(muted_reloaded.TUTORIAL_STAGE_PLAY, 0), "the muted tutorials survive a reload")
+	_check(not muted_reloaded.tutorial_stage_muted(muted_reloaded.TUTORIAL_STAGE_STREET, 0), "the unmuted tutorial is not affected")
+	muted_reloaded.screen = "worlds"
+	muted_reloaded._show_world(0)
+	muted_reloaded._open_world_levels(0)
+	_check(not muted_reloaded.tutorial_open, "the muted first tutorial stays away after a reload")
+	muted_reloaded._start_level(0, false)
+	_check(not muted_reloaded.tutorial_open, "the muted level tutorial stays away after a reload")
+	var muted_board: Rect2 = muted_reloaded._board_rect(viewport)
+	var muted_buttons: Dictionary = muted_reloaded.game_button_rects(viewport, muted_board)
+	_tap_rect(muted_reloaded, muted_buttons["close"])
+	_check(muted_reloaded.screen == "levels" and muted_reloaded.tutorial_open and muted_reloaded.tutorial_stage == muted_reloaded.TUTORIAL_STAGE_STREET, "the unmuted last tutorial still opens")
+	muted_reloaded.close_tutorial()
+	root.remove_child(muted_reloaded)
+	muted_reloaded.free()
+	root.remove_child(muted_scene)
+	muted_scene.free()
+	if FileAccess.file_exists(TEST_TUTORIAL_OFF_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_TUTORIAL_OFF_PATH))
+	# later gameplay checks do not need tutorials interrupting them
+	_mute_tutorials_for_tests(scene)
+	scene.screen = "worlds"
+	scene._show_world(0)
+	scene.playtest_unlock_all = playtest
+
+func _mute_tutorials_for_tests(scene: Control) -> void:
+	for world_at in range(scene.worlds.size()):
+		for stage in scene.TUTORIAL_STAGES:
+			if str(stage) == scene.TUTORIAL_STAGE_LEVELS or scene.world_uses_full_tutorial(world_at):
+				scene.tutorials_muted[scene.tutorial_key(str(stage), world_at)] = true
+	scene._save_progress()
+
+func _tutorial_copy(page: Dictionary) -> String:
+	var text := ""
+	for line in page.get("lines", []):
+		text += str(line) + " "
+	return text
 
 ## The level select map: a right-angled street that runs in from the left edge of the
 ## first page and out of the right edge, with the page's stops along it.
@@ -1468,11 +1727,13 @@ func _swipe_scene(scene: Control, from: Vector2, to: Vector2) -> void:
 	scene._pointer_move(from.lerp(to, 0.5))
 	scene._pointer_up(to)
 
-func _tap_world_card(scene: Control, index: int) -> void:
+func _tap_world_card(scene: Control, index: int, dismiss_tutorial := true) -> void:
 	scene._show_world(index)
 	var center: Vector2 = scene.world_card_rect(index).get_center()
 	scene._pointer_down(center)
 	scene._pointer_up(center)
+	if dismiss_tutorial and scene.tutorial_open:
+		scene.close_tutorial()
 
 func _drag_block(scene: Control, block_index: int, signed_cells: int) -> void:
 	var board: Rect2 = scene._board_rect(scene.get_viewport_rect().size)
@@ -1557,7 +1818,7 @@ func _check(condition: bool, label: String) -> bool:
 	return false
 
 func _remove_test_progress() -> void:
-	for path in [TEST_PROGRESS_PATH, TEST_CUSTOM_PATH]:
+	for path in [TEST_PROGRESS_PATH, TEST_CUSTOM_PATH, TEST_TUTORIAL_OFF_PATH]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 

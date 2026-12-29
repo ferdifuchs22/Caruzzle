@@ -391,6 +391,23 @@ const CREATOR_STRIP_PULL := 14.0
 ## bottom of the sprite takes the colour - so the two bus lengths take the two that differ most:
 ## the magenta bus' near-black band against the white bus' pale one.
 const CREATOR_LENGTH_COLORS := {2: "green", 3: "magenta", 4: "white"}
+## The tutorial card: a share of the screen, capped so it does not stretch across a tablet,
+## and the padding it keeps around its contents as a share of its own width.
+const TUTORIAL_PANEL_WIDTH := 0.88
+const TUTORIAL_PANEL_HEIGHT := 0.68
+const TUTORIAL_PANEL_MAX_WIDTH := 640.0
+const TUTORIAL_PANEL_MAX_HEIGHT := 880.0
+const TUTORIAL_PANEL_PAD := 0.055
+## The three moments the tutorial opens: entering a world's level list, entering a level, and
+## leaving a level for the level list. Each part is shown once, in that order.
+const TUTORIAL_STAGE_LEVELS := "levels"
+const TUTORIAL_STAGE_PLAY := "play"
+const TUTORIAL_STAGE_STREET := "street"
+const TUTORIAL_STAGE_CREATE := "create"
+const TUTORIAL_STAGES := [TUTORIAL_STAGE_LEVELS, TUTORIAL_STAGE_PLAY, TUTORIAL_STAGE_STREET]
+## The optional checkbox on the tutorial: ticking it before closing mutes only the tutorial
+## being shown.
+const TUTORIAL_OPT_OUT_LABEL := "DON'T SHOW THIS AGAIN"
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
@@ -491,6 +508,15 @@ var music_on := true
 var sfx_on := true
 ## Whether the settings menu is up over the world select or the level select.
 var settings_open := false
+## The tutorial shown in parts: `tutorial_stage` is the part on the card now. Each part keeps
+## opening at its moment until the player ticks the card's checkbox, which mutes only that
+## world's part, keyed in `tutorials_muted` and kept with the rest of the progress.
+var tutorial_open := false
+var tutorial_stage := ""
+var tutorial_world := -1
+var tutorial_page := 0
+var tutorial_opt_out := false
+var tutorials_muted: Dictionary = {}
 ## The world select is a sideways carousel: `world_scroll` is the world under the middle of
 ## the screen, counting fractionally while a swipe drags the pages along.
 var world_scroll := 0.0
@@ -813,7 +839,7 @@ func settings_available() -> bool:
 	return screen == "worlds" or screen == "levels" or screen == "game"
 
 func open_settings() -> void:
-	if not settings_available():
+	if not settings_available() or tutorial_open:
 		return
 	settings_open = true
 	play_sfx("press")
@@ -1199,6 +1225,8 @@ func _draw() -> void:
 		_draw_game(viewport)
 	if settings_open:
 		_draw_settings(viewport)
+	if tutorial_open:
+		_draw_tutorial(viewport)
 
 ## The world map is one screen per world, over a city that runs the whole width of the row.
 ## The pages ride along with the finger, so the world on show slides off as the next one
@@ -2239,6 +2267,801 @@ func _stop_world_settle() -> void:
 	if world_settle_tween != null and world_settle_tween.is_valid():
 		world_settle_tween.kill()
 	world_settle_tween = null
+
+## Opens a world from the world map, on the page holding the furthest level the player has
+## opened. The first part of the tutorial opens here when it has not been shown yet.
+func _open_world_levels(index: int) -> void:
+	if index < 0 or index >= worlds.size() or not world_is_unlocked(index):
+		return
+	play_sfx("select")
+	world_index = index
+	level_index = 0
+	settings_open = false
+	tutorial_open = false
+	tutorial_stage = ""
+	tutorial_world = -1
+	tutorial_page = 0
+	tutorial_opt_out = false
+	# onto the street before the page is set, so the car arrives with its engine
+	screen = "levels"
+	_show_page(progress_page())
+	_reset_level_stops()
+	_announce_street_car()
+	_maybe_open_tutorial_stage(TUTORIAL_STAGE_LEVELS)
+	queue_redraw()
+
+# --- tutorial ---------------------------------------------------------------
+
+## Which part of the three-part tutorial `stage` is: 0 for the level list, 1 for a level,
+## 2 for leaving a level. An empty stage asks about the one on the card now.
+func tutorial_stage_index(stage := "") -> int:
+	var target := tutorial_stage if stage.is_empty() else stage
+	if target == TUTORIAL_STAGE_CREATE:
+		return 0
+	return maxi(0, TUTORIAL_STAGES.find(target))
+
+## Whether a world gets the full three-part tutorial - a world with only classic cars, which
+## has a new rule only at the level list. The other worlds teach their rules in one tutorial
+## when the world is entered and leave the level screens uncluttered.
+func world_uses_full_tutorial(index := -1) -> bool:
+	if worlds.is_empty():
+		return false
+	var target := clampi(world_index if index < 0 else index, 0, worlds.size() - 1)
+	return str(worlds[target].get("rule", "classic")) == "classic"
+
+## How many tutorial parts this world has: three for the full breakdown, one for the other worlds.
+func tutorial_stage_total(index := -1) -> int:
+	return TUTORIAL_STAGES.size() if world_uses_full_tutorial(index) else 1
+
+func is_tutorial_stage(stage: String) -> bool:
+	return TUTORIAL_STAGES.has(stage) or stage == TUTORIAL_STAGE_CREATE
+
+## The pages of one part of the tutorial. The world-enter part starts with an intro to the
+## world: a world with only classic cars then explains picking a level and its difficulty
+## light, while the taxi and dual-rule worlds explain their special rules instead. The other
+## two parts open on entering a level and on leaving a level, and are only used by the full
+## breakdown world. The creator part is a single page welcoming the player to the creator.
+func tutorial_pages(stage := "") -> Array:
+	var stage_id := tutorial_stage if stage.is_empty() else stage
+	match stage_id:
+		TUTORIAL_STAGE_PLAY:
+			return [
+				{
+					"title": "HOW TO PLAY",
+					"visual": "drag",
+					"lines": [
+						"DRAG A CAR ALONG ITS LANE.",
+						"CARS ONLY MOVE FORWARD OR BACK.",
+						"ONE DRAG COUNTS AS ONE MOVE.",
+					],
+				},
+				{
+					"title": "FREE THE RED CIVIC",
+					"visual": "classic",
+					"lines": [
+						"HELP THE RED CIVIC ESCAPE",
+						"THROUGH THE RIGHT EXIT.",
+						"MOVE OTHER CARS OUT OF ITS ROW.",
+						"EACH LEVEL HAS A MOVE LIMIT.",
+					],
+				},
+			]
+		TUTORIAL_STAGE_STREET:
+			return [
+				{
+					"title": "MOVE BETWEEN LEVELS",
+					"visual": "swipe",
+					"lines": [
+						"SWIPE LEFT OR RIGHT TO MOVE",
+						"FORWARD AND BACK",
+						"BETWEEN LEVEL PAGES.",
+					],
+				},
+				{
+					"title": "SEE YOUR STARS",
+					"visual": "star_button",
+					"lines": [
+						"TAP THE STAR BUTTON",
+						"TO SEE LEVEL STARS.",
+						"STARS CAN UNLOCK NEW WORLDS.",
+					],
+				},
+			]
+		TUTORIAL_STAGE_CREATE:
+			return [
+				{
+					"title": "WELCOME TO THE LEVEL CREATOR",
+					"visual": "creator",
+					"lines": [
+						"CREATE CUSTOM LEVELS.",
+						"DRAG A CAR ONTO THE BOARD -",
+						"DRAG IT OFF TO REMOVE IT.",
+					],
+				},
+			]
+		TUTORIAL_STAGE_LEVELS:
+			var world_at := clampi(tutorial_world if tutorial_world >= 0 else world_index, 0, maxi(0, worlds.size() - 1))
+			var world_name := "CARUZZLE"
+			var world_rule := "classic"
+			if world_at < worlds.size():
+				world_name = str(worlds[world_at].get("name", "CARUZZLE")).to_upper()
+				world_rule = str(worlds[world_at].get("rule", "classic"))
+			var welcome := [
+				"A QUIET VILLAGE FULL OF PARKED CARS.",
+				"HELP THE RED CIVIC ESCAPE.",
+				"LET'S GET YOU ON THE ROAD.",
+			]
+			match world_rule:
+				"taxi":
+					welcome = [
+						"A BUSY TOWN FULL OF TAXIS.",
+						"SWIPE THEM CLEAR TO MAKE ROOM.",
+						"LET'S GET YOU ON THE ROAD.",
+					]
+				"dual":
+					welcome = [
+						"A CROWDED CITY WITH TWO EXITS.",
+						"BOTH GOAL CARS MUST ESCAPE.",
+						"LET'S GET YOU ON THE ROAD.",
+					]
+			var intro_page := {
+				"title": "WELCOME TO %s" % world_name,
+				"visual": "welcome",
+				"lines": welcome,
+			}
+			match world_rule:
+				"taxi":
+					return [
+						intro_page,
+						{
+							"title": "MEET THE TAXIS",
+							"visual": "taxi",
+							"lines": [
+								"SWIPE A YELLOW TAXI TO MOVE",
+								"IT ALONG ITS LANE.",
+								"IT DRIVES UNTIL BLOCKED.",
+							],
+						},
+					]
+				"dual":
+					return [
+						intro_page,
+						{
+							"title": "TWO WAYS OUT",
+							"visual": "dual",
+							"lines": [
+								"TWO GOAL CARS MUST ESCAPE.",
+								"RED LEAVES THROUGH THE RIGHT.",
+								"BLUE LEAVES DOWN THE BOTTOM.",
+								"FREE BOTH TO CLEAR THE LEVEL.",
+							],
+						},
+					]
+			return [
+				intro_page,
+				{
+					"title": "PICK A LEVEL",
+					"visual": "select",
+					"lines": [
+						"TAP A LEVEL CARD TO PLAY IT.",
+						"THE TRAFFIC LIGHT UNDER THE NUMBER",
+						"SHOWS THE LEVEL'S DIFFICULTY.",
+						"GREEN EASY / AMBER MEDIUM / RED HARD.",
+					],
+				},
+			]
+	return []
+
+## Where a tutorial part is remembered: the world's id and the part's stage.
+func tutorial_key(stage := "", index := -1) -> String:
+	var stage_id := tutorial_stage if stage.is_empty() else stage
+	if stage_id == TUTORIAL_STAGE_CREATE:
+		return TUTORIAL_STAGE_CREATE
+	if worlds.is_empty():
+		return stage_id
+	var world_at := index
+	if world_at < 0:
+		world_at = tutorial_world if tutorial_world >= 0 else world_index
+	world_at = clampi(world_at, 0, worlds.size() - 1)
+	return "%s/%s" % [str(worlds[world_at].get("id", "")), stage_id]
+
+## Whether this world's tutorial part has been muted with its checkbox.
+func tutorial_stage_muted(stage := "", index := -1) -> bool:
+	var key := tutorial_key(stage, index)
+	return not key.is_empty() and bool(tutorials_muted.get(key, false))
+
+func _maybe_open_tutorial_stage(stage: String) -> bool:
+	if tutorial_open or not is_tutorial_stage(stage) or tutorial_stage_muted(stage, world_index):
+		return false
+	return open_tutorial(stage)
+
+func open_tutorial(stage: String) -> bool:
+	if tutorial_open or not is_tutorial_stage(stage):
+		return false
+	var world_at := clampi(world_index, 0, maxi(0, worlds.size() - 1))
+	if stage != TUTORIAL_STAGE_LEVELS and stage != TUTORIAL_STAGE_CREATE and not world_uses_full_tutorial(world_at):
+		return false
+	if tutorial_stage_muted(stage, world_at):
+		return false
+	tutorial_stage = stage
+	tutorial_world = world_at
+	tutorial_page = 0
+	tutorial_opt_out = false
+	tutorial_open = true
+	settings_open = false
+	pointer_active = false
+	dots_scrub = false
+	queue_redraw()
+	return true
+
+## Puts the tutorial away. Ticking the card's checkbox before closing mutes only this world's
+## tutorial part; leaving it clear means the part opens again the next time its moment comes.
+func close_tutorial() -> void:
+	if not tutorial_open:
+		return
+	var mute_tutorial := tutorial_opt_out
+	var finished_key := tutorial_key(tutorial_stage, tutorial_world)
+	tutorial_open = false
+	tutorial_stage = ""
+	tutorial_world = -1
+	tutorial_page = 0
+	tutorial_opt_out = false
+	if mute_tutorial and not finished_key.is_empty() and not bool(tutorials_muted.get(finished_key, false)):
+		tutorials_muted[finished_key] = true
+		_save_progress()
+	queue_redraw()
+
+func _handle_tutorial_tap(pointer_pos: Vector2) -> void:
+	var layout := tutorial_layout(get_viewport_rect().size)
+	var pages := tutorial_pages()
+	var last := maxi(0, pages.size() - 1)
+	var check_rect: Rect2 = layout["check"]
+	if check_rect.grow(check_rect.size.y * 0.25).has_point(pointer_pos):
+		play_sfx("toggle")
+		tutorial_opt_out = not tutorial_opt_out
+		queue_redraw()
+		return
+	if (layout["skip"] as Rect2).has_point(pointer_pos):
+		play_sfx("press")
+		close_tutorial()
+		return
+	if (layout["back"] as Rect2).has_point(pointer_pos):
+		_turn_tutorial_page(-1)
+		return
+	if (layout["next"] as Rect2).has_point(pointer_pos):
+		if tutorial_page >= last:
+			play_sfx("select")
+			close_tutorial()
+		else:
+			_turn_tutorial_page(1)
+		return
+
+## Swiping the card turns its pages the way the NEXT and BACK buttons do: left for the next
+## page and right for the one before, only when the swipe is mostly sideways.
+func _handle_tutorial_swipe(pointer_pos: Vector2) -> void:
+	var viewport := get_viewport_rect().size
+	var dx := pointer_pos.x - pointer_origin.x
+	var dy := pointer_pos.y - pointer_origin.y
+	var reach := maxf(48.0, viewport.x * 0.07)
+	if absf(dx) < reach or absf(dx) <= absf(dy):
+		return
+	_turn_tutorial_page(1 if dx < 0.0 else -1, true)
+
+## Steps the tutorial one page the way `direction` leads, clamped to the pages it has.
+func _turn_tutorial_page(direction: int, from_swipe := false) -> bool:
+	var pages := tutorial_pages()
+	var last := maxi(0, pages.size() - 1)
+	var target := clampi(tutorial_page + direction, 0, last)
+	if target == tutorial_page:
+		return false
+	tutorial_page = target
+	play_sfx("swipe" if from_swipe else "press")
+	queue_redraw()
+	return true
+
+## Where the tutorial card and its contents stand for this screen size.
+func tutorial_layout(viewport: Vector2) -> Dictionary:
+	var safe := safe_area(viewport)
+	var panel_w := minf(viewport.x * TUTORIAL_PANEL_WIDTH, TUTORIAL_PANEL_MAX_WIDTH)
+	var panel_h := minf(safe.size.y * TUTORIAL_PANEL_HEIGHT, TUTORIAL_PANEL_MAX_HEIGHT)
+	var panel_rect := Rect2(
+		Vector2((viewport.x - panel_w) * 0.5, safe.position.y + (safe.size.y - panel_h) * 0.5),
+		Vector2(panel_w, panel_h)
+	)
+	var inner := panel_rect.grow(-panel_w * TUTORIAL_PANEL_PAD)
+	var title_top := panel_rect.position.y + panel_h * 0.055
+	var title_rect := Rect2(inner.position.x, title_top, inner.size.x, panel_h * 0.14)
+	var visual_top := title_rect.end.y + panel_h * 0.015
+	var visual_rect := Rect2(inner.position.x, visual_top, inner.size.x, panel_h * 0.285)
+	var button_h := panel_h * 0.085
+	var button_y := panel_rect.end.y - panel_h * 0.145
+	var button_gap := panel_w * 0.035
+	var button_w := (inner.size.x - button_gap * 2.0) / 3.0
+	var dots_y := button_y - panel_h * 0.052
+	var check_h := panel_h * 0.047
+	var check_y := dots_y - panel_h * 0.034 - check_h
+	var box_size := check_h * 0.78
+	var label_units := maxf(_pixel_text_size(TUTORIAL_OPT_OUT_LABEL, 1.0).x, 1.0)
+	var label_max := inner.size.x - box_size - check_h * 0.5
+	var check_pixel := minf(panel_h * 0.0033, label_max * 0.98 / label_units)
+	var check_gap := check_h * 0.35
+	var check_w := box_size + check_gap + _pixel_text_size(TUTORIAL_OPT_OUT_LABEL, check_pixel).x
+	var check_x := inner.get_center().x - check_w * 0.5
+	var body_top := visual_rect.end.y + panel_h * 0.026
+	var body_rect := Rect2(inner.position.x, body_top, inner.size.x, maxf(check_y - panel_h * 0.022 - body_top, 0.0))
+	return {
+		"panel": panel_rect,
+		"inner": inner,
+		"title": title_rect,
+		"visual": visual_rect,
+		"body": body_rect,
+		"dots_y": dots_y,
+		"check": Rect2(check_x, check_y + (check_h - box_size) * 0.5, check_w, box_size),
+		"check_box": Rect2(check_x, check_y + (check_h - box_size) * 0.5, box_size, box_size),
+		"check_gap": check_gap,
+		"check_pixel": check_pixel,
+		"back": Rect2(inner.position.x, button_y, button_w, button_h),
+		"skip": Rect2(inner.position.x + button_w + button_gap, button_y, button_w, button_h),
+		"next": Rect2(inner.position.x + (button_w + button_gap) * 2.0, button_y, button_w, button_h),
+	}
+
+## The tutorial card: the page's headline and illustrated guide, the copy under it, the page
+## dots and the three controls that step through it or skip it.
+func _draw_tutorial(viewport: Vector2) -> void:
+	if tutorial_world < 0 or tutorial_world >= worlds.size():
+		return
+	var pages := tutorial_pages()
+	if pages.is_empty():
+		return
+	tutorial_page = clampi(tutorial_page, 0, pages.size() - 1)
+	var layout := tutorial_layout(viewport)
+	var panel: Rect2 = layout["panel"]
+	var title_rect: Rect2 = layout["title"]
+	var visual_rect: Rect2 = layout["visual"]
+	var body_rect: Rect2 = layout["body"]
+	var page: Dictionary = pages[tutorial_page]
+	var body_lines: Array = page.get("lines", [])
+	var painted := paint_world
+	paint_world = tutorial_world
+
+	draw_rect(Rect2(Vector2.ZERO, viewport), Color("#06101a", 0.84))
+	var radius := panel.size.x * 0.045
+	draw_colored_polygon(_rounded_rect_points(Rect2(panel.position + Vector2(0.0, panel.size.y * 0.014), panel.size), radius), Color("#02070d", 0.5))
+	_draw_road_surface(panel, radius, maxf(3.0, panel.size.x * 0.007), Color("#0d1c2b", 0.98), Color(_play_kerb(), 0.9))
+
+	_draw_tutorial_title(title_rect, str(page.get("title", "")), Color("#ffffff"))
+	_draw_tutorial_visual(visual_rect, str(page.get("visual", "drag")))
+	_draw_tutorial_lines(body_rect, body_lines)
+	_draw_tutorial_checkbox(layout)
+	_draw_tutorial_dots(panel, pages.size(), tutorial_page, float(layout["dots_y"]))
+
+	var back: Rect2 = layout["back"]
+	var skip: Rect2 = layout["skip"]
+	var next: Rect2 = layout["next"]
+	if tutorial_page > 0:
+		_draw_road_button(back, WIN_QUIET_FACE, WIN_QUIET_RIM)
+		_draw_pixel_text_in("BACK", back, WIN_QUIET_INK)
+	else:
+		_draw_road_button(back, _faded(WIN_QUIET_FACE, 0.45), _faded(WIN_QUIET_RIM, 0.35))
+		_draw_pixel_text_in("BACK", back, _faded(WIN_QUIET_INK, 0.35))
+	_draw_road_button(skip, WIN_QUIET_FACE, WIN_QUIET_RIM)
+	_draw_pixel_text_in("SKIP", skip, WIN_QUIET_INK)
+	_draw_road_button(next, WIN_NEXT_FACE, WIN_NEXT_RIM)
+	_draw_pixel_text_in("GOT IT" if tutorial_page >= pages.size() - 1 else "NEXT", next, WIN_NEXT_INK)
+	paint_world = painted
+
+func _tutorial_join_words(words: Array, begin: int, finish: int) -> String:
+	var line := ""
+	for index in range(begin, finish):
+		if not line.is_empty():
+			line += " "
+		line += str(words[index])
+	return line
+
+## The tutorial headline fills the full width of the card, split onto two lines when a single
+## line would have to shrink so far that it looks smaller than the headline on the next page.
+func _draw_tutorial_title(area: Rect2, value: String, colour: Color) -> void:
+	var text := value.to_upper()
+	if text.is_empty():
+		return
+	var words := text.split(" ", false)
+	var units := _pixel_text_size(text, 1.0).x
+	var cap := 7.2
+	var pixel := minf(cap, area.size.x * 0.94 / maxf(units, 1.0))
+	pixel = minf(pixel, area.size.y / float(GLYPH_HEIGHT))
+	if pixel < 4.5 and words.size() > 1:
+		var best_split := 1
+		var best_units := 1e9
+		for split in range(1, words.size()):
+			var first_text := _tutorial_join_words(words, 0, split)
+			var second_text := _tutorial_join_words(words, split, words.size())
+			var split_units := maxf(_pixel_text_size(first_text, 1.0).x, _pixel_text_size(second_text, 1.0).x)
+			if split_units < best_units:
+				best_units = split_units
+				best_split = split
+		var first_line := _tutorial_join_words(words, 0, best_split)
+		var second_line := _tutorial_join_words(words, best_split, words.size())
+		var gap_units := 2.0
+		pixel = minf(cap, area.size.x * 0.94 / maxf(best_units, 1.0))
+		pixel = minf(pixel, area.size.y / (float(GLYPH_HEIGHT) * 2.0 + gap_units))
+		var line_h := float(GLYPH_HEIGHT) * pixel
+		var gap_h := gap_units * pixel
+		var total_h := line_h * 2.0 + gap_h
+		var block_top := area.position.y + (area.size.y - total_h) * 0.5
+		_draw_pixel_text_at_centre(first_line, area.get_center().x, block_top, pixel, colour)
+		_draw_pixel_text_at_centre(second_line, area.get_center().x, block_top + line_h + gap_h, pixel, colour)
+		return
+	var text_top := area.position.y + (area.size.y - float(GLYPH_HEIGHT) * pixel) * 0.5
+	_draw_pixel_text_at_centre(text, area.get_center().x, text_top, pixel, colour)
+
+## The optional checkbox under the copy: ticking it mutes this tutorial once closed. The whole
+## row answers to the finger, not just the square.
+func _draw_tutorial_checkbox(layout: Dictionary) -> void:
+	var check_rect: Rect2 = layout["check"]
+	var box: Rect2 = layout["check_box"]
+	var gap: float = layout["check_gap"]
+	var pixel: float = layout["check_pixel"]
+	var radius := box.size.x * 0.2
+	_draw_road_surface(box, radius, maxf(2.0, box.size.x * 0.07), Color("#0a1621", 0.95), Color("#ffffff", 0.45))
+	if tutorial_opt_out:
+		var tick := PackedVector2Array([
+			box.position + Vector2(box.size.x * 0.20, box.size.y * 0.52),
+			box.position + Vector2(box.size.x * 0.42, box.size.y * 0.74),
+			box.position + Vector2(box.size.x * 0.82, box.size.y * 0.26),
+		])
+		draw_polyline(tick, WIN_PAR_INK, maxf(3.0, box.size.x * 0.14), true)
+	var text_colour := Color("#ffffff") if tutorial_opt_out else Color("#c9d6e3")
+	var text_left := check_rect.position.x + box.size.x + gap
+	var text_top := check_rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5
+	_draw_pixel_text(TUTORIAL_OPT_OUT_LABEL, text_left, text_top, pixel, text_colour)
+
+func _draw_tutorial_dots(panel: Rect2, count: int, current: int, baseline: float) -> void:
+	if count <= 1:
+		return
+	var radius := maxf(4.0, panel.size.x * 0.009)
+	var gap := radius * 4.2
+	var left := panel.get_center().x - gap * float(count - 1) * 0.5
+	for index in range(count):
+		var centre := Vector2(left + float(index) * gap, baseline)
+		if index == current:
+			draw_circle(centre, radius * 1.25, ACCENT)
+		else:
+			draw_circle(centre, radius * 0.9, Color("#ffffff", 0.28))
+
+func _draw_tutorial_lines(area: Rect2, lines: Array) -> void:
+	if lines.is_empty() or area.size.y <= 0.0:
+		return
+	var longest := 1.0
+	for line in lines:
+		longest = maxf(longest, _pixel_text_size(str(line), 1.0).x)
+	var gap_units := 3.4
+	var total_units := float(GLYPH_HEIGHT) * float(lines.size()) + gap_units * float(lines.size() - 1)
+	var line_pixel := minf(3.1, minf(area.size.x * 0.96 / longest, area.size.y / total_units))
+	line_pixel = maxf(line_pixel, 1.5)
+	var line_h := float(GLYPH_HEIGHT) * line_pixel
+	var line_gap := gap_units * line_pixel
+	var block_h := line_h * float(lines.size()) + line_gap * float(lines.size() - 1)
+	var top := area.position.y + (area.size.y - block_h) * 0.5
+	for index in range(lines.size()):
+		_draw_pixel_text_at_centre(
+			str(lines[index]),
+			area.get_center().x,
+			top + float(index) * (line_h + line_gap),
+			line_pixel,
+			Color("#e8eef5")
+		)
+
+## The illustrated guide on each tutorial page: a welcome road, level cards with their
+## difficulty lights, a board showing how a car slides, the escaping red Civic, the swipe
+## between level pages, and the star button that flips a level card over to its stars.
+func _draw_tutorial_visual(area: Rect2, kind: String) -> void:
+	_draw_road_surface(area, area.size.y * 0.09, maxf(2.0, area.size.x * 0.007), Color("#08131d", 0.86), Color(_play_kerb(), 0.38))
+	match kind:
+		"welcome":
+			_draw_tutorial_welcome_visual(area)
+		"select":
+			_draw_tutorial_select_visual(area)
+		"classic":
+			_draw_tutorial_classic_visual(area)
+		"taxi":
+			_draw_tutorial_taxi_visual(area)
+		"dual":
+			_draw_tutorial_dual_visual(area)
+		"swipe":
+			_draw_tutorial_swipe_visual(area)
+		"star_button":
+			_draw_tutorial_star_button_visual(area)
+		"creator":
+			_draw_tutorial_creator_visual(area)
+		_:
+			_draw_tutorial_drag_visual(area)
+
+## A level card for the tutorial's guides: its number over a traffic light, or its stars once
+## the card has been flipped over.
+func _draw_tutorial_level_card(rect: Rect2, number: String, band: String, stars := -1, fade := 1.0) -> void:
+	var radius := rect.size.x * 0.2
+	var edge := maxf(2.0, rect.size.x * 0.045)
+	_draw_road_surface(rect, radius, edge, _faded(CITY_STOP_FACE, fade), _faded(CITY_STOP_RIM, fade))
+	if stars >= 0:
+		_draw_tutorial_star_row(rect, stars, fade)
+		return
+	var pixel := _pixel_fit(number, rect.size.x * 0.085, rect.size.x * 0.8)
+	_draw_pixel_text_at_centre(number, rect.get_center().x, rect.position.y + rect.size.x * 0.08, pixel, _faded(Color("#ffffff"), fade))
+	_draw_tutorial_difficulty_light(rect, band, fade)
+
+func _draw_tutorial_difficulty_light(rect: Rect2, band: String, fade := 1.0) -> void:
+	var card_size := rect.size.x
+	var width := card_size * 0.70
+	var height := card_size * 0.24
+	var body := Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y + card_size * 0.655), Vector2(width, height))
+	draw_colored_polygon(_rounded_rect_points(body, height * 0.42), _faded(CITY_INK, fade))
+	draw_polyline(_rounded_rect_points(body.grow(-maxf(1.0, height * 0.06)), maxf(1.0, height * 0.36)), _faded(Color(CITY_STOP_RIM, 0.5), fade), maxf(1.0, height * 0.1), true)
+	var lamps := [
+		["easy", Color("#38b764")],
+		["medium", Color("#f6c453")],
+		["hard", Color("#e2544a")],
+	]
+	var radius := height * 0.29
+	for lamp in range(3):
+		var lit: bool = str(lamps[lamp][0]) == band
+		var shade: Color = lamps[lamp][1]
+		var centre := Vector2(body.position.x + width * (0.22 + 0.28 * float(lamp)), body.get_center().y)
+		draw_circle(centre, radius, _faded(Color(shade, 0.95 if lit else 0.16), fade))
+
+func _draw_tutorial_star_row(rect: Rect2, stars: int, fade := 1.0) -> void:
+	var star_size := rect.size.x * 0.22
+	var gap := rect.size.x * 0.045
+	var total := star_size * 3.0 + gap * 2.0
+	var left := rect.get_center().x - total * 0.5
+	var top := rect.get_center().y - star_size * 0.5
+	for index in range(3):
+		var spot := Rect2(Vector2(left + float(index) * (star_size + gap), top), Vector2.ONE * star_size)
+		var colour := STAR if index < stars else Color("#ffffff", 0.16)
+		_draw_pixel_icon(STAR_ICON, spot, _faded(colour, fade), 0.94)
+
+## Three level cards with the green, amber and red difficulty lights.
+func _draw_tutorial_select_visual(area: Rect2) -> void:
+	var card_size := clampf(minf(area.size.x * 0.19, area.size.y * 0.52), 58.0, 112.0)
+	var gap := card_size * 0.26
+	var total := card_size * 3.0 + gap * 2.0
+	var left := area.get_center().x - total * 0.5
+	var row_h := card_size * 1.62
+	var cards_top := area.position.y + (area.size.y - row_h) * 0.5
+	var entries := [
+		["1", "easy", "EASY"],
+		["2", "medium", "MEDIUM"],
+		["3", "hard", "HARD"],
+	]
+	var label_pixel := minf(card_size * 0.075, card_size * 1.35 * 0.96 / _pixel_text_size("MEDIUM", 1.0).x)
+	for index in range(3):
+		var card_rect := Rect2(Vector2(left + float(index) * (card_size + gap), cards_top), Vector2.ONE * card_size)
+		_draw_tutorial_level_card(card_rect, str(entries[index][0]), str(entries[index][1]))
+		_draw_pixel_text_at_centre(str(entries[index][2]), card_rect.get_center().x, card_rect.end.y + card_size * 0.1, label_pixel, Color("#c9d6e3"))
+
+## A welcome road for the world, with a little traffic lined up along it.
+func _draw_tutorial_welcome_visual(area: Rect2) -> void:
+	var road_w := minf(area.size.x * 0.78, 420.0)
+	var road_h := clampf(area.size.y * 0.30, 52.0, 96.0)
+	var road := Rect2(area.get_center() - Vector2(road_w, road_h) * 0.5, Vector2(road_w, road_h))
+	var kerb := maxf(3.0, road_h * 0.08)
+	draw_rect(road.grow(kerb), _play_kerb())
+	draw_rect(road, _play_road())
+	var lane_h := maxf(2.0, road_h * 0.045)
+	for dash in range(6):
+		var dash_w := road_w / 14.0
+		var dash_left := road.position.x + road_w * (0.08 + 0.15 * float(dash))
+		draw_rect(Rect2(Vector2(dash_left, road.position.y + road_h * 0.5 - lane_h * 0.5), Vector2(dash_w, lane_h)), _faded(_play_line(), 0.7))
+	var margin := road_w * 0.06
+	var car_gap := road_w * 0.035
+	var span_units := 2.0 + 2.0 + 2.8
+	var cell := minf(road_h * 0.62, (road_w - margin * 2.0 - car_gap * 2.0) / span_units)
+	var car_y := road.get_center().y - cell * 0.5
+	var cursor := road.get_center().x - (cell * span_units + car_gap * 2.0) * 0.5
+	var red_rect := Rect2(Vector2(cursor, car_y), Vector2(cell * 2.0, cell))
+	_draw_tutorial_car("civic_red_h", red_rect)
+	cursor += cell * 2.0 + car_gap
+	var middle_rect := Rect2(Vector2(cursor, car_y), Vector2(cell * 2.0, cell))
+	var welcome_world := clampi(tutorial_world if tutorial_world >= 0 else world_index, 0, maxi(0, worlds.size() - 1))
+	var welcome_rule := str(worlds[welcome_world].get("rule", "classic")) if welcome_world < worlds.size() else "classic"
+	var middle_key := "suv_green_h"
+	if welcome_rule == "taxi":
+		middle_key = "taxi_yellow_h"
+	elif welcome_rule == "dual":
+		middle_key = "civic_blue_h"
+	_draw_tutorial_car(middle_key, middle_rect)
+	cursor += cell * 2.0 + car_gap
+	var bus_rect := Rect2(Vector2(cursor, car_y), Vector2(cell * 2.8, cell))
+	_draw_tutorial_car("bus_white_h", bus_rect)
+
+## Level cards either side of the middle one, with arrows showing the street swiped left or right.
+func _draw_tutorial_swipe_visual(area: Rect2) -> void:
+	var card_size := clampf(minf(area.size.x * 0.17, area.size.y * 0.48), 52.0, 102.0)
+	var gap := card_size * 0.24
+	var total := card_size * 3.0 + gap * 2.0
+	var left := area.get_center().x - total * 0.5
+	var top := area.get_center().y - card_size * 0.5
+	var numbers := ["6", "7", "8"]
+	var bands := ["easy", "medium", "hard"]
+	for index in range(3):
+		var card_rect := Rect2(Vector2(left + float(index) * (card_size + gap), top), Vector2.ONE * card_size)
+		var fade := 1.0 if index == 1 else 0.45
+		_draw_tutorial_level_card(card_rect, str(numbers[index]), str(bands[index]), -1, fade)
+	var arrow_width := maxf(3.0, card_size * 0.075)
+	var arrow_y := top + card_size * 0.5
+	_draw_tutorial_arrow(Vector2(left - card_size * 0.18, arrow_y), Vector2(left - card_size * 0.72, arrow_y), Color.WHITE, arrow_width)
+	_draw_tutorial_arrow(Vector2(left + total + card_size * 0.18, arrow_y), Vector2(left + total + card_size * 0.72, arrow_y), Color.WHITE, arrow_width)
+
+## The star button beside level cards showing their stars.
+func _draw_tutorial_star_button_visual(area: Rect2) -> void:
+	var button_size := clampf(area.size.y * 0.34, 42.0, 72.0)
+	var button := Rect2(Vector2(area.position.x + area.size.x * 0.11, area.get_center().y - button_size * 0.5), Vector2.ONE * button_size)
+	_draw_road_button(button)
+	_draw_pixel_icon(STAR_ICON, button, _level_star_colour(), 0.62)
+	var card_size := clampf(minf(area.size.x * 0.13, area.size.y * 0.44), 46.0, 90.0)
+	var gap := card_size * 0.22
+	var total := card_size * 3.0 + gap * 2.0
+	var right := area.end.x - area.size.x * 0.08
+	var left := right - total
+	var top := area.get_center().y - card_size * 0.5
+	var stars := [3, 2, 1]
+	for index in range(3):
+		var card_rect := Rect2(Vector2(left + float(index) * (card_size + gap), top), Vector2.ONE * card_size)
+		_draw_tutorial_level_card(card_rect, "", "", int(stars[index]))
+	var arrow_width := maxf(3.0, button_size * 0.075)
+	var arrow_y := area.get_center().y
+	_draw_tutorial_arrow(Vector2(button.end.x + button_size * 0.16, arrow_y), Vector2(left - card_size * 0.2, arrow_y), Color("#f6c453"), arrow_width)
+
+func _tutorial_board_metrics(area: Rect2, columns: int, rows: int, reserve := Vector2.ZERO) -> Dictionary:
+	var cell := minf((area.size.x - reserve.x - 24.0) / float(columns), (area.size.y - reserve.y - 24.0) / float(rows))
+	cell = floorf(clampf(cell, 16.0, 50.0))
+	var board_size := Vector2(cell * float(columns), cell * float(rows))
+	var centre := area.get_center() - reserve * 0.5
+	var origin := (centre - board_size * 0.5).round()
+	return {"cell": cell, "rect": Rect2(origin, board_size)}
+
+func _draw_tutorial_board(board_rect: Rect2, columns: int, rows: int, cell: float, red_row := -1, blue_col := -1) -> void:
+	var border := maxf(2.0, cell * 0.07)
+	draw_rect(board_rect.grow(border), Color(_play_kerb(), 0.95))
+	draw_rect(board_rect, _play_road().darkened(0.35))
+	for row in range(rows):
+		for col in range(columns):
+			var cell_rect := Rect2(board_rect.position + Vector2(float(col), float(row)) * cell, Vector2.ONE * cell)
+			var fill := _play_road().darkened(0.18)
+			if col == blue_col:
+				fill = _play_lane_colour("blue")
+			if row == red_row:
+				fill = _play_lane_colour("red")
+			var face := cell_rect.grow(-1.0)
+			draw_rect(face, fill)
+			draw_rect(face, Color(_play_line(), 0.2), false, 1.0)
+
+func _tutorial_car_rect(board_rect: Rect2, cell: float, row: int, col: int, length: int, horizontal: bool) -> Rect2:
+	var span := Vector2(float(length), 1.0) if horizontal else Vector2(1.0, float(length))
+	return Rect2(board_rect.position + Vector2(float(col), float(row)) * cell, span * cell)
+
+func _draw_tutorial_car(texture_key: String, cell_rect: Rect2) -> void:
+	var pad := maxf(2.0, minf(cell_rect.size.x, cell_rect.size.y) * 0.045)
+	var face := cell_rect.grow(-pad)
+	var texture: Texture2D = vehicle_textures.get(texture_key)
+	if texture != null:
+		draw_texture_rect(texture, face, false)
+	else:
+		draw_rect(face, Color("#e8798c") if texture_key.begins_with("civic_red") else Color("#8fb7d6"))
+	if texture_key.begins_with("civic_"):
+		draw_rect(face.grow(-1.0), Color("#ffffff", 0.5), false, 2.0)
+
+func _draw_tutorial_arrow(from: Vector2, to: Vector2, colour: Color, width := 3.5) -> void:
+	if from.distance_squared_to(to) < 4.0:
+		return
+	var direction := (to - from).normalized()
+	var side := Vector2(-direction.y, direction.x)
+	var head := maxf(width * 3.0, 10.0)
+	var shaft_end := to - direction * head
+	draw_line(from, shaft_end, colour, width, true)
+	draw_colored_polygon(PackedVector2Array([to, shaft_end + side * head * 0.72, shaft_end - side * head * 0.72]), colour)
+
+func _draw_tutorial_finish_strip(strip: Rect2, columns: int, rows: int) -> void:
+	var tile := Vector2(strip.size.x / float(columns), strip.size.y / float(rows))
+	for row in range(rows):
+		for col in range(columns):
+			var colour := FINISH_LIGHT if (row + col) % 2 == 0 else FINISH_DARK
+			draw_rect(Rect2(strip.position + Vector2(float(col) * tile.x, float(row) * tile.y), tile), colour)
+
+## The two boards of the level tutorial share their layout: the red Civic is held up by a
+## vertical car in front of it on the first screen, and on the second that car has driven up
+## out of the row to clear the red Civic's way to the exit.
+func _draw_tutorial_play_board(area: Rect2, cleared: bool) -> Dictionary:
+	var metrics := _tutorial_board_metrics(area, 5, 4, Vector2(120.0, 0.0))
+	var cell: float = metrics["cell"]
+	var board_rect: Rect2 = metrics["rect"]
+	_draw_tutorial_board(board_rect, 5, 4, cell, 2)
+	_draw_tutorial_car("suv_green_h", _tutorial_car_rect(board_rect, cell, 3, 0, 2, true))
+	_draw_tutorial_car("suv_brown_v", _tutorial_car_rect(board_rect, cell, 0, 4, 2, false))
+	var red_rect := _tutorial_car_rect(board_rect, cell, 2, 0, 2, true)
+	_draw_tutorial_car("civic_red_h", red_rect)
+	var blocker_row := 0 if cleared else 1
+	var blocker_rect := _tutorial_car_rect(board_rect, cell, blocker_row, 2, 2, false)
+	_draw_tutorial_car("suv_magenta_v", blocker_rect)
+	return {"cell": cell, "rect": board_rect, "red": red_rect, "blocker": blocker_rect}
+
+func _draw_tutorial_drag_visual(area: Rect2) -> void:
+	var layout := _draw_tutorial_play_board(area, false)
+	var cell: float = layout["cell"]
+	var board_rect: Rect2 = layout["rect"]
+	var blocker: Rect2 = layout["blocker"]
+	var arrow_width := maxf(3.0, cell * 0.075)
+	var hint := Color("#ffffff", 0.9)
+	var axis_x := blocker.get_center().x
+	_draw_tutorial_arrow(Vector2(axis_x, blocker.position.y - cell * 0.12), Vector2(axis_x, board_rect.position.y + cell * 0.18), hint, arrow_width)
+	_draw_tutorial_arrow(Vector2(axis_x, blocker.end.y + cell * 0.12), Vector2(axis_x, board_rect.end.y - cell * 0.18), hint, arrow_width)
+
+func _draw_tutorial_classic_visual(area: Rect2) -> void:
+	var layout := _draw_tutorial_play_board(area, true)
+	var cell: float = layout["cell"]
+	var board_rect: Rect2 = layout["rect"]
+	var red_rect: Rect2 = layout["red"]
+	var strip := Rect2(board_rect.end.x + cell * 0.28, board_rect.position.y + 2.0 * cell, cell * 0.4, cell)
+	_draw_tutorial_finish_strip(strip, 2, 4)
+	var lane_y := board_rect.position.y + 2.5 * cell
+	_draw_tutorial_arrow(
+		Vector2(red_rect.end.x + cell * 0.12, lane_y),
+		Vector2(board_rect.end.x + cell * 1.25, lane_y),
+		Color("#ffffff", 0.9),
+		maxf(3.0, cell * 0.075)
+	)
+
+## The level creator's single page: a board with the goal car and a car beside it that can be
+## dragged on or off the board.
+func _draw_tutorial_creator_visual(area: Rect2) -> void:
+	var metrics := _tutorial_board_metrics(area, 5, 4, Vector2(120.0, 0.0))
+	var cell: float = metrics["cell"]
+	var board_rect: Rect2 = metrics["rect"]
+	_draw_tutorial_board(board_rect, 5, 4, cell, 2)
+	_draw_tutorial_car("suv_green_h", _tutorial_car_rect(board_rect, cell, 0, 1, 2, true))
+	_draw_tutorial_car("civic_red_h", _tutorial_car_rect(board_rect, cell, 2, 0, 2, true))
+	var loose_rect := Rect2(
+		Vector2(board_rect.end.x + cell * 1.2, board_rect.position.y + 2.0 * cell),
+		Vector2(cell * 2.0, cell)
+	)
+	_draw_tutorial_car("suv_white_h", loose_rect)
+	var lane_y := board_rect.position.y + 2.5 * cell
+	var arrow_width := maxf(3.0, cell * 0.075)
+	_draw_tutorial_arrow(Vector2(loose_rect.position.x - cell * 0.1, lane_y), Vector2(board_rect.end.x + cell * 0.15, lane_y), Color("#ffffff", 0.9), arrow_width)
+	_draw_tutorial_arrow(Vector2(loose_rect.end.x + cell * 0.1, lane_y), Vector2(area.end.x - cell * 0.2, lane_y), Color("#ffffff", 0.9), arrow_width)
+
+## The taxi world's rule page: a yellow taxi with arrows either side of its lane.
+func _draw_tutorial_taxi_visual(area: Rect2) -> void:
+	var metrics := _tutorial_board_metrics(area, 5, 4, Vector2(60.0, 0.0))
+	var cell: float = metrics["cell"]
+	var board_rect: Rect2 = metrics["rect"]
+	_draw_tutorial_board(board_rect, 5, 4, cell)
+	_draw_tutorial_car("suv_green_h", _tutorial_car_rect(board_rect, cell, 0, 0, 2, true))
+	_draw_tutorial_car("suv_magenta_v", _tutorial_car_rect(board_rect, cell, 0, 4, 2, false))
+	_draw_tutorial_car("bus_white_h", _tutorial_car_rect(board_rect, cell, 3, 1, 3, true))
+	var taxi_rect := _tutorial_car_rect(board_rect, cell, 2, 1, 2, true)
+	_draw_tutorial_car("taxi_yellow_h", taxi_rect)
+	var lane_y := board_rect.position.y + 2.5 * cell
+	var arrow_width := maxf(3.0, cell * 0.075)
+	_draw_tutorial_arrow(Vector2(taxi_rect.position.x - cell * 0.1, lane_y), Vector2(board_rect.position.x + cell * 0.18, lane_y), STAR, arrow_width)
+	_draw_tutorial_arrow(Vector2(taxi_rect.end.x + cell * 0.1, lane_y), Vector2(board_rect.end.x - cell * 0.18, lane_y), STAR, arrow_width)
+
+## The dual world's rule page: both goal cars and their separate exits.
+func _draw_tutorial_dual_visual(area: Rect2) -> void:
+	var metrics := _tutorial_board_metrics(area, 5, 5, Vector2(56.0, 56.0))
+	var cell: float = metrics["cell"]
+	var board_rect: Rect2 = metrics["rect"]
+	_draw_tutorial_board(board_rect, 5, 5, cell, 2, 3)
+	_draw_tutorial_car("suv_green_h", _tutorial_car_rect(board_rect, cell, 0, 0, 2, true))
+	_draw_tutorial_car("suv_white_h", _tutorial_car_rect(board_rect, cell, 4, 1, 2, true))
+	var red_rect := _tutorial_car_rect(board_rect, cell, 2, 0, 2, true)
+	_draw_tutorial_car("civic_red_h", red_rect)
+	var blue_rect := _tutorial_car_rect(board_rect, cell, 0, 3, 2, false)
+	_draw_tutorial_car("civic_blue_v", blue_rect)
+	var arrow_width := maxf(3.0, cell * 0.08)
+	var red_y := board_rect.position.y + 2.5 * cell
+	_draw_tutorial_arrow(Vector2(red_rect.end.x + cell * 0.12, red_y), Vector2(board_rect.end.x + cell * 0.9, red_y), Color("#ff8a80"), arrow_width)
+	var blue_x := board_rect.position.x + 3.5 * cell
+	_draw_tutorial_arrow(Vector2(blue_x, blue_rect.end.y + cell * 0.12), Vector2(blue_x, board_rect.end.y + cell * 0.9), Color("#8fc7ff"), arrow_width)
 
 ## The level select is a street that runs across the world's pages: each page is a full
 ## screen of the city, swiped between exactly like the world select, with dots at the foot
@@ -3856,6 +4679,7 @@ func _win_primary() -> void:
 	_reset_level_stops()
 	_start_street_car()
 	_announce_street_car()
+	_maybe_open_tutorial_stage(TUTORIAL_STAGE_STREET)
 	queue_redraw()
 
 func rule_hint() -> String:
@@ -4581,6 +5405,7 @@ func open_creator() -> void:
 	_creator_sync_goals()
 	_assign_block_colors()
 	_update_music()
+	_maybe_open_tutorial_stage(TUTORIAL_STAGE_CREATE)
 	queue_redraw()
 
 ## The ruleset the creator opens under: the world on show when that world has been finished,
@@ -4659,7 +5484,7 @@ func _creator_ready() -> void:
 	drag_offset = 0.0
 	_assign_block_colors()
 
-## The editor's own message line: the default hint when it is empty, and a warning colour for
+## The editor's own message line: blank when there is nothing to say, and a warning colour for
 ## anything that stopped the edit from happening.
 func _creator_say(text: String, bad := false) -> void:
 	creator_message = text
@@ -5955,14 +6780,16 @@ func _draw_creator_header(rects: Dictionary) -> void:
 	_draw_road_button(plate)
 	_draw_pixel_text_in(_creator_name(), plate, _play_ink())
 
-## What the editor is telling the player: how to use it, or why the last thing they tried did
-## not happen. A page only being previewed says nothing of the page in use's messages.
+## What the editor is telling the player: why the last thing they tried did not happen. The
+## status line stays blank until there is something to say, and a page only being previewed
+## says nothing of the page in use's messages.
 func _draw_creator_status(viewport: Vector2, rects: Dictionary, message: String, bad: bool) -> void:
+	if message.is_empty():
+		return
 	var rect: Rect2 = rects["status"]
-	var text := message if not message.is_empty() else "DRAG A CAR ONTO THE BOARD - DRAG IT OFF TO REMOVE IT"
-	var pixel := _pixel_fit(text, viewport.x * 0.0062, rect.size.x)
-	var colour := Color("#7a1b1b") if bad and not message.is_empty() else CITY_INK
-	_draw_pixel_text_at_centre(text, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, colour)
+	var pixel := _pixel_fit(message, viewport.x * 0.0062, rect.size.x)
+	var colour := Color("#7a1b1b") if bad else CITY_INK
+	_draw_pixel_text_at_centre(message, rect.get_center().x, rect.get_center().y - float(GLYPH_HEIGHT) * pixel * 0.5, pixel, colour)
 
 ## The strip of pieces along the foot of the creator: one plate the length of the board with a
 ## card per car model along it - the three lengths lying across the board and lying down it,
@@ -6160,6 +6987,9 @@ func _pointer_down(pointer_pos: Vector2) -> void:
 	pointer_origin = pointer_pos
 	dragging_block = -1
 	drag_pending = false
+	if tutorial_open:
+		# the tutorial holds the whole screen until it is answered
+		return
 	if settings_open:
 		# the menu has the touch; nothing on the screen beneath it moves
 		return
@@ -6236,6 +7066,8 @@ func _pointer_down(pointer_pos: Vector2) -> void:
 	drag_delivered = delivered.duplicate()
 
 func _pointer_move(pointer_pos: Vector2) -> void:
+	if tutorial_open:
+		return
 	if settings_open:
 		return
 	if screen == "worlds":
@@ -6366,6 +7198,14 @@ func _settle_exit() -> void:
 func _pointer_up(pointer_pos: Vector2) -> void:
 	if not pointer_active:
 		return
+	if tutorial_open:
+		if pointer_origin.distance_to(pointer_pos) < 14.0:
+			_handle_tutorial_tap(pointer_pos)
+		else:
+			_handle_tutorial_swipe(pointer_pos)
+		pointer_active = false
+		queue_redraw()
+		return
 	if settings_open:
 		# a tap on the menu is all it takes; nothing was dragged
 		if pointer_origin.distance_to(pointer_pos) < 14.0:
@@ -6464,6 +7304,9 @@ func _handle_settings_tap(pointer_pos: Vector2, viewport: Vector2) -> void:
 
 func _handle_tap(pointer_pos: Vector2) -> void:
 	var viewport := get_viewport_rect().size
+	if tutorial_open:
+		_handle_tutorial_tap(pointer_pos)
+		return
 	if settings_open:
 		_handle_settings_tap(pointer_pos, viewport)
 		return
@@ -6476,14 +7319,7 @@ func _handle_tap(pointer_pos: Vector2) -> void:
 			open_creator()
 			return
 		if world_is_unlocked(world_index) and world_card_rect(world_index).has_point(pointer_pos):
-			play_sfx("select")
-			level_index = 0
-			# onto the street before the page is set, so the car arrives with its engine
-			screen = "levels"
-			_show_page(progress_page())
-			_reset_level_stops()
-			_announce_street_car()
-			queue_redraw()
+			_open_world_levels(world_index)
 		return
 
 	if screen == "levels":
@@ -6515,6 +7351,7 @@ func _handle_tap(pointer_pos: Vector2) -> void:
 		_reset_level_stops()
 		_start_street_car()
 		_announce_street_car()
+		_maybe_open_tutorial_stage(TUTORIAL_STAGE_STREET)
 		queue_redraw()
 		return
 	if won:
@@ -6639,6 +7476,7 @@ func _start_level(index: int, animate := true) -> void:
 	_stop_level_sheen()
 	_show_page(level_page_for(index))
 	_begin_level(level_list()[index]["blocks"], animate)
+	_maybe_open_tutorial_stage(TUTORIAL_STAGE_PLAY)
 
 ## Puts a set of blocks on the board and starts the level. The worlds' levels arrive here from
 ## the level list and the creator's test runs from the draft, so the reset, replay, entry and
@@ -6746,6 +7584,12 @@ func _load_progress() -> void:
 	cleared_levels.clear()
 	level_stars.clear()
 	world_unlocked.clear()
+	tutorials_muted.clear()
+	tutorial_open = false
+	tutorial_stage = ""
+	tutorial_world = -1
+	tutorial_page = 0
+	tutorial_opt_out = false
 	var config := ConfigFile.new()
 	if config.load(progress_path) != OK:
 		return
@@ -6765,6 +7609,14 @@ func _load_progress() -> void:
 	if unlocked is Dictionary:
 		for key in unlocked.keys():
 			world_unlocked[str(key)] = int(unlocked[key])
+	var muted: Variant = config.get_value("progress", "tutorials_muted", {})
+	if muted is Dictionary:
+		for key in muted.keys():
+			if bool(muted[key]):
+				tutorials_muted[str(key)] = true
+	elif muted is Array:
+		for key in muted:
+			tutorials_muted[str(key)] = true
 	music_on = bool(config.get_value("settings", "music", true))
 	# saves written before the effects switch was called SFX keep their setting under "vfx"
 	sfx_on = bool(config.get_value("settings", "sfx", config.get_value("settings", "vfx", true)))
@@ -6790,6 +7642,10 @@ func _save_progress() -> void:
 	for key in world_unlocked.keys():
 		unlocked[str(key)] = int(world_unlocked[key])
 	config.set_value("progress", "unlocked", unlocked)
+	var muted := {}
+	for key in tutorials_muted.keys():
+		muted[str(key)] = true
+	config.set_value("progress", "tutorials_muted", muted)
 	config.set_value("settings", "music", music_on)
 	config.set_value("settings", "sfx", sfx_on)
 	var error := config.save(progress_path)

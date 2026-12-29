@@ -139,6 +139,63 @@ The move limit is `par` plus a 20% allowance (at least 2, at most 6 extra drags)
 best score per level is stored per world, and the header totals them
 (`27 / 450 STARS`).
 
+## Tutorials
+
+The tutorial is split into parts, each opening at the moment it explains
+(`_maybe_open_tutorial_stage`, with the world parts listed in `TUTORIAL_STAGES` and the
+creator page in `TUTORIAL_STAGE_CREATE`). The first world, whose cars are all classic, gets
+the full three-part breakdown; the taxi and dual worlds get just one tutorial when the world
+is entered, with their intro and their special rules (`world_uses_full_tutorial`,
+`tutorial_stage_total`):
+
+- **Opening a world** (`TUTORIAL_STAGE_LEVELS`, in `_open_world_levels`): a welcome page
+  introducing the world. BUSY VILLAGE then shows how to tap a level card to play and read its
+  difficulty light (green easy, amber medium, red hard); TRAFFIC TOWN and CROWDED CITY instead
+  explain their special rules (TRAFFIC TOWN's taxi page reads "Swipe a yellow taxi to move it
+  along its lane. It drives until blocked.", and CROWDED CITY shows the red and blue goal cars
+  with their separate exits, whose welcome road shows the blue Civic where TRAFFIC TOWN shows
+  a taxi).
+- **Entering a level** (`TUTORIAL_STAGE_PLAY`, in `_start_level`, full breakdown only): how
+  to drag a car along its lane, forward or back only; the goal of freeing the red Civic
+  through the exit on the right; and that each level has a move limit. The first screen
+  shows the red Civic blocked by a vertical car with arrows above and below it, and the
+  second shows that car driven clear so the red Civic's exit path is open.
+- **Leaving a level for the level list** (`TUTORIAL_STAGE_STREET`, in the close button and the
+  win card's return to the list, full breakdown only): swiping left and right between the
+  level pages, and tapping the star button to flip the level cards over to their stars, which
+  also unlock new worlds.
+
+Each world part has two pages from `tutorial_pages` and its own illustrative guide
+(`_draw_tutorial_visual`): the world's welcome road, difficulty cards or the world's rule
+board, the paired blocking-car/cleared-path boards, level pages with swipe arrows, and the
+star button beside starred cards (with the black star in BUSY VILLAGE and the gold one
+elsewhere, matching the level select's star button).
+
+- **Opening the level creator** (`TUTORIAL_STAGE_CREATE`, in `open_creator`): one page,
+  **WELCOME TO THE LEVEL CREATOR**, reading "Create custom levels. Drag a car onto the board
+  - Drag it off to remove it.", over a guide showing a car beside the board with arrows on
+  and off it. It is muted under the single key `create`, so it stays away across every world's
+  creator page once ticked off.
+
+The tutorial is a modal card drawn by `_draw_tutorial`: the headline fills the top of the
+card, splitting onto two lines when a single line would have to shrink (so "WELCOME TO BUSY
+VILLAGE" stands as tall as "PICK A LEVEL"), then the illustration, the copy, the opt-out
+checkbox **DON'T SHOW THIS AGAIN**, page dots and the **BACK**, **SKIP** and **NEXT**
+controls (the last becomes **GOT IT**). The card carries no world name or step counter of its
+own. **BACK** is inert on the first page; **NEXT** and **BACK** step through the pages;
+**SKIP** or **GOT IT** closes the part; the checkbox (`tutorial_opt_out`) toggles
+independently and stays ticked across the pages. Swiping the card turns its pages too, left
+for the next page and right for the one before (`_handle_tutorial_swipe`,
+`_turn_tutorial_page`), and a mostly vertical drag is ignored. Closing a part without ticking
+the checkbox leaves that tutorial on, so it opens again the next time its moment comes;
+ticking the checkbox and closing mutes only that world's tutorial part, keyed by world id and
+stage (or the single key `create` for the creator page) in `tutorials_muted` (`tutorial_key`,
+`tutorial_stage_muted`) and saved under `[progress] tutorials_muted`. The other tutorial parts
+are not affected. While a tutorial
+card is open the pointer handling keeps the screen behind it still (`_pointer_down`,
+`_pointer_move`, `_pointer_up`, `_handle_tutorial_tap`). The card's geometry is shared by
+drawing and hit-testing through `tutorial_layout`.
+
 ## Level creator
 
 The world map carries a **CREATE** pill in its bottom-left corner (`creator_button_rect`),
@@ -183,7 +240,8 @@ is.
 The screen is arranged round the board: the back button (the same close X as the gameplay
 screen carries) and the name plate at the top, the world's own building fronts and props
 standing in the strip under them (`_draw_city_fronts(..., true)`, the same scenery the level
-itself is dressed in), the board under those, and under the board the status line, the strip
+itself is dressed in), the board under those, and under the board the status line (blank
+unless the editor has a message to show), the strip
 of pieces, the row of actions - **PLAY**, **SAVE** and **SAVED** (`_creator_rects`,
 `_draw_creator_actions`) - and the page dots at the very foot, so the actions stand just above
 the dots. The board leaves a strip of `CREATOR_FRONT_ROOM` over it for the scenery and sits
@@ -927,7 +985,7 @@ $godot = "C:\Program Files\Godot_v4.8.exe\Godot_v4.8-stable_win64_console.exe"
 # cannot affect gameplay such as art, layout or UI work
 & $godot --headless --path . --script res://tests/validate_levels.gd -- --quick
 
-# Gameplay: level selection, drag input, win detection, the level creator and custom levels
+# Gameplay: staged tutorials, level selection, drag input, win detection, the level creator and custom levels
 & $godot --headless --path . --script res://tests/gameplay_smoke.gd
 ```
 
