@@ -7,3 +7,5 @@ tools/.pool_*.json
 tools/*.log
 
 tools/__pycache__/
+
+.vscode/
