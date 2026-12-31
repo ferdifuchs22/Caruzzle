@@ -780,13 +780,19 @@ makes room for it. The one cog on the screen on show is `settings_button_rect`. 
 drawn from its own points (`_draw_gear`) - a toothed wheel with the hole punched in the
 button's face colour - rather than stamped from a small pixel pattern, which at button size
 only ever reads as a circle. The menu is a card over the screen with a switch for the music
-and one for the sound effects, **SFX** (`_draw_toggle`), and a **DONE** button, drawn by
-`_draw_settings`. Tapping anywhere off the card closes it too. Both switches are kept in the
-same config file as the progress (`settings` section), so they survive a restart. The music
-switch fades the music out and remembers not to bring it back on a later world change; the SFX
-switch is stored the same way for the sound effects to come - nothing reads it yet. The menu
-is reachable from the world select, the level select and a level under way
-(`settings_available`), and from the level creator - which has no cog of its own - not at all.
+and one for the sound effects, **SFX** (`_draw_toggle`), a **PRIVACY NOTICE** link
+(`_draw_privacy_link`) and a **DONE** button, drawn by `_draw_settings`. Tapping anywhere off
+the card closes it too. Both switches are kept in the same config file as the progress
+(`settings` section), so they survive a restart. The music switch fades the music out and
+remembers not to bring it back on a later world change; the SFX switch is stored the same way
+for the sound effects to come - nothing reads it yet. The menu is reachable from the world
+select, the level select and a level under way (`settings_available`), and from the level
+creator - which has no cog of its own - not at all.
+
+The privacy notice link opens `PRIVACY_NOTICE_URL` (`https://ferdifuchs22.github.io/Caruzzle/`)
+in the device's browser through `OS.shell_open` (`open_privacy_notice`), with the settings card
+left up behind it. The smoke test swaps `privacy_notice_opener` for a recorder so no browser is
+launched during the run.
 
 The headless test runs have no one to listen, and a playback started there outlives the run, so
 the music is only ever put on the player's stream in them (`headless_audio`) - everything that
@@ -800,7 +806,7 @@ The short sounds are five one-shots in `assets/audio/sfx/` (`SFX_CLIPS`), played
 | --- | --- | --- |
 | `select` | `click1.ogg` | picking a world from the map, the **X** that leaves a level, the win card's primary button (**NEXT**/**LEVELS**/**CREATE**), the **DONE** that puts the settings away, **SAVE** and a loaded level |
 | `swipe` | `rollover6.ogg` | turning a page, on the world map, the level map or the creator's worlds, moving a car on the board — dragging one along its lane or swiping a taxi — and setting a car down or moving one in the level creator |
-| `press` | `mouseclick1.ogg` | opening the settings, the back button on the level map, the star button that flips the level stops over, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
+| `press` | `mouseclick1.ogg` | opening the settings, the privacy notice link in the settings, the back button on the level map, the star button that flips the level stops over, **UNDO**, **RESET**, the win card's **REPLAY**, and the creator's piece cards, a car dragged off the board, **SAVED** and its card's controls |
 | `toggle` | `switch33.ogg` | throwing either switch in the settings menu |
 | `error` | `back_001.ogg` | something the game cannot do: taking hold of a car on the board once the move budget is spent (`_pointer_down`), and setting a car down in the level creator where it is refused — no room for it, or a goal car carried off the board (`_finish_creator_carry`) |
 

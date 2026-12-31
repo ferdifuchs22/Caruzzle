@@ -1261,6 +1261,20 @@ func _check_music(scene: Control) -> void:
 	_check(scene.settings_open, "the cog opens the settings")
 	var rows: Dictionary = scene._settings_rows(scene.get_viewport_rect().size)
 	_check(rows.has("music_switch") and rows.has("sfx_switch") and rows.has("done"), "the menu carries a switch for the music, one for the sfx and a way out")
+	_check(rows.has("privacy") and scene.PRIVACY_NOTICE_URL == "https://ferdifuchs22.github.io/Caruzzle/", "the menu carries the privacy notice link to its URL (%s)" % scene.PRIVACY_NOTICE_URL)
+	var settings_panel: Rect2 = scene._settings_panel_rect(scene.get_viewport_rect().size)
+	var privacy_row: Rect2 = rows["privacy"]
+	_check(settings_panel.encloses(privacy_row) and privacy_row.position.y >= (rows["sfx"] as Rect2).end.y and privacy_row.end.y <= (rows["done"] as Rect2).position.y, "the privacy notice link sits inside the card between the switches and DONE (%s)" % str(privacy_row))
+	# the link opens its URL and leaves the card up behind it; the opener is swapped out so
+	# the test does not launch a browser
+	var opened: Array = []
+	scene.privacy_notice_opener = func(url: String) -> void:
+		opened.append(url)
+	scene.play_sfx("error")
+	scene._handle_settings_tap(privacy_row.get_center(), scene.get_viewport_rect().size)
+	_check(opened.size() == 1 and str(opened[0]) == scene.PRIVACY_NOTICE_URL, "tapping the privacy notice opens its URL (%s)" % str(opened))
+	_check(scene.settings_open and _last_sfx(scene) == "mouseclick1.ogg", "and the settings stay open with a click (%s)" % _last_sfx(scene))
+	scene.privacy_notice_opener = Callable()
 	scene.close_settings()
 	_check(not scene.settings_open, "and it closes again")
 	scene.screen = "levels"

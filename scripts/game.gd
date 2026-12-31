@@ -408,6 +408,9 @@ const TUTORIAL_STAGES := [TUTORIAL_STAGE_LEVELS, TUTORIAL_STAGE_PLAY, TUTORIAL_S
 ## The optional checkbox on the tutorial: ticking it before closing mutes only the tutorial
 ## being shown.
 const TUTORIAL_OPT_OUT_LABEL := "DON'T SHOW THIS AGAIN"
+## The privacy notice linked from the settings menu, opened in the device's browser.
+const PRIVACY_NOTICE_URL := "https://ferdifuchs22.github.io/Caruzzle/"
+const PRIVACY_NOTICE_LABEL := "PRIVACY NOTICE"
 
 var worlds: Array = LevelData.get_worlds()
 ## Playtesting switch: while true every world and level is open, ignoring the star
@@ -508,6 +511,8 @@ var music_on := true
 var sfx_on := true
 ## Whether the settings menu is up over the world select or the level select.
 var settings_open := false
+## Opens a link tapped in the settings; the smoke test swaps it so no browser is launched.
+var privacy_notice_opener: Callable = Callable()
 ## The tutorial shown in parts: `tutorial_stage` is the part on the card now. Each part keeps
 ## opening at its moment until the player ticks the card's checkbox, which mutes only that
 ## world's part, keyed in `tutorials_muted` and kept with the rest of the progress.
@@ -2097,7 +2102,7 @@ func _draw_gear(rect: Rect2, colour: Color, face: Color) -> void:
 	draw_circle(centre, outer * 0.30, face)
 
 ## The settings menu: a card over the screen with a switch for the music and one for the
-## sound effects, and a button to put it away again.
+## sound effects, a link to the privacy notice, and a button to put it away again.
 func _draw_settings(viewport: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, viewport), Color("#06101a", 0.72))
 	var panel := _settings_panel_rect(viewport)
@@ -2117,9 +2122,32 @@ func _draw_settings(viewport: Vector2) -> void:
 		_draw_pixel_text(label, row.position.x, row.get_center().y - float(GLYPH_HEIGHT) * label_pixel * 0.5, label_pixel, Color("#f7f1e4"))
 		_draw_toggle(rows[key + "_switch"], bool(music_on) if key == "music" else bool(sfx_on))
 
+	_draw_privacy_link(rows["privacy"])
+
 	var done: Rect2 = rows["done"]
 	_draw_road_button(done, Color("#38b764"), Color("#a7e86b"))
 	_draw_pixel_text_in("DONE", done, Color("#10281a"))
+
+## The privacy notice link: gold, underlined, and centred in its row so it reads as a link
+## beside the switches rather than another setting of its own.
+func _draw_privacy_link(rect: Rect2) -> void:
+	var pixel := _pixel_fit(PRIVACY_NOTICE_LABEL, rect.size.y * 0.42, rect.size.x * 0.94)
+	var text_size := _pixel_text_size(PRIVACY_NOTICE_LABEL, 1.0) * pixel
+	var left := rect.get_center().x - text_size.x * 0.5
+	var top := rect.get_center().y - text_size.y * 0.5
+	var colour := Color("#ffd9a8")
+	_draw_pixel_text(PRIVACY_NOTICE_LABEL, left, top, pixel, colour)
+	draw_rect(Rect2(Vector2(left, top + text_size.y + pixel * 0.4), Vector2(text_size.x, maxf(1.0, pixel * 0.35))), colour)
+
+## Opens the privacy notice in the device's browser. A device with no browser to hand it to
+## fails quietly and leaves the settings card where it is.
+func open_privacy_notice() -> void:
+	if privacy_notice_opener.is_valid():
+		privacy_notice_opener.call(PRIVACY_NOTICE_URL)
+		return
+	var result := OS.shell_open(PRIVACY_NOTICE_URL)
+	if result != OK:
+		push_warning("Could not open the privacy notice: %s" % error_string(result))
 
 ## A switch, drawn as a pill with the knob at the end the switch is set to: warm gold for on,
 ## the quiet slate of the level screen's secondary buttons for off.
@@ -2133,8 +2161,8 @@ func _draw_toggle(rect: Rect2, on: bool) -> void:
 ## Where the settings card stands and where its switches sit inside it.
 func _settings_panel_rect(viewport: Vector2) -> Rect2:
 	var width := minf(viewport.x * 0.8, viewport.y * 0.62)
-	var height := viewport.y * 0.40
-	return Rect2(Vector2((viewport.x - width) * 0.5, viewport.y * 0.30), Vector2(width, height))
+	var height := viewport.y * 0.46
+	return Rect2(Vector2((viewport.x - width) * 0.5, viewport.y * 0.27), Vector2(width, height))
 
 func _settings_rows(viewport: Vector2) -> Dictionary:
 	var panel := _settings_panel_rect(viewport)
@@ -2142,14 +2170,16 @@ func _settings_rows(viewport: Vector2) -> Dictionary:
 	var switch := Vector2(panel.size.x * 0.19, panel.size.y * 0.085)
 	var left := panel.position.x + inset
 	var right := panel.end.x - inset
-	var music_y := panel.position.y + panel.size.y * 0.31
-	var sfx_y := panel.position.y + panel.size.y * 0.50
+	var music_y := panel.position.y + panel.size.y * 0.28
+	var sfx_y := panel.position.y + panel.size.y * 0.43
+	var privacy_y := panel.position.y + panel.size.y * 0.575
 	return {
 		"music": Rect2(Vector2(left, music_y), Vector2(right - left, switch.y)),
 		"music_switch": Rect2(Vector2(right - switch.x, music_y), switch),
 		"sfx": Rect2(Vector2(left, sfx_y), Vector2(right - left, switch.y)),
 		"sfx_switch": Rect2(Vector2(right - switch.x, sfx_y), switch),
-		"done": Rect2(Vector2(panel.get_center().x - panel.size.x * 0.2, panel.position.y + panel.size.y * 0.68), Vector2(panel.size.x * 0.4, panel.size.y * 0.13)),
+		"privacy": Rect2(Vector2(left, privacy_y), Vector2(right - left, switch.y)),
+		"done": Rect2(Vector2(panel.get_center().x - panel.size.x * 0.2, panel.position.y + panel.size.y * 0.74), Vector2(panel.size.x * 0.4, panel.size.y * 0.13)),
 	}
 
 ## A row of dots marking the page on show. The active dot bleeds into a capsule reaching
@@ -7275,8 +7305,8 @@ func _drive_taxi(index: int, direction: int) -> bool:
 	queue_redraw()
 	return true
 
-## Taps inside the settings card: the two switches, the button that puts it away, and
-## anywhere off the card, which closes it the way a menu should.
+## Taps inside the settings card: the two switches, the privacy notice link, the button that
+## puts it away, and anywhere off the card, which closes it the way a menu should.
 func _handle_settings_tap(pointer_pos: Vector2, viewport: Vector2) -> void:
 	var rows := _settings_rows(viewport)
 	if _settings_panel_rect(viewport).has_point(pointer_pos):
@@ -7295,6 +7325,10 @@ func _handle_settings_tap(pointer_pos: Vector2, viewport: Vector2) -> void:
 				set_sfx_enabled(true)
 				play_sfx("toggle")
 			queue_redraw()
+			return
+		if rows["privacy"].has_point(pointer_pos):
+			play_sfx("press")
+			open_privacy_notice()
 			return
 		if rows["done"].has_point(pointer_pos):
 			play_sfx("select")
