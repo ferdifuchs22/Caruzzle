@@ -409,7 +409,7 @@ const TUTORIAL_STAGES := [TUTORIAL_STAGE_LEVELS, TUTORIAL_STAGE_PLAY, TUTORIAL_S
 ## being shown.
 const TUTORIAL_OPT_OUT_LABEL := "DON'T SHOW THIS AGAIN"
 ## The privacy notice linked from the settings menu, opened in the device's browser.
-const PRIVACY_NOTICE_URL := "https://ferdifuchs22.github.io/Caruzzle/"
+const PRIVACY_NOTICE_URL := "https://ferdifuchs22.github.io/Caruzzle/privacy-caruzzle.html"
 const PRIVACY_NOTICE_LABEL := "PRIVACY NOTICE"
 
 var worlds: Array = LevelData.get_worlds()

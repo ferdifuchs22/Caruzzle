@@ -789,7 +789,7 @@ for the sound effects to come - nothing reads it yet. The menu is reachable from
 select, the level select and a level under way (`settings_available`), and from the level
 creator - which has no cog of its own - not at all.
 
-The privacy notice link opens `PRIVACY_NOTICE_URL` (`https://ferdifuchs22.github.io/Caruzzle/`)
+The privacy notice link opens `PRIVACY_NOTICE_URL` (`https://ferdifuchs22.github.io/Caruzzle/privacy-caruzzle.html`)
 in the device's browser through `OS.shell_open` (`open_privacy_notice`), with the settings card
 left up behind it. The smoke test swaps `privacy_notice_opener` for a recorder so no browser is
 launched during the run.
